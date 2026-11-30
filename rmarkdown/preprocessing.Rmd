@@ -412,6 +412,17 @@ tibble(
 
 # 2. Deduplication Pipeline
 
+Since v0.22.5 the EudraCT country record that represents a trial is chosen by
+one rule for every trial: the **first-entered** record (lowest `_id` on ties).
+ctrdata keeps the Belgian record when there is one and a random one otherwise,
+which made rebuilds irreproducible and gave Belgian trials their fields from a
+different record than all others. Fields that differ between country records
+are combined instead of taken from that one record: the year (earliest
+entry), countries, MedDRA terms, the age flags and "sites outside the EEA"
+(any record). A last pass drops EudraCT records re-registered in CTIS without
+any transition link: identical long title, plus the same first sponsor or a
+shared INN, and no completed/ended declaration in EudraCT.
+
 The dedup audit compares raw SQLite row identifiers with the final cache. EUCTR country variants and CTIS amendments are counted directly from raw IDs; cross-register and final removals are the remaining difference between the deduplicated raw universe and the cache.
 
 ```{r dedup-compute}
@@ -690,6 +701,9 @@ if (!db_available) {
 
 ## Age Group
 
+EudraCT age flags are the union over all of a trial's country records (since
+v0.22.5): a trial includes children if any country record says so.
+
 ```{r age-kpis, results='asis'}
 age_counts <- df |> count(age_group, name = "n") |> mutate(pct = n / sum(n) * 100)
 n_paediatric <- sum(df$age_group %in% c("Paediatric", "Paediatric & Adult"), na.rm = TRUE)
@@ -754,6 +768,19 @@ if (!is.null(log_phase) && has_cols(log_phase, c("raw", "normalised", "n_trials"
 ```
 
 ## Status
+
+Since v0.22.5:
+
+- An EudraCT trial's status comes from **all** its country records, not the
+  one record dedup kept: Completed if any country declared Completed or
+  Prematurely Ended; otherwise **Unknown** if any country still says Ongoing,
+  Restarted or Temporarily halted (EudraCT closed to new trials in 2023 and
+  running trials had to move to CTIS by 30 January 2025, so for a trial that
+  never moved that is out of date); then Not Authorised, Withdrawn,
+  Administrative (only transitioned / GB records). A missing status is no
+  longer filled in as Ongoing. `status_raw` keeps the register's wording.
+- A status the pipeline does not recognise is Unknown, not Not Authorised.
+- The dashboard's status filter leaves out Not Authorised trials by default.
 
 ```{r status-chart, fig.height=3.8}
 df |>
@@ -848,6 +875,17 @@ df |>
 # 4. Field Normalisation Audits
 
 ## Country
+
+Since v0.22.5 a CTIS Member State whose own status is Not authorised, Expired
+or Cancelled is left out of `Member_state` and `n_countries`;
+`member_state_status_ctis` keeps every country with its status code, and
+`Member_state_raw` the register's full list. EudraCT country records with a
+refusal status would be left out the same way (none occur at present). The
+United Kingdom stays listed on EudraCT trials: it was a Member State when they
+ran. `n_countries` counts EEA countries (plus the UK) only;
+`has_non_eea_sites` says whether the trial also has sites outside the EEA
+(EudraCT E.8.6.1/E.8.6.2 on any record; CTIS rest-of-world planned
+participants > 0).
 
 ```{r country-kpis, results='asis'}
 if (!is.null(log_country) && has_cols(log_country, c("raw", "normalised", "n_trials"))) {

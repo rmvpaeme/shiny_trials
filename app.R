@@ -1,5 +1,5 @@
 # ============================================================================
-# app.R  (v0.22.4 — one definition per variable across EUCTR and CTIS)
+# app.R  (v0.22.5 — counts that no longer depend on which country record was kept)
 # ============================================================================
 
 suppressPackageStartupMessages({
@@ -252,11 +252,15 @@ TRIAL_OVERRIDES_PATH <- Sys.getenv("TRIAL_OVERRIDES_PATH",
                                    unset = "data/trial_overrides.csv")
 SPONSOR_QUEUE_PATH <- Sys.getenv("SPONSOR_QUEUE_PATH",
                                  unset = "config/sponsor_norm_v2/E_review_queue.csv")
-STATUS_CHOICES <- c("Ongoing", "Completed", "Withdrawn", "Not Authorised", "Administrative")
+STATUS_CHOICES <- c("Ongoing", "Completed", "Withdrawn", "Not Authorised", "Administrative", "Unknown")
+# What the status filter selects by default and on reset. Refused applications
+# never ran, so counting them as trials biases every trend upwards (flaw 5);
+# they stay in the cache and one click brings them back.
+STATUS_DEFAULT <- setdiff(STATUS_CHOICES, "Not Authorised")
 # Cache-invalidation key, NOT the app version: bump it only when the data that
 # lands in trials_cache.rds changes shape or meaning. A release that touches the
 # UI alone leaves it alone, or every deployment pays for a full rebuild.
-DATA_PROCESSING_VERSION <- "2026-12-v0.22.4-consistent-definitions"
+DATA_PROCESSING_VERSION <- "2026-12-v0.22.5-authorised-countries"
 
 # The recoded-field catalogue, SHARED with curation_app/. It lives there because
 # a Posit bundle is rooted at a directory and cannot reference paths above it, so
@@ -1235,6 +1239,9 @@ prepare_trial_data <- function(db_path = DB_PATH, collection = DB_COLLECTION) {
     "b1_sponsor.b31_and_b32_status_of_the_sponsor",
     "e71_human_pharmacology_phase_i","e72_therapeutic_exploratory_phase_ii",
     "e73_therapeutic_confirmatory_phase_iii","e74_therapeutic_use_phase_iv",
+    # Sites outside the EEA (flaw 9)
+    "e861_trial_being_conducted_both_within_and_outside_the_eea",
+    "e862_trial_being_conducted_completely_outside_of_the_eea",
     # Results: non-NA when results section is populated in EudraCT
     "endPoints.endPoint.readyForValues",
     # Orphan designation per investigational medicinal product
@@ -1272,7 +1279,10 @@ prepare_trial_data <- function(db_path = DB_PATH, collection = DB_COLLECTION) {
     "authorizedApplication.authorizedPartI.rowSubjectCount",
     "totalNumberEnrolled",
     # Planned participants per Member State; summed below before flattening.
-    "authorizedApplication.authorizedPartsII.recruitmentSubjectCount")
+    "authorizedApplication.authorizedPartsII.recruitmentSubjectCount",
+    # Per-Member-State status, aligned with the names (flaw 5).
+    "authorizedApplication.memberStatesConcerned.mscName",
+    "authorizedApplication.memberStatesConcerned.mscPublicStatusCode")
   
   # ── DB cleanup: remove records with invalid IDs before any processing ────────
   # These DELETEs stay: ctrdata::dbFindIdsUniqueTrials() fails on UUID,
@@ -1305,6 +1315,21 @@ prepare_trial_data <- function(db_path = DB_PATH, collection = DB_COLLECTION) {
   result$ctis_eea_planned_sum <- if (rsc_col %in% names(result))
     sum_count_list(result[[rsc_col]]) else NA_real_
   result[[rsc_col]] <- NULL
+
+  # Countries that refused, let expire or cancelled the application never ran
+  # the trial — keep only the others. Done on the raw lists because the status
+  # codes are numeric and flattening drops them. See R/derive.R (flaw 5).
+  msn_col <- "authorizedApplication.memberStatesConcerned.mscName"
+  msc_col <- "authorizedApplication.memberStatesConcerned.mscPublicStatusCode"
+  if (all(c(msn_col, msc_col) %in% names(result))) {
+    ms <- ctis_authorised_member_states(result[[msn_col]], result[[msc_col]])
+    result$ctis_ms_kept <- ms$ms_kept
+    result$member_state_status_ctis <- ms$ms_status
+    result[[msn_col]] <- NULL; result[[msc_col]] <- NULL
+  } else {
+    result$ctis_ms_kept <- NA_character_
+    result$member_state_status_ctis <- NA_character_
+  }
 
   # ── AGGRESSIVE flatten: two passes ────────────────────────────────────────
   # Pass 1: standard flatten
@@ -1443,6 +1468,14 @@ prepare_trial_data <- function(db_path = DB_PATH, collection = DB_COLLECTION) {
   # because the unite() above ran on a SELECT and left `result` alone.
   result$Member_state_raw <- raw_country_for_log
 
+  # CTIS: count only Member States that did not refuse / let expire / cancel.
+  # Member_state_raw above still has every country the register listed.
+  result <- result %>% mutate(
+    `authorizedApplication.memberStatesConcerned` = if_else(
+      register == "CTIS" & !is.na(ctis_ms_kept),
+      na_if(ctis_ms_kept, ""), `authorizedApplication.memberStatesConcerned`)) %>%
+    select(-ctis_ms_kept)
+
   # Clean countries
   message("Cleaning countries...")
   result <- result %>% mutate(
@@ -1567,6 +1600,21 @@ prepare_trial_data <- function(db_path = DB_PATH, collection = DB_COLLECTION) {
     }
   )
   
+  # Age flags: union over all country records (flaw 6), applied after dedup.
+  euctr_rows <- result %>% filter(register == "EUCTR")
+  euctr_age_any <- euctr_age_union(euctr_rows$trial_base_id,
+                                   euctr_rows$f11_trial_has_subjects_under_18,
+                                   euctr_rows$f12_adults_1864_years,
+                                   euctr_rows$f13_elderly_65_years)
+  # Sites outside the EEA: union over country records too (flaw 9).
+  euctr_non_eea <- euctr_non_eea_union(
+    euctr_rows$trial_base_id,
+    if ("e861_trial_being_conducted_both_within_and_outside_the_eea" %in% names(euctr_rows))
+      euctr_rows$e861_trial_being_conducted_both_within_and_outside_the_eea else NA,
+    if ("e862_trial_being_conducted_completely_outside_of_the_eea" %in% names(euctr_rows))
+      euctr_rows$e862_trial_being_conducted_completely_outside_of_the_eea else NA)
+  rm(euctr_rows)
+
   agg_field <- function(df, col) {
     df %>% filter(!is.na(!!sym(col)) & !!sym(col) != "") %>%
       separate_rows(!!sym(col), sep = " / ") %>%
@@ -1576,8 +1624,17 @@ prepare_trial_data <- function(db_path = DB_PATH, collection = DB_COLLECTION) {
       summarise(val = paste(sort(unique(!!sym(col))), collapse = " / "), .groups = "drop")
   }
   
-  clu <- agg_field(result, "Member_state") %>% rename(all_countries = val)
-  nlu <- result %>% filter(!is.na(Member_state)) %>%
+  # A EudraCT country record whose own status is a refusal never ran the trial
+  # in that country; leave it out of the country list and count (flaw 5).
+  # CTIS refusals were already removed per Member State above.
+  country_rows <- result %>%
+    filter(!(register == "EUCTR" &
+               str_detect(coalesce(trial_status_raw, ""),
+                          regex("^(Not Authorised|Prohibited by CA)$", ignore_case = TRUE))))
+  message(sprintf("Country lists: %d EudraCT country record(s) with a refusal status left out",
+                  nrow(result) - nrow(country_rows)))
+  clu <- agg_field(country_rows, "Member_state") %>% rename(all_countries = val)
+  nlu <- country_rows %>% filter(!is.na(Member_state)) %>%
     separate_rows(Member_state, sep = " / ") %>%
     mutate(Member_state = str_trim(Member_state)) %>% filter(Member_state != "") %>%
     group_by(trial_base_id) %>%
@@ -1765,6 +1822,21 @@ prepare_trial_data <- function(db_path = DB_PATH, collection = DB_COLLECTION) {
 	    }
 	  }
 
+  # One EudraCT record per trial by a fixed rule (first-entered), replacing
+  # ctrdata's Belgian-or-random pick (flaw 6). Done AFTER the transitioned
+  # swaps above: they look for "transitioned" on the record ctrdata kept, and
+  # re-pointing first hid that status for ~180 trials, keeping their EudraCT
+  # copy instead of the CTIS record. Only EUCTR ids still kept are re-pointed.
+  euctr_rows <- result %>% filter(register == "EUCTR")
+  euctr_pick <- pick_euctr_record(euctr_rows$`_id`, euctr_rows$trial_base_id,
+                                  euctr_rows$submission_date)
+  kept_euctr <- tibble(`_id` = intersect(unique_ids, euctr_rows$`_id`)) %>%
+    mutate(trial_base_id = euctr_rows$trial_base_id[match(`_id`, euctr_rows$`_id`)]) %>%
+    left_join(euctr_pick %>% rename(pick = `_id`), by = "trial_base_id")
+  n_repick <- sum(kept_euctr$`_id` != kept_euctr$pick, na.rm = TRUE)
+  unique_ids <- unique(c(setdiff(unique_ids, kept_euctr$`_id`), coalesce(kept_euctr$pick, kept_euctr$`_id`)))
+  message(sprintf("EudraCT record choice: %d trial(s) re-pointed to the rule-based record", n_repick))
+
 	  result <- result %>% filter(`_id` %in% unique_ids)
 
 	  # ── Final cross-register dedup: prefer CTIS over EUCTR ────────────────────
@@ -1816,7 +1888,36 @@ prepare_trial_data <- function(db_path = DB_PATH, collection = DB_COLLECTION) {
     message(sprintf("Dropped %d EUCTR record(s) with title match in CTIS", length(title_dup_euctr)))
   }
 
+  # Pass 3: EUCTR trials re-registered in CTIS without any transition link —
+  # identical long title plus the same first sponsor or a shared INN, EUCTR
+  # record not declared ended. See find_residual_duplicates() (flaw 11).
+  resid <- find_residual_duplicates(
+    id               = result$`_id`,
+    register         = result$register,
+    title            = result$Full_title,
+    sponsor          = coalesce(result$`b1_sponsor.b11_name_of_sponsor`,
+                                result$`authorizedApplication.authorizedPartI.sponsors.organisation.name`),
+    inn              = result$DIMP_inn_name,
+    euctr_end_status = result$p_end_of_trial_status)
+  if (nrow(resid) > 0) {
+    result <- result %>% filter(!(`_id` %in% resid$euctr_id))
+    message(sprintf("Dropped %d EUCTR record(s) re-registered in CTIS without a transition link: %s",
+                    nrow(resid), paste(head(paste(resid$euctr_id, "->", resid$ctis_id), 10), collapse = ", ")))
+  }
+
   message(sprintf("Unique trials after cross-register dedup: %d", nrow(result)))
+
+  # Age flags as the union over the trial's EudraCT country records.
+  result <- result %>%
+    left_join(euctr_age_any, by = "trial_base_id") %>%
+    mutate(
+      f11_trial_has_subjects_under_18 = if_else(register == "EUCTR" & f11_any %in% TRUE, "Yes",
+                                                as.character(f11_trial_has_subjects_under_18)),
+      f12_adults_1864_years = if_else(register == "EUCTR" & f12_any %in% TRUE, "Yes",
+                                      as.character(f12_adults_1864_years)),
+      f13_elderly_65_years  = if_else(register == "EUCTR" & f13_any %in% TRUE, "Yes",
+                                      as.character(f13_elderly_65_years))) %>%
+    select(-f11_any, -f12_any, -f13_any)
 
   # ── Analysis register label for migrated CTIS trials ──────────────────────
   # CTIS records with a transition EudraCT number were originally registered in
@@ -1906,14 +2007,11 @@ prepare_trial_data <- function(db_path = DB_PATH, collection = DB_COLLECTION) {
   } else result$start_date <- as.Date(NA)
   
   # ── Status ────────────────────────────────────────────────────────────────
-  if (all(c("p_end_of_trial_status","n_date_of_competent_authority_decision") %in% names(result))) {
-    result <- result %>% mutate(
-      p_end_of_trial_status = as.character(p_end_of_trial_status),
-      n_date_of_competent_authority_decision = as.character(n_date_of_competent_authority_decision)
-    ) %>% mutate(p_end_of_trial_status = if_else(
-      is.na(p_end_of_trial_status) & !is.na(n_date_of_competent_authority_decision),
-      "Ongoing", p_end_of_trial_status))
-  }
+  # EUCTR trial status comes from ALL country records — see
+  # derive_euctr_status() in R/derive.R (flaws 6 and 7). trial_status_raw is
+  # already the set of country statuses (aggregated during dedup). The old
+  # rule took the kept record's status and filled a missing one with
+  # "Ongoing". status_raw keeps the register's own words.
   if (!"p_end_of_trial_status" %in% names(result)) result$p_end_of_trial_status <- NA_character_
   if (!"ctStatus" %in% names(result)) result$ctStatus <- NA_character_
   result <- result %>% mutate(across(c(p_end_of_trial_status, ctStatus, trial_status_raw), as.character))
@@ -1963,7 +2061,8 @@ prepare_trial_data <- function(db_path = DB_PATH, collection = DB_COLLECTION) {
     # status_raw_orig: used for dashboard status classification only.
     status_raw_orig = case_when(
       register == "CTIS" ~ coalesce(ctis_status_from_code, trial_status_raw, application_status_raw, p_end_of_trial_status),
-      TRUE ~ coalesce(p_end_of_trial_status, ctStatus, trial_status_raw)
+      # The set of country statuses, not the kept record's (flaw 6).
+      TRUE ~ coalesce(trial_status_raw, p_end_of_trial_status, ctStatus)
     ),
     # For CTIS, map numeric codes to human-readable labels before any processing.
     status_raw_orig = if_else(
@@ -2004,7 +2103,11 @@ prepare_trial_data <- function(db_path = DB_PATH, collection = DB_COLLECTION) {
       str_detect(coalesce(status_raw_orig, ""), not_authorised_pat) ~ "Not Authorised",
       str_detect(coalesce(status_raw_orig, ""), ongoing_pat) ~ "Ongoing",
       str_detect(coalesce(status_raw_orig, ""), completed_pat) ~ "Completed",
-      TRUE ~ "Not Authorised")) %>%
+      # Unrecognised or missing used to fall back to "Not Authorised" (flaw 5).
+      TRUE ~ "Unknown")) %>%
+    mutate(
+      status = if_else(register == "EUCTR",
+                       derive_euctr_status(trial_status_raw), status)) %>%
     # Ensure the display column is never blank: fall back to the status category.
     mutate(status_raw = case_when(
       is.na(status_raw) & !is.na(status) ~ status,
@@ -2077,6 +2180,12 @@ prepare_trial_data <- function(db_path = DB_PATH, collection = DB_COLLECTION) {
   # first_registration_date, analysis_year, first_registration_source — see
   # derive_first_registration() in R/derive.R. Every year axis, the date
   # filter and the slider use these.
+  # Sites outside the EEA — see derive_non_eea_sites() in R/derive.R.
+  result$has_non_eea_sites <- derive_non_eea_sites(
+    result$register,
+    euctr_non_eea$euctr_non_eea[match(result$trial_base_id, euctr_non_eea$trial_base_id)],
+    result$`authorizedApplication.authorizedPartI.rowSubjectCount`)
+
   # Planned participants, worldwide — see planned_participants() in R/derive.R.
   result <- bind_cols(result, planned_participants(
     register            = result$register,
@@ -2311,7 +2420,9 @@ prepare_trial_data <- function(db_path = DB_PATH, collection = DB_COLLECTION) {
     "f13_elderly_65_years", "ageGroup",
     "f422_in_the_whole_clinical_trial",
     "authorizedApplication.authorizedPartI.rowSubjectCount",
-    "totalNumberEnrolled", "ctis_eea_planned_sum")))
+    "totalNumberEnrolled", "ctis_eea_planned_sum",
+    "e861_trial_being_conducted_both_within_and_outside_the_eea",
+    "e862_trial_being_conducted_completely_outside_of_the_eea")))
 
   result <- result %>% mutate(data_processing_version = DATA_PROCESSING_VERSION)
 
@@ -2562,13 +2673,14 @@ CHART_DIMENSION_LABELS <- c(
   "MEDDRA_organ_class"             = "Organ Class (MedDRA SOC)",
   "MEDDRA_term"                    = "Condition (MedDRA term)",
   "Member_state"                   = "Country / Member State",
-  "n_countries_bin"                = "Trial Scope (# Countries)",
+  "n_countries_bin"                = "Trial Scope (# EEA Countries)",
   "participants_n_bin"             = "Participant Size",
   "trial_duration_days_bin"        = "Trial Duration",
   "decision_date_spread_days_bin"  = "CTIS Decision Spread"
 )
 
 OPTIONAL_CHART_DIMENSIONS <- c(
+  "has_non_eea_sites" = "Sites Outside the EEA",
   "has_pip_waiver"   = "PIP Waiver",
   "has_pip_deferral" = "PIP Deferral",
   "pip_waiver_status" = "PIP Waiver Status"
@@ -2924,7 +3036,7 @@ ui <- tagList(
                                                tags$summary(style="display:flex;justify-content:space-between;align-items:center;",
                                                  tags$span("Trial", tags$span(" (click to expand)", style="font-size:10px;opacity:0.6;font-weight:normal;")), uiOutput("badge_trial", inline=TRUE)),
                                                selectizeInput("status_filter","Trial Status:",
-                                                              choices=STATUS_CHOICES,selected=STATUS_CHOICES,
+                                                              choices=STATUS_CHOICES,selected=STATUS_DEFAULT,
                                                               multiple=TRUE,options=list(placeholder="All statuses")),
                                                selectizeInput("register_filter","Source Register:",
                                                               choices=c("EUCTR","CTIS"),selected=c("EUCTR","CTIS"),
@@ -3427,17 +3539,17 @@ ui <- tagList(
                                                icon("file-alt"), " Open Preprocessing Report")),
                                       h4(icon("history")," Changelog"),
                                       tags$ul(
-	                                        tags$li(tags$b("v0.22.4 (2026-11-30):"),
+	                                        tags$li(tags$b("v0.22.5 (2026-11-30):"),
 		                                          tags$ul(
-		                                            tags$li("A trial's year is now its year of first registration: the earliest EudraCT entry over all of its country records (also for trials transitioned to CTIS), or the first CTIS submission. The date filter uses the same date as the charts."),
-		                                            tags$li("Planned participants are worldwide in both registers; CTIS used to count the EEA only. CTIS combined phases (e.g. Phase I / Phase II) are kept instead of collapsing to one phase."),
-		                                            tags$li("Orphan and PIP \u201cNo\u201d mean the same in both registers. The results-reporting cards now compare industry with non-commercial sponsors, and the phase filter no longer matches substrings.")
+		                                            tags$li("Countries that refused, let expire or cancelled a CTIS application are no longer counted, and Not Authorised trials are off by default in the status filter."),
+		                                            tags$li("EudraCT status comes from all of a trial's country records. EudraCT-only trials still marked Ongoing are shown as Unknown, since running trials had to move to CTIS by January 2025."),
+		                                            tags$li("New: whether a trial also has sites outside the EEA. The last two years on year charts are marked provisional.")
 		                                          ))
                                       ),
                                       p(tags$a(href="https://github.com/rmvpaeme/shiny_trials/blob/main/CHANGELOG.md",
                                                target="_blank", icon("external-link-alt"), " Full changelog on GitHub")),
                                       hr(),
-	                                      p(em(paste0("v0.22.4 — ",Sys.Date()," · Ruben Van Paemel, Levi Hoste")),style="opacity:0.5;")
+	                                      p(em(paste0("v0.22.5 — ",Sys.Date()," · Ruben Van Paemel, Levi Hoste")),style="opacity:0.5;")
                                   ),
                                 ),
                                 fluidRow(
@@ -3505,6 +3617,8 @@ ui <- tagList(
                                             tags$dd(style="margin-bottom:6px;","Sponsor withdrew before trial start; no participants enrolled. Counted separately as Withdrawn."),
                                             tags$dt(tags$b("Not Authorised")),
                                             tags$dd(style="margin-bottom:6px;","Application refused, cancelled, expired, prohibited, or suspended. Counted as Not Authorised."),
+                                            tags$dt(tags$b("Unknown")),
+                                            tags$dd(style="margin-bottom:6px;","EudraCT trials that never moved to CTIS and are still Ongoing, Restarted or Temporarily halted in every country that reported, or report no status. EudraCT closed to new trials in 2023 and running trials had to move to CTIS by January 2025, so that status is out of date. An EudraCT trial counts as Completed if any of its countries declared it ended. Also any status the registers report that is not recognised."),
                                             tags$dt(tags$b("Administrative")),
                                             tags$dd(style="margin-bottom:6px;","Legacy EUCTR administrative records that have transitioned to CTIS or are no longer in EU/EEA. Counted separately as Administrative.")
                                           )
@@ -3537,7 +3651,7 @@ server <- function(input, output, session) {
     active <- mono_active()
     actionButton("mono_btn",
       tagList(icon("map-marker-alt", style="font-size:11px;margin-right:5px;"),
-              if (active) "Mononational only ✓" else "Mononational only (click to enable)"),
+              if (active) "Single EEA country only ✓" else "Single EEA country only (click to enable)"),
       class = paste0("btn-sm sidebar-mono-btn", if (active) " active" else ""),
       style = paste0(
         "width:100%;margin:4px 0 6px;text-align:left;font-size:12px;",
@@ -3583,6 +3697,22 @@ server <- function(input, output, session) {
     )
   })
   
+  # The last two registration years are still filling in: countries join a
+  # trial after its first registration (median 1.1 months, 90th percentile 9
+  # months for Belgium) and the registers publish only after a decision.
+  # Year charts shade them so a dip there is not read as a trend (flaw 10).
+  provisional_shape <- function() {
+    y <- as.integer(format(Sys.Date(), "%Y"))
+    list(type = "rect", xref = "x", yref = "paper", x0 = y - 1.5, x1 = y + 0.5,
+         y0 = 0, y1 = 1, fillcolor = "rgba(128,128,128,0.13)",
+         line = list(width = 0), layer = "below")
+  }
+  provisional_note <- function() {
+    list(x = as.integer(format(Sys.Date(), "%Y")) - 0.5, y = 1, xref = "x", yref = "paper",
+         text = "provisional", showarrow = FALSE, yanchor = "bottom",
+         font = list(size = 10, color = tc()$chart_fg))
+  }
+
   plt_layout <- function(p, ...) {
     t <- tc()
     p %>% layout(paper_bgcolor=t$chart_bg,plot_bgcolor=t$chart_bg,
@@ -3616,7 +3746,8 @@ server <- function(input, output, session) {
     "Completed" = tc()$s_completed,
     "Withdrawn" = tc()$s_withdrawn,
     "Not Authorised" = tc()$s_other,
-    "Administrative" = tc()$bg3
+    "Administrative" = tc()$bg3,
+    "Unknown" = tc()$s_other
   ))
   register_cols <- reactive(c("EUCTR"=tc()$r_euctr,"CTIS"=tc()$r_ctis))
 
@@ -3814,7 +3945,7 @@ server <- function(input, output, session) {
       orphan      = if (!is.null(s$orphan_filter)) s$orphan_filter else "All",
       sponsor     = if (has_filter_values(s$sponsor_filter)) s$sponsor_filter else "All",
       product     = if (has_filter_values(s$product_search)) s$product_search else "All",
-      mononational = if (isTRUE(s$mononational_filter)) "Mononational only" else "All",
+      mononational = if (isTRUE(s$mononational_filter)) "Single EEA country only" else "All",
       text_search = if (nzchar(first_filter_value(s$text_search))) first_filter_value(s$text_search) else "(none)"
     )
   }
@@ -3890,7 +4021,7 @@ server <- function(input, output, session) {
 
   output$badge_trial <- renderUI({
     n <- 0L
-    if (!setequal(input$status_filter,   STATUS_CHOICES)) n <- n + 1L
+    if (!setequal(input$status_filter,   STATUS_DEFAULT)) n <- n + 1L
     if (!setequal(input$register_filter, c("EUCTR","CTIS")))                n <- n + 1L
     if (length(input$phase_filter) > 0)                                     n <- n + 1L
     if (!isTRUE(input$pip_filter == "All"))                                  n <- n + 1L
@@ -3915,7 +4046,7 @@ server <- function(input, output, session) {
            span(class = "filter-chip-key", key),
            span(class = "filter-chip-val", val))
 
-    if (!setequal(input$status_filter, STATUS_CHOICES))
+    if (!setequal(input$status_filter, STATUS_DEFAULT))
       chips <- c(chips, list(mk_chip("Status", paste(input$status_filter, collapse = ", "))))
 
     register_default <- c("EUCTR", "CTIS")
@@ -3951,7 +4082,7 @@ server <- function(input, output, session) {
       chips <- c(chips, list(mk_chip("Age", input$age_group_filter)))
 
     if (isTRUE(mono_active()))
-      chips <- c(chips, list(mk_chip("Scope", "Mononational only")))
+      chips <- c(chips, list(mk_chip("Scope", "Single EEA country only")))
 
 
     if (length(input$sponsor_filter) > 0)
@@ -3975,7 +4106,7 @@ server <- function(input, output, session) {
   reset_filters_to_defaults <- function() {
     req(rv$data)
     updateSelectizeInput(session, "status_filter",
-                             selected = STATUS_CHOICES)
+                             selected = STATUS_DEFAULT)
     updateSelectizeInput(session, "register_filter",
                              selected = c("EUCTR", "CTIS"))
     d <- rv$data$first_registration_date[!is.na(rv$data$first_registration_date)]
@@ -4040,7 +4171,7 @@ server <- function(input, output, session) {
 
   observeEvent(input$vb_click, {
     if (input$vb_click == "__reset__") {
-      updateSelectizeInput(session, "status_filter", selected = STATUS_CHOICES)
+      updateSelectizeInput(session, "status_filter", selected = STATUS_DEFAULT)
     } else if (input$vb_click == "__pip__") {
       updateSelectInput(session, "pip_filter", selected = "Yes")
     } else {
@@ -4095,13 +4226,13 @@ server <- function(input, output, session) {
     reset_filters_to_defaults()
     if (p == "ctis_only") {
       updateSelectizeInput(session, "register_filter", selected = "CTIS")
-      updateSelectizeInput(session, "status_filter",   selected = STATUS_CHOICES)
+      updateSelectizeInput(session, "status_filter",   selected = STATUS_DEFAULT)
       updateSelectInput(session,    "pip_filter",      selected = "All")
 
       updateSelectInput(session,    "orphan_filter",   selected = "All")
     } else if (p == "euctr_only") {
       updateSelectizeInput(session, "register_filter", selected = "EUCTR")
-      updateSelectizeInput(session, "status_filter",   selected = STATUS_CHOICES)
+      updateSelectizeInput(session, "status_filter",   selected = STATUS_DEFAULT)
       updateSelectInput(session,    "pip_filter",      selected = "All")
 
       updateSelectInput(session,    "orphan_filter",   selected = "All")
@@ -4111,7 +4242,7 @@ server <- function(input, output, session) {
 
     } else if (p == "orphan") {
       updateSelectInput(session,    "orphan_filter",   selected = "Yes")
-      updateSelectizeInput(session, "status_filter",   selected = STATUS_CHOICES)
+      updateSelectizeInput(session, "status_filter",   selected = STATUS_DEFAULT)
     } else if (p == "completed") {
       updateSelectizeInput(session, "status_filter",   selected = "Completed")
       updateSelectInput(session,    "pip_filter",      selected = "All")
@@ -4218,7 +4349,8 @@ server <- function(input, output, session) {
 	      count(analysis_year, register)
     validate(need(nrow(df)>0,"No data."))
     plot_ly(df,x=~analysis_year,y=~n,color=~register,colors=register_cols(),type="bar")%>%
-	      plt_layout(barmode="stack",legend=list(orientation="h",y=-0.2))
+	      plt_layout(barmode="stack",legend=list(orientation="h",y=-0.2),
+	                 shapes=list(provisional_shape()),annotations=list(provisional_note()))
 	  })
 
   output$plot_general_trials_year <- renderPlotly({
@@ -4231,9 +4363,10 @@ server <- function(input, output, session) {
             marker = list(color = tc()$frost3),
             hovertemplate = "%{x}<br>%{y} trials<extra></extra>") %>%
       plt_layout(
-        xaxis = list(title = "Year", dtick = 2, tickformat = "d"),
+        xaxis = list(title = "Year of first registration", dtick = 2, tickformat = "d"),
         yaxis = list(title = "Number of Trials", rangemode = "tozero"),
-        showlegend = FALSE)
+        showlegend = FALSE,
+        shapes = list(provisional_shape()), annotations = list(provisional_note()))
   })
 
 	  output$plot_migration_signal <- renderPlotly({
@@ -4269,20 +4402,20 @@ server <- function(input, output, session) {
 	      type = "bar",
 	      hovertemplate = paste(
 	        "%{fullData.name}",
-	        "<br>Submission year: %{x}",
+	        "<br>Year of first registration: %{x}",
 	        "<br>Trials: %{y}<extra></extra>"
 	      )
 	    ) %>%
 	      plt_layout(
 	        barmode = "stack",
-	        xaxis = list(title = "Submission Year", dtick = 2, tickformat = "d"),
+	        xaxis = list(title = "Year of first registration", dtick = 2, tickformat = "d"),
 	        yaxis = list(title = "Trials"),
 	        legend = list(orientation = "h", y = -0.25),
-	        shapes = list(list(
+	        shapes = list(provisional_shape(), list(
 	          type = "line", x0 = 2023, x1 = 2023, y0 = 0, y1 = max_y,
 	          line = list(color = t$fg0, dash = "dot", width = 1)
 	        )),
-	        annotations = list(list(
+	        annotations = list(provisional_note(), list(
 	          x = 2023, y = max_y, xref = "x", yref = "y",
 	          text = "CTIS launch", showarrow = FALSE,
 	          xanchor = "left", yanchor = "bottom",
@@ -4764,9 +4897,10 @@ server <- function(input, output, session) {
             customdata = ~hover_txt,
             hovertemplate = "<b>%{x} — %{fullData.name}</b><br>%{customdata}<br>Trials: %{y}<extra></extra>") %>%
       plt_layout(barmode = "stack",
-                 xaxis = list(title = "Submission Year"),
+                 xaxis = list(title = "Year of first registration"),
                  yaxis = list(title = "Number of Trials"),
-                 legend = list(orientation = "h", y = -0.2))
+                 legend = list(orientation = "h", y = -0.2),
+                 shapes = list(provisional_shape()), annotations = list(provisional_note()))
   })
 
   # ── Active Substances tab ─────────────────────────────────────────────────
@@ -4820,7 +4954,7 @@ server <- function(input, output, session) {
     plot_ly(df, x = ~year, y = ~n, color = ~active_substance,
             colors = setNames(pal, top_n), type = "scatter", mode = "lines+markers",
             hovertemplate = "<b>%{fullData.name}</b><br>Year: %{x}<br>Trials: %{y}<extra></extra>") %>%
-      plt_layout(xaxis = list(title = "Submission year", dtick = 2, tickformat = "d"),
+      plt_layout(xaxis = list(title = "Year of first registration", dtick = 2, tickformat = "d"),
                  yaxis = list(title = "Trials"),
                  legend = list(orientation = "h", y = -0.25, title = list(text = "Active substance")))
   })
@@ -5846,7 +5980,7 @@ server <- function(input, output, session) {
             text = ~paste0(sponsor_label, " ", year, "<br>", n, " trial(s)"),
             hoverinfo = "text") %>%
       plt_layout(
-        xaxis = list(title = "Submission Year", dtick = 1, tickformat = "d"),
+        xaxis = list(title = "Year of first registration", dtick = 1, tickformat = "d"),
         yaxis = list(title = "Trials", rangemode = "tozero"),
         legend = list(orientation = "h", y = -0.2))
   })
@@ -6260,7 +6394,7 @@ server <- function(input, output, session) {
             text = ~paste0(Member_state, " ", year, "<br>", n, " trial(s)"),
             hoverinfo = "text") %>%
       plt_layout(
-        xaxis = list(title = "Submission Year", dtick = 1, tickformat = "d"),
+        xaxis = list(title = "Year of first registration", dtick = 1, tickformat = "d"),
         yaxis = list(title = "Trials", rangemode = "tozero"),
         legend = list(orientation = "h", y = -0.2))
   })

@@ -228,3 +228,151 @@ derive_orphan <- function(register, euctr_d25, ctis_designation, ctis_has_produc
     register == "CTIS"  & ctis_has_products %in% TRUE         ~ "No",
     TRUE                                                      ~ "Unknown")
 }
+
+# ── Residual cross-register duplicates (flaw 11) ─────────────────────────────
+#
+# EUCTR trials that moved to CTIS without being marked "transitioned" (and
+# without the EudraCT number in CTIS) survive every dedup pass. The reanalysis
+# found them as identical long titles in both registers. A title alone is not
+# enough — protocols reuse titles across extensions — so also require the same
+# first sponsor or a shared INN, and that the EUCTR record has no completed /
+# ended declaration (a trial that finished in EudraCT is not the CTIS one).
+#
+# Returns the EUCTR _ids to drop, with the CTIS _id each one matched.
+norm_title_key <- function(x) gsub("[^a-z0-9]", "", tolower(dplyr::coalesce(as.character(x), "")))
+norm_name_key  <- function(x) gsub("[^a-z0-9]", "", tolower(dplyr::coalesce(as.character(x), "")))
+
+find_residual_duplicates <- function(id, register, title, sponsor, inn, euctr_end_status,
+                                     min_title_chars = 60) {
+  d <- tibble(`_id` = id, register = register, tk = norm_title_key(title),
+              sk = norm_name_key(sub(" / .*$", "", dplyr::coalesce(sponsor, ""))),
+              inn = inn,
+              ended = register == "EUCTR" &
+                str_detect(tolower(dplyr::coalesce(euctr_end_status, "")),
+                           "completed|ended|terminated")) %>%
+    filter(nchar(tk) > min_title_chars)
+  e <- d %>% filter(register == "EUCTR", !ended)
+  c <- d %>% filter(register == "CTIS")
+  m <- inner_join(e, c, by = "tk", suffix = c("", "_ctis"), relationship = "many-to-many")
+  if (!nrow(m)) return(tibble(euctr_id = character(), ctis_id = character()))
+  inn_overlap <- mapply(function(a, b) {
+    ta <- unique(norm_name_key(split_slash(a))); tb <- unique(norm_name_key(split_slash(b)))
+    ta <- ta[nzchar(ta)]; tb <- tb[nzchar(tb)]
+    length(intersect(ta, tb)) > 0
+  }, m$inn, m$inn_ctis)
+  m %>%
+    filter((nzchar(sk) & sk == sk_ctis) | inn_overlap) %>%
+    distinct(euctr_id = `_id`, .keep_all = TRUE) %>%
+    transmute(euctr_id, ctis_id = `_id_ctis`)
+}
+
+# ── Member States that never authorised the trial (flaw 5) ───────────────────
+#
+# CTIS keeps a status per Member State (memberStatesConcerned.mscPublicStatusCode,
+# aligned with .mscName). A country that refused the application, let it
+# expire or cancelled it never ran the trial, so it must not count towards
+# Member_state / n_countries. Codes follow ctrdata's CTIS status table:
+#   9 Expired, 11 Not authorised, 12 Cancelled.
+# Code 13 is not in that table (3 occurrences in Nov 2026) and is kept.
+CTIS_MS_EXCLUDED_CODES <- c(9L, 11L, 12L)
+
+# names, codes: lists (one element per trial) as returned before flattening.
+# Returns tibble(ms_kept, ms_status) — kept names " / "-joined (NA when the
+# lists are missing or misaligned, so the caller keeps its old value), and
+# "Country: code" pairs for the record.
+ctis_authorised_member_states <- function(names, codes) {
+  # ctrdata returns the names already " / "-joined, the codes as a list.
+  if (is.character(names)) names <- lapply(names, function(x)
+    if (is.na(x)) character() else trimws(strsplit(x, " / ", fixed = TRUE)[[1]]))
+  res <- lapply(seq_along(names), function(i) {
+    n <- unlist(names[[i]]); c <- suppressWarnings(as.integer(unlist(codes[[i]])))
+    if (!length(n) || length(n) != length(c)) return(c(NA_character_, NA_character_))
+    keep <- !(c %in% CTIS_MS_EXCLUDED_CODES)
+    c(if (any(keep)) paste(n[keep], collapse = " / ") else "",
+      paste(paste0(n, ": ", c), collapse = " / "))
+  })
+  tibble(ms_kept   = vapply(res, `[`, character(1), 1),
+         ms_status = vapply(res, `[`, character(1), 2))
+}
+
+# ── EUCTR fields that differ between country records (flaw 6) ────────────────
+#
+# Dedup keeps one EudraCT country record per trial, and its age flags were the
+# trial's. Country records disagree on "subjects under 18" for ~300 trials, so
+# take the union: a trial includes children if any country record says so.
+yes_flag <- function(x) str_detect(tolower(dplyr::coalesce(as.character(x), "")), "\\b(yes|true)\\b")
+
+euctr_age_union <- function(trial_base_id, f11, f12, f13) {
+  tibble(trial_base_id, f11 = yes_flag(f11), f12 = yes_flag(f12), f13 = yes_flag(f13)) %>%
+    group_by(trial_base_id) %>%
+    summarise(f11_any = any(f11), f12_any = any(f12), f13_any = any(f13), .groups = "drop")
+}
+
+# Which EudraCT country record represents the trial. ctrdata keeps the Belgian
+# record when there is one and a random one otherwise (sample(), no seed), so
+# rebuilds were not reproducible and Belgian trials took their fields from a
+# different record than every other trial. Rule, the same for all trials: the
+# first-entered record (the one whose x6 is the trial's first registration,
+# i.e. the original protocol entry), ties and missing x6 broken by lowest _id.
+# Returns one _id per trial_base_id.
+pick_euctr_record <- function(id, trial_base_id, x6) {
+  tibble(`_id` = id, trial_base_id,
+         x6 = suppressWarnings(as.Date(substr(as.character(x6), 1, 10)))) %>%
+    arrange(trial_base_id, x6, `_id`) %>%
+    distinct(trial_base_id, .keep_all = TRUE) %>%
+    select(trial_base_id, `_id`)
+}
+
+# ── Sites outside the EEA (flaw 9) ───────────────────────────────────────────
+#
+# Member_state / n_countries count EEA countries only, so a Belgium + USA trial
+# is "single-country". has_non_eea_sites (Yes / No / Unknown) says whether the
+# trial also runs outside the EEA:
+#   EUCTR: E.8.6.1 "conducted both within and outside the EEA" or E.8.6.2
+#          "completely outside the EEA" on ANY of its country records
+#   CTIS : planned rest-of-world participants (rowSubjectCount) > 0
+# Returns tibble(trial_base_id, euctr_non_eea) for the EUCTR part.
+euctr_non_eea_union <- function(trial_base_id, e861, e862) {
+  tibble(trial_base_id, a = yes_flag(e861), b = yes_flag(e862),
+         known = !is.na(e861) | !is.na(e862)) %>%
+    group_by(trial_base_id) %>%
+    summarise(euctr_non_eea = if (any(a | b)) TRUE else if (any(known)) FALSE else NA,
+              .groups = "drop")
+}
+
+derive_non_eea_sites <- function(register, euctr_non_eea, ctis_row) {
+  row <- suppressWarnings(as.numeric(ctis_row))
+  v <- dplyr::case_when(
+    register == "EUCTR" ~ euctr_non_eea,
+    register == "CTIS" & !is.na(row) ~ row > 0,
+    TRUE ~ NA)
+  # Yes / No / Unknown, like has_PIP and is_orphan.
+  dplyr::case_when(v %in% TRUE ~ "Yes", v %in% FALSE ~ "No", TRUE ~ "Unknown")
+}
+
+# ── EudraCT trial status from all country records (flaws 6 and 7) ────────────
+#
+# Each EudraCT country record has its own status. Taking the kept record's
+# made the status depend on which country dedup kept (a first-entered UK
+# record now says "GB - no longer in EU/EEA"). Trial level, in this order:
+#   1. any country declared Completed / Prematurely Ended  -> Completed
+#   2. else any country Ongoing / Restarted / Temporarily Halted -> Unknown:
+#      EudraCT closed in 2023 and running trials had to move to CTIS by
+#      30 Jan 2025, so a trial still EudraCT-only that says it runs is stale
+#   3. else a refusal (Not Authorised / Prohibited by CA)  -> Not Authorised
+#   4. else Withdrawn                                      -> Withdrawn
+#   5. else only administrative records (transitioned, GB) -> Administrative
+#   6. else                                                -> Unknown
+# `status_set` is the " / "-joined set of country statuses.
+derive_euctr_status <- function(status_set) {
+  vapply(as.character(status_set), function(x) {
+    p <- tolower(split_slash(x))
+    if (!length(p)) return("Unknown")
+    if (any(p %in% c("completed", "prematurely ended"))) return("Completed")
+    if (any(p %in% c("ongoing", "restarted", "temporarily halted"))) return("Unknown")
+    if (any(p %in% c("not authorised", "prohibited by ca"))) return("Not Authorised")
+    if (any(p == "withdrawn")) return("Withdrawn")
+    if (all(p %in% c("trial now transitioned", "gb - no longer in eu/eea"))) return("Administrative")
+    "Unknown"
+  }, character(1), USE.NAMES = FALSE)
+}

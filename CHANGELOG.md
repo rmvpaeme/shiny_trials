@@ -1,5 +1,57 @@
 # Changelog
 
+## v0.22.5 — 2026-11-30
+
+### Counts that no longer depend on which country record was kept
+
+Phase B of the preprocessing audit (`preprocessing_flaws.md`, items 5–11).
+
+- **Refused countries are not counted.** A CTIS Member State whose own status
+  is Not authorised, Expired or Cancelled is left out of `Member_state` and
+  `n_countries` (185 trials lose a country, 12 of them Belgium). The status
+  per country is kept in `member_state_status_ctis`, the register's full list
+  in `Member_state_raw`. EudraCT country records with a refusal status are
+  left out the same way (111 records). The UK stays on EudraCT trials: it was
+  a Member State when they ran.
+- **Not Authorised trials are off by default.** They stay in the cache; the
+  status filter no longer selects them by default.
+- **"Unknown" status.** A status the pipeline does not recognise is now
+  Unknown instead of Not Authorised.
+- **EudraCT status comes from all country records.** Completed if any country
+  declared Completed or Prematurely Ended; otherwise Unknown if any country
+  still says Ongoing / Restarted / Temporarily halted — EudraCT closed in 2023
+  and running trials had to move to CTIS by 30 January 2025, so for a trial
+  that never moved that is stale; then Not Authorised, Withdrawn,
+  Administrative. A missing status is no longer filled in as Ongoing. On the
+  local database: EudraCT Ongoing 5,144 → 0, Unknown 4,805, Completed
+  33,696 → 34,055.
+- **One rule for which EudraCT record represents a trial.** ctrdata kept the
+  Belgian record or a random one (`sample()`, no seed), so rebuilds were not
+  reproducible and Belgian trials took their fields from a different record
+  than all others. Now: the first-entered record, lowest `_id` on ties
+  (10,893 trials re-pointed). It runs after the transitioned-trial swaps,
+  which read "transitioned" from the record ctrdata kept.
+- **Age flags are the union over country records** (162 trials gain a
+  paediatric or adult flag; 37 Unknown resolved).
+- **`has_non_eea_sites`** (Yes / No / Unknown): EudraCT E.8.6.1/E.8.6.2 on any
+  record, or CTIS rest-of-world planned participants > 0. Available as a
+  chart dimension. "Mononational only" is now "Single EEA country only", and
+  "Trial Scope" says "# EEA Countries".
+- **Year charts shade the last two years as provisional:** countries join a
+  trial after its first registration (90th percentile 9 months for Belgium).
+- **Residual cross-register duplicates:** an EudraCT record re-registered in
+  CTIS without a transition link is dropped when the long title matches, the
+  first sponsor or an INN matches, and EudraCT declared no end (2 records).
+- **Sponsor commercial flag (sponsor pipeline).** `1_export_trial_sponsors.R`
+  read the CTIS "Commercial" / "Non-Commercial" text with `as.logical()`,
+  which gave NA, so CTIS sponsor types came from the model alone. It now
+  parses the first sponsor's flag in every register, and `E_emit.R` (already
+  flag-first) applies it: 187 CTIS trials change type, and flag and type no
+  longer disagree. Takes effect on the next nightly pipeline run.
+
+**Cache:** `DATA_PROCESSING_VERSION` bumped to
+`2026-12-v0.22.5-authorised-countries`.
+
 ## v0.22.4 — 2026-11-30
 
 ### One definition per variable across EUCTR and CTIS

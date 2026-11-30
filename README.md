@@ -1,6 +1,6 @@
 # EU Paediatric Trial Monitor
 
-**v0.22.4** | R Shiny | EUCTR + CTIS | 51,311 deduplicated trials in the current local cache | MIT
+**v0.22.5** | R Shiny | EUCTR + CTIS | 51,311 deduplicated trials in the current local cache | MIT
 
 Authors: Ruben Van Paemel and Levi Hoste
 
@@ -696,28 +696,25 @@ Rscript -e "shiny::runApp(port = 3838)"
 
 ## Latest Release
 
-### v0.22.4 - 2026-11-30
+### v0.22.5 - 2026-11-30
 
-One definition per variable across EUCTR and CTIS, fixing the four
-preprocessing flaws that changed published numbers
-(`manuscript/reanalysis/preprocessing_flaws.md`):
+Counts that no longer depend on which country record was kept (preprocessing
+audit, items 5–11):
 
-- **Year = year of first registration:** the earliest EudraCT entry over all
-  country records (also for trials transitioned to CTIS), or the first CTIS
-  submission. The date filter uses the same variable as the charts. Most of
-  the apparent 2022 drop in Belgian trials was an artefact of the old mixed
-  definition.
-- **Planned participants are worldwide** in both registers
-  (`participants_planned`, renamed from `participants_n`); CTIS used to count
-  the EEA only.
-- **CTIS combined phases are kept** ("Phase I / Phase II"), instead of
-  collapsing to one phase.
-- **Orphan and PIP "No"** mean the same in both registers.
-- Fixed: the results-reporting cards always showed 0 for academic/industry,
-  and the phase filter matched substrings.
+- Refused / expired / cancelled Member States are not counted as countries;
+  Not Authorised trials are off by default in the status filter.
+- EudraCT status comes from all country records. EudraCT-only trials still
+  marked Ongoing are "Unknown" (they had to move to CTIS by January 2025).
+- One fixed rule picks the EudraCT record that represents a trial
+  (first-entered), so rebuilds are reproducible; age flags are the union over
+  country records.
+- New `has_non_eea_sites`; "Single EEA country only" replaces "Mononational";
+  the last two years on year charts are marked provisional.
+- The sponsor pipeline now reads the CTIS commercial flag.
 
-Definitions live in `R/derive.R`, tested by `Rscript tests/derive.R`. Cache
-version bumped: the next nightly does a full rebuild.
+v0.22.4 (same day) gave every variable one definition across EUCTR and CTIS:
+year of first registration, worldwide planned participants, CTIS combined
+phases, and comparable orphan/PIP coding.
 
 See [CHANGELOG.md](CHANGELOG.md) for the full version history.
 

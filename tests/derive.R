@@ -110,6 +110,65 @@ orph <- derive_orphan(
 check(identical(orph, c("Yes", "No", "Unknown", "Yes", "No", "Unknown")),
       "orphan: any product Yes; CTIS products without a number are No")
 
+cat("\n5. Member States that never authorised the trial (flaw 5)\n")
+ms <- ctis_authorised_member_states(
+  c("Germany / Belgium", "France", "Spain / Italy", NA),
+  list(c(4L, 11L), 9L, 4L, NULL))
+check(identical(ms$ms_kept[1], "Germany"), "a Member State with 'Not authorised' (11) is dropped")
+check(identical(ms$ms_kept[2], ""), "an expired-only application keeps no country")
+check(is.na(ms$ms_kept[3]), "misaligned names and codes: NA, so the register's list is kept")
+check(identical(ms$ms_status[1], "Germany: 4 / Belgium: 11"), "each country's status is kept beside it")
+
+cat("\n6. EudraCT record choice and age flags (flaw 6)\n")
+pk <- pick_euctr_record(
+  id            = c("2019-000001-11-DE", "2019-000001-11-FR", "2019-000001-11-BE",
+                    "2020-000002-22-NL", "2020-000002-22-AT"),
+  trial_base_id = c(rep("2019-000001-11", 3), rep("2020-000002-22", 2)),
+  x6            = c("2019-03-01", "2019-01-10", "2021-02-01", "2020-05-01", "2020-02-01"))
+check(identical(pk$`_id`[pk$trial_base_id == "2019-000001-11"], "2019-000001-11-FR"),
+      "the first-entered record is kept, even when a Belgian record exists")
+check(identical(pk$`_id`[pk$trial_base_id == "2020-000002-22"], "2020-000002-22-AT"),
+      "the same rule for every trial, not a random pick")
+pk2 <- pick_euctr_record(c("2021-000004-44-NL", "2021-000004-44-BE"), rep("2021-000004-44", 2), c(NA, NA))
+check(identical(pk2$`_id`, "2021-000004-44-BE"), "no entry dates: lowest _id")
+au <- euctr_age_union(c("A", "A", "B"), c("No", "Yes", NA), c("Yes", "Yes", "true"), c(NA, NA, "No"))
+check(identical(au$f11_any, c(TRUE, FALSE)), "under-18: any country record saying yes")
+check(identical(au$f12_any, c(TRUE, TRUE)) && identical(au$f13_any, c(FALSE, FALSE)),
+      "adult flags: union too")
+
+cat("\n7. residual cross-register duplicates (flaw 11)\n")
+t1 <- "A randomised double-blind placebo controlled phase three study of drug X in children with disease Y"
+rd <- find_residual_duplicates(
+  id       = c("2019-000001-11-BE", "2023-500001-01-00", "2018-000002-22-DE", "2023-500002-02-00",
+               "2017-000003-33-FR", "2023-500003-03-00"),
+  register = c("EUCTR", "CTIS", "EUCTR", "CTIS", "EUCTR", "CTIS"),
+  title    = c(t1, toupper(t1), paste(t1, "two"), paste(t1, "two"), paste(t1, "three"), paste(t1, "three")),
+  sponsor  = c("Acme NV / Other", "ACME nv", "Foo", "Bar", "Acme", "Acme"),
+  inn      = c("DRUGX", "drugx", "A", "B", "C", "C"),
+  euctr_end_status = c(NA, NA, NA, NA, "Completed", NA))
+check(identical(rd$euctr_id, "2019-000001-11-BE"), "same title + same sponsor: the EUCTR copy is dropped")
+check(!"2018-000002-22-DE" %in% rd$euctr_id, "same title, different sponsor and INNs: kept")
+check(!"2017-000003-33-FR" %in% rd$euctr_id, "a trial declared completed in EudraCT is not the CTIS one")
+
+cat("\n8. sites outside the EEA (flaw 9)\n")
+ne <- euctr_non_eea_union(c("A", "A", "B", "C"), c("FALSE", "TRUE", "FALSE", NA), c(NA, NA, "FALSE", NA))
+check(identical(ne$euctr_non_eea, c(TRUE, FALSE, NA)), "EUCTR: any country record with sites outside the EEA")
+check(identical(derive_non_eea_sites(c("EUCTR", "CTIS", "CTIS", "CTIS"), c(TRUE, NA, NA, NA), c(NA, 120, 0, NA)),
+                c("Yes", "Yes", "No", "Unknown")),
+      "CTIS: rest-of-world planned > 0")
+
+cat("\n9. EudraCT status from all country records (flaws 6 and 7)\n")
+st <- derive_euctr_status(c("Completed / GB - no longer in EU/EEA", "Ongoing", "Prematurely Ended / Ongoing",
+                            "GB - no longer in EU/EEA / Trial now transitioned", NA, "Not Authorised",
+                            "Restarted / Temporarily Halted"))
+check(identical(st[1], "Completed"), "ended in one country beats a UK administrative record")
+check(identical(st[2], "Unknown"), "EudraCT-only and still 'Ongoing': unknown, not ongoing")
+check(identical(st[3], "Completed"), "ended somewhere, stale 'Ongoing' elsewhere: Completed")
+check(identical(st[4], "Administrative"), "only administrative records: Administrative")
+check(identical(st[5], "Unknown"), "no status at all: Unknown (was filled in as Ongoing)")
+check(identical(st[6], "Not Authorised"), "refused only: Not Authorised")
+check(identical(st[7], "Unknown"), "restarted / halted: also stale")
+
 if (length(failures)) {
   cat(sprintf("\n%d check(s) failed.\n", length(failures)))
   quit(save = "no", status = 1L)

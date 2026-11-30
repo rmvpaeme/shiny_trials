@@ -288,7 +288,7 @@ TRIAL_FIELD_SPEC <- list(
   list(id = "status", label = "Status", group = "status",
        raw_cols = c("trial_status_raw", "status_raw"), norm_col = "status",
        render = fmt_status,
-       editable = TRUE, control = "select", vocab = c("Ongoing", "Completed", "Withdrawn", "Not Authorised", "Administrative"),
+       editable = TRUE, control = "select", vocab = c("Ongoing", "Completed", "Withdrawn", "Not Authorised", "Administrative", "Unknown"),
        route = "trial_override", override_col = "status",
        pipeline = "regex-bucketed into five categories",
        note = "This trial only. The grouped status, not the register's exact wording."),
@@ -313,7 +313,7 @@ TRIAL_FIELD_SPEC <- list(
        raw_cols = "Member_state_raw", norm_col = "Member_state", render = NULL,
        editable = TRUE, control = "text", vocab = NULL,
        route = "trial_override", override_col = "Member_state",
-       pipeline = "country names matched to a lookup, junk tokens stripped, deduplicated",
+       pipeline = "country names matched to a lookup, junk tokens stripped, deduplicated; CTIS Member States that refused, let expire or cancelled the application left out",
        note = "This trial only. Separate several countries with a slash."),
 
   list(id = "first_registered", label = "First registered", group = "status",
