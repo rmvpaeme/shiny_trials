@@ -40,6 +40,15 @@ Phase C of the preprocessing audit (items 14, 19, 20).
   34,035.
 - **About tab status table rewritten** for the six categories, with the
   EudraCT and CTIS statuses that lead to each, in the order they are applied.
+- **Transitioned trials always keep their CTIS record.** ctrdata's dedup
+  prefers EUCTR over CTIS, and the swap back to CTIS only ran when the kept
+  EudraCT record itself said "transitioned". When dedup had kept another
+  country's record, the trial stayed EudraCT and its CTIS record was lost
+  (665 trials). Now any kept EudraCT record whose number a CTIS record names
+  as its transition number is replaced by that CTIS record's latest version,
+  whatever the status (`ctis_twins_for_euctr()`; a trial split into two CTIS
+  trials keeps both, +5 rows). Years do not change (they already came from
+  the EudraCT first entry); Belgian per-year counts move by at most 1.
 - `config/population_by_year.csv` is added to `manifest.json`.
 
 **Cache:** `DATA_PROCESSING_VERSION` bumped to

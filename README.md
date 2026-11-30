@@ -708,6 +708,8 @@ Completes the preprocessing audit fixes (v0.22.4–v0.22.6):
 - EudraCT trials that moved to CTIS take their status from the CTIS record
   too (still running = Ongoing, ended = Completed); the About tab's status
   table lists how every register status maps to the six categories.
+- Trials that moved from EudraCT to CTIS are always represented by their CTIS
+  record (665 were left as EudraCT records by dedup).
 
 Earlier the same day: v0.22.5 made counts independent of which EudraCT
 country record was kept (refused countries not counted, status from all

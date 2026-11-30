@@ -200,6 +200,19 @@ check(identical(late_first_eea_record(
   c("2017-000001-11", "2018-000002-22", "2019-000003-33", NA)), c(TRUE, FALSE, TRUE, NA)),
   "first EEA record >= 3 years after the EudraCT number; not applicable outside EudraCT")
 
+cat("\n12. transitioned trials keep their CTIS record (dedup gap)\n")
+tw <- ctis_twins_for_euctr(
+  kept_euctr_ids          = c("2019-000001-11-DE", "2018-000002-22-FR", "2017-000003-33-BE"),
+  ctis_ids                = c("2024-500001-01-00", "2024-500001-01-01", "2024-500002-02-00",
+                              "2025-500003-03-00", "2024-500009-09-00"),
+  ctis_transition_numbers = c("2019-000001-11", "2019-000001-11", "2018-000002-22",
+                              "2018-000002-22", NA))
+check(identical(tw$ctis_id[tw$euctr_id == "2019-000001-11-DE"], "2024-500001-01-01"),
+      "the latest CTIS version replaces the EUCTR record, whatever its status")
+check(setequal(tw$ctis_id[tw$euctr_id == "2018-000002-22-FR"], c("2024-500002-02-00", "2025-500003-03-00")),
+      "a trial split into two CTIS trials keeps both")
+check(!"2017-000003-33-BE" %in% tw$euctr_id, "no CTIS twin: the EUCTR record stays")
+
 if (length(failures)) {
   cat(sprintf("\n%d check(s) failed.\n", length(failures)))
   quit(save = "no", status = 1L)

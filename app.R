@@ -1843,6 +1843,22 @@ prepare_trial_data <- function(db_path = DB_PATH, collection = DB_COLLECTION) {
 	    }
 	  }
 
+  # Any kept EUCTR record whose EudraCT number a CTIS record names as its
+  # transition number is replaced by that CTIS record, whatever the EUCTR
+  # record's own status — see ctis_twins_for_euctr() (fixes ~650 trials the
+  # status-gated swaps above missed).
+  ctis_rows_all <- result %>% filter(register == "CTIS")
+  twins <- ctis_twins_for_euctr(
+    kept_euctr_ids          = intersect(unique_ids, result$`_id`[result$register == "EUCTR"]),
+    ctis_ids                = ctis_rows_all$`_id`,
+    ctis_transition_numbers = ctis_rows_all$transition_eudract_number)
+  if (nrow(twins) > 0) {
+    unique_ids <- unique(c(setdiff(unique_ids, twins$euctr_id), twins$ctis_id))
+    message(sprintf("Swapped %d EUCTR record(s) for CTIS twin(s) via transition EudraCT number (any status)",
+                    n_distinct(twins$euctr_id)))
+  }
+  rm(ctis_rows_all)
+
   # One EudraCT record per trial by a fixed rule (first-entered), replacing
   # ctrdata's Belgian-or-random pick (flaw 6). Done AFTER the transitioned
   # swaps above: they look for "transitioned" on the record ctrdata kept, and

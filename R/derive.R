@@ -453,3 +453,33 @@ late_first_eea_record <- function(first_registration_source, analysis_year, eudr
   ifelse(euctr & !is.na(num_year) & !is.na(analysis_year),
          analysis_year - num_year >= gap, NA)
 }
+
+# ── Transitioned trials: always keep the CTIS record ─────────────────────────
+#
+# ctrdata::dbFindIdsUniqueTrials() prefers EUCTR over CTIS, and the swaps in
+# prepare_trial_data() only replaced a kept EUCTR record by its CTIS twin when
+# THAT record said "transitioned". When dedup kept another country's record
+# ("Completed", "Ongoing"), ~650 transitioned trials stayed EUCTR and lost
+# their CTIS record. The CTIS record naming the EudraCT number as its
+# transition number is the link; status is irrelevant.
+#
+# Returns tibble(euctr_id, ctis_id): for each kept EUCTR id with a CTIS twin,
+# the latest version of every CTIS trial carrying its EudraCT number (a trial
+# split into two CTIS trials keeps both).
+ctis_twins_for_euctr <- function(kept_euctr_ids, ctis_ids, ctis_transition_numbers) {
+  e <- tibble(euctr_id = kept_euctr_ids, base = euctr_base_id(kept_euctr_ids))
+  c <- tibble(ctis_id = ctis_ids, tn = ctis_transition_numbers) %>%
+    filter(!is.na(tn), nzchar(tn)) %>%
+    mutate(tn = strsplit(tn, " / ", fixed = TRUE)) %>%
+    tidyr::unnest(tn) %>%
+    mutate(tn = trimws(tn),
+           ctis_base = sub("-\\d+$", "", ctis_id),
+           version = suppressWarnings(as.integer(sub(".*-", "", ctis_id)))) %>%
+    filter(tn %in% e$base) %>%
+    group_by(ctis_base) %>%
+    slice_max(version, n = 1, with_ties = FALSE) %>%
+    ungroup()
+  inner_join(e, c %>% select(tn, ctis_id), by = c("base" = "tn"), relationship = "many-to-many") %>%
+    select(euctr_id, ctis_id) %>%
+    distinct()
+}
