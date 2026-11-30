@@ -92,7 +92,7 @@ check(identical(spec_value_type(list(control = "number")), "numeric"), "number -
 check(identical(spec_value_type(list(control = "date")),   "date"),    "date -> date")
 check(identical(spec_value_type(list(control = "bool")),   "logical"), "bool -> logical")
 check(identical(spec_value_type(list(control = "text")),   "character"), "text -> character")
-# participants_n is numeric in the cache; an override written as character
+# participants_planned is numeric in the cache; an override written as character
 # would be applied with the wrong cast by attach_trial_overrides().
 pf <- Filter(function(f) identical(f$id, "participants"), TRIAL_FIELD_SPEC)[[1]]
 check(identical(spec_value_type(pf), "numeric"), "participants is declared numeric")

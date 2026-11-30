@@ -146,8 +146,11 @@ fmt_status <- function(row) {
 }
 
 fmt_participants <- function(row) {
-  n <- suppressWarnings(as.numeric(row_val(row, "participants_n")))
-  if (is.na(n)) "—" else format(n, big.mark = ",", scientific = FALSE)
+  n   <- suppressWarnings(as.numeric(row_val(row, "participants_planned")))
+  eea <- suppressWarnings(as.numeric(row_val(row, "participants_planned_eea")))
+  if (is.na(n)) return("—")
+  f <- function(x) format(x, big.mark = ",", scientific = FALSE)
+  if (!is.na(eea) && eea != n) sprintf("%s worldwide (%s in the EEA)", f(n), f(eea)) else f(n)
 }
 
 fmt_duration <- function(row) {
@@ -293,18 +296,18 @@ TRIAL_FIELD_SPEC <- list(
   list(id = "phase", label = "Phase", group = "entities",
        raw_cols = "phase_raw", norm_col = "phase", render = NULL,
        editable = TRUE, control = "select", vocab = c("Phase I", "Phase II", "Phase III", "Phase IV",
-                       "Phase I / Phase II", "Phase II / Phase III"),
+                       "Phase I / Phase II", "Phase II / Phase III", "Phase III / Phase IV"),
        route = "trial_override", override_col = "phase",
-       pipeline = "EUCTR boolean flags, or the CTIS trialPhase string regex-mapped",
+       pipeline = "EUCTR boolean flags, or every phase named in the CTIS trialPhase string",
        note = "This trial only."),
 
   list(id = "participants", label = "Participants", group = "entities",
-       raw_cols = "participants_n_raw", norm_col = "participants_n",
+       raw_cols = "participants_planned_raw", norm_col = "participants_planned",
        render = fmt_participants,
        editable = TRUE, control = "number", vocab = NULL,
-       route = "trial_override", override_col = "participants_n",
-       pipeline = "max of a slash-separated list",
-       note = "This trial only."),
+       route = "trial_override", override_col = "participants_planned",
+       pipeline = "planned worldwide: EUCTR whole-trial count; CTIS sum of planned per Member State plus rest of world",
+       note = "This trial only. Planned worldwide, not enrolled."),
 
   list(id = "countries", label = "Countries", group = "entities",
        raw_cols = "Member_state_raw", norm_col = "Member_state", render = NULL,
@@ -313,13 +316,22 @@ TRIAL_FIELD_SPEC <- list(
        pipeline = "country names matched to a lookup, junk tokens stripped, deduplicated",
        note = "This trial only. Separate several countries with a slash."),
 
-  list(id = "submitted", label = "Submitted", group = "status",
+  list(id = "first_registered", label = "First registered", group = "status",
+       raw_cols = "first_registration_source", norm_col = "first_registration_date",
+       render = fmt_date("first_registration_date"),
+       editable = FALSE, control = "text", vocab = NULL,
+       route = NA_character_, override_col = NA_character_,
+       pipeline = "earliest EudraCT entry over all country records, or the first CTIS submission",
+       no_source = "worked out across all of the trial's register records",
+       note = "Sets the trial's year everywhere in the dashboard. Worked out, not editable."),
+
+  list(id = "submitted", label = "Submitted (this record)", group = "status",
        raw_cols = "submission_date", norm_col = "submission_date_parsed",
        render = fmt_date("submission_date_parsed"),
        editable = TRUE, control = "date", vocab = NULL,
        route = "trial_override", override_col = "submission_date_parsed",
-       pipeline = "date parsed; CTIS takes the earliest of the amendment list",
-       note = "This trial only."),
+       pipeline = "date parsed; EUCTR is the kept country record's entry date, CTIS the earliest of the amendment list",
+       note = "This trial only. Used for time to decision, not for the trial's year."),
 
   list(id = "start_date", label = "Start Date", group = "status",
        raw_cols = c("trialInformation.recruitmentStartDate",
@@ -327,7 +339,7 @@ TRIAL_FIELD_SPEC <- list(
        render = fmt_date("start_date"),
        editable = TRUE, control = "date", vocab = NULL,
        route = "trial_override", override_col = "start_date",
-       pipeline = "max of the recruitment-start candidates",
+       pipeline = "earliest of the recruitment-start candidates",
        note = "This trial only."),
 
   list(id = "decision_date", label = "Decision Date", group = "status",

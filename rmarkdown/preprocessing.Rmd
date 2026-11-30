@@ -723,6 +723,11 @@ age_counts |>
 
 ## Phase
 
+EUCTR has four Yes/No phase fields, so a trial can be several phases at once
+("Phase I / Phase II"). CTIS states combined phases in one string ("Phase I
+and Phase II (Integrated)"); since v0.22.4 every phase it names is kept, in
+the same format. Before, CTIS combined phases collapsed to a single phase.
+
 ```{r phase-chart, fig.height=4}
 df |>
   mutate(phase = coalesce(phase, "Unknown")) |>
@@ -777,6 +782,31 @@ if (!is.null(log_status_c) && has_cols(log_status_c, c("raw", "normalised", "n_t
 
 ## Dates and Decision Lag
 
+Since v0.22.4 a trial's year is its **year of first registration**, defined
+once for both registers (`first_registration_date`, `analysis_year`):
+
+- **EUCTR:** the earliest "date first entered in EudraCT" (`x6`) over *all*
+  of the trial's country records, computed before deduplication keeps one
+  record. A single record's `x6` is only the date that country was added.
+- **Transitioned to CTIS:** the same EudraCT first entry, looked up through
+  the transition EudraCT number.
+- **CTIS-native:** the first CTIS submission.
+- **No first-entry date in the database:** the year printed in the EudraCT
+  number (`first_registration_source` says so).
+
+`submission_date_parsed` stays the kept record's own submission date and is
+used only for days to decision, where it pairs with the same record's decision
+date.
+
+```{r year-source-table}
+if ("first_registration_source" %in% names(df)) {
+  df |>
+    count(register, first_registration_source, name = "Trials") |>
+    arrange(register, desc(Trials)) |>
+    dt_tbl(caption = "Where each trial's year comes from", page = 10)
+}
+```
+
 ```{r date-kpis, results='asis'}
 n_decision_missing <- sum(is.na(df$decision_date))
 n_completed_no_decision <- sum(df$status == "Completed" & is.na(df$decision_date), na.rm = TRUE)
@@ -791,6 +821,7 @@ cat(kpi_row(
 
 ```{r year-chart, fig.height=4.2}
 df |>
+  mutate(year = analysis_year) |>
   filter(!is.na(year), year >= 1990, year <= year(Sys.Date())) |>
   count(year, analysis_register, name = "n") |>
   ggplot(aes(year, n, fill = analysis_register)) +
@@ -798,7 +829,7 @@ df |>
   scale_fill_manual(values = REG_COLS, na.value = GRAY) +
   scale_x_continuous(breaks = pretty_breaks()) +
   scale_y_continuous(labels = comma) +
-  labs(title = "Trials by submission/analysis year", x = NULL, y = "Trials") +
+  labs(title = "Trials by year of first registration", x = NULL, y = "Trials") +
   theme_pre()
 ```
 
@@ -1227,7 +1258,7 @@ active_by_trial <- if (sub_has_v2 && !is.null(sub_raw) && has_cols(sub_raw, c("_
       by = "raw_substance"
     ) |>
     distinct(`_id`, substance_clean) |>
-    left_join(df |> select(`_id`, register, year, age_group), by = "_id")
+    left_join(df |> select(`_id`, register, year = analysis_year, age_group), by = "_id")
 } else {
   tibble()
 }
@@ -1406,6 +1437,22 @@ if (sub_has_v2) {
 
 # 5. PIP, Results, and Orphan Flags
 
+Since v0.22.4 "No" means the same thing in both registers wherever the data
+allows it:
+
+- **PIP:** EUCTR states it (Yes/No; missing is Unknown). CTIS lists the PIPs a
+  trial is part of: none listed is No, and a trial whose only PIP number is the
+  placeholder `EMEA-000000-PIP00-00` is also No. EUCTR can still be Unknown and
+  CTIS cannot.
+- **Orphan designation:** any product designated counts as Yes in both
+  registers. In CTIS, products listed without any designation number are No
+  (before v0.22.4 CTIS could only be Yes or Unknown).
+
+Planned participants (`participants_planned`) are **worldwide** in both
+registers: EUCTR's whole-trial number, or for CTIS the planned number per
+Member State summed plus the rest-of-world number. `participants_planned_eea`
+keeps the CTIS EEA part.
+
 ```{r boolean-flag-charts, fig.height=4}
 flag_cols <- intersect(c("has_PIP", "has_results", "is_orphan"), names(df))
 if (length(flag_cols) > 0) {
@@ -1456,7 +1503,8 @@ heat_cols <- intersect(c(
   "CT_number", "Full_title", "MEDDRA_term", "MEDDRA_organ_class", "Member_state",
   "sponsor_label", "sponsor_type", "phase", "status", "has_PIP", "has_results",
   "is_orphan", "submission_date_parsed", "decision_date", "start_date",
-  "days_to_decision", "year", "DIMP_product_name", "substance_label"
+  "days_to_decision", "analysis_year", "first_registration_date",
+  "participants_planned", "DIMP_product_name", "substance_label"
 ), names(df))
 
 if (length(heat_cols) > 0) {
@@ -1527,8 +1575,9 @@ days_extreme_examples <- df |>
 n_days_extreme <- nrow(days_extreme_examples)
 
 year_implaus_ex <- df |>
-  filter(!is.na(year), year < 1990 | year > year(Sys.Date())) |>
-  select(any_of(c("_id", "register", "submission_date", "submission_date_parsed", "year", "sponsor_label"))) |>
+  filter(!is.na(analysis_year), analysis_year < 1990 | analysis_year > year(Sys.Date())) |>
+  select(any_of(c("_id", "register", "first_registration_date", "first_registration_source",
+                  "analysis_year", "sponsor_label"))) |>
   slice_head(n = 30)
 n_year_implaus <- nrow(year_implaus_ex)
 

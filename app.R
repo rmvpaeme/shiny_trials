@@ -1,5 +1,5 @@
 # ============================================================================
-# app.R  (v0.22.0 — a curation app, and the writer the pipeline was waiting for)
+# app.R  (v0.22.4 — one definition per variable across EUCTR and CTIS)
 # ============================================================================
 
 suppressPackageStartupMessages({
@@ -197,7 +197,7 @@ build_trial_pip_substance_index <- function(d) {
   if (is.null(d) || nrow(d) == 0 || !"substance_label" %in% names(d)) return(empty)
 
   d %>%
-    select(`_id`, register, year, substance_label) %>%
+    select(`_id`, register, year = analysis_year, substance_label) %>%
     filter(!is.na(substance_label), nchar(str_trim(substance_label)) > 0) %>%
     separate_rows(substance_label, sep = " / ") %>%
     mutate(active_substance = str_squish(substance_label)) %>%
@@ -256,7 +256,7 @@ STATUS_CHOICES <- c("Ongoing", "Completed", "Withdrawn", "Not Authorised", "Admi
 # Cache-invalidation key, NOT the app version: bump it only when the data that
 # lands in trials_cache.rds changes shape or meaning. A release that touches the
 # UI alone leaves it alone, or every deployment pays for a full rebuild.
-DATA_PROCESSING_VERSION <- "2026-08-v0.22.0-curation-raw-retention"
+DATA_PROCESSING_VERSION <- "2026-12-v0.22.4-consistent-definitions"
 
 # The recoded-field catalogue, SHARED with curation_app/. It lives there because
 # a Posit bundle is rooted at a directory and cannot reference paths above it, so
@@ -271,6 +271,10 @@ DATA_PROCESSING_VERSION <- "2026-08-v0.22.0-curation-raw-retention"
 FIELD_SPEC_PATH <- Sys.getenv("FIELD_SPEC_PATH",
                               unset = "curation_app/R/field_spec.R")
 source(FIELD_SPEC_PATH)
+
+# Derived-column definitions (year, participants, phase, orphan, PIP), kept
+# apart from app.R so tests/derive.R can check them without loading the cache.
+source("R/derive.R")
 
 # ── The trial-detail modal ────────────────────────────────────────────────────
 #
@@ -990,7 +994,7 @@ attach_sponsor_labels <- function(d, data_dir) {
 # `column` is stored explicitly rather than re-derived from field_id, so that
 # renaming a field in curation_app/R/field_spec.R cannot silently re-point an
 # old override at a different cell. `value_type` is stored because the cache is
-# typed — participants_n is numeric, has_results logical, start_date a Date —
+# typed — participants_planned is numeric, has_results logical, start_date a Date —
 # and casting from a bare string with no declared type is how "12" ends up in a
 # numeric column.
 #
@@ -1035,6 +1039,13 @@ attach_trial_overrides <- function(d, path = TRIAL_OVERRIDES_PATH) {
                     nrow(refused),
                     paste(sort(unique(refused$column)), collapse = ", ")))
   }
+
+  # Columns renamed since the override was stored. `column` is stored verbatim
+  # on purpose (see above), so a rename has to be mapped here or every earlier
+  # decision for that field would silently stop applying.
+  renamed <- c(participants_n = "participants_planned")
+  hit <- !is.na(ov$column) & ov$column %in% names(renamed)
+  ov$column[hit] <- unname(renamed[ov$column[hit]])
 
   ov <- ov |>
     dplyr::filter(!is.na(`_id`), nzchar(`_id`), !is.na(column),
@@ -1171,6 +1182,27 @@ write_norm_log <- function(raw_vec, norm_vec, register_vec, type_name, log_dir) 
 # (normalisation logs written by write_norm_log defined in section 5)
 # ══════════════════════════════════════════════════════════════════════════════
 
+# Union of every EUCTR "-3RD" (third-country) record ID ever seen, by trial.
+# prepare_trial_data() deletes those records from the SQLite file, so this CSV
+# is the only lasting trace that a trial has sites outside the EEA.
+record_third_country_ids <- function(ids, path) {
+  ids <- unique(ids[!is.na(ids) & nzchar(ids)])
+  old <- if (file.exists(path))
+    tryCatch(readr::read_csv(path, show_col_types = FALSE,
+                             col_types = readr::cols(.default = readr::col_character())),
+             error = function(e) NULL)
+  else NULL
+  new <- tibble::tibble(`_id` = ids, trial_base_id = sub("-3RD$", "", ids))
+  all <- dplyr::distinct(dplyr::bind_rows(old, new), `_id`, .keep_all = TRUE)
+  all <- dplyr::arrange(all, `_id`)
+  if (!length(ids) && file.exists(path)) return(invisible(all))
+  tryCatch(readr::write_csv(all, path),
+           error = function(e) message("Could not write ", path, ": ", e$message))
+  if (length(ids)) message(sprintf("Third-country IDs: %d new this build, %d total in %s",
+                                   length(setdiff(ids, old$`_id`)), nrow(all), basename(path)))
+  invisible(all)
+}
+
 prepare_trial_data <- function(db_path = DB_PATH, collection = DB_COLLECTION) {
   
   db <- nodbi::src_sqlite(dbname = db_path, collection = collection)
@@ -1238,10 +1270,21 @@ prepare_trial_data <- function(db_path = DB_PATH, collection = DB_COLLECTION) {
     "authorizedApplication.memberStatesConcerned.firstDecisionDate",
     "authorizedApplication.memberStatesConcerned.lastDecisionDate",
     "authorizedApplication.authorizedPartI.rowSubjectCount",
-    "totalNumberEnrolled")
+    "totalNumberEnrolled",
+    # Planned participants per Member State; summed below before flattening.
+    "authorizedApplication.authorizedPartsII.recruitmentSubjectCount")
   
   # ── DB cleanup: remove records with invalid IDs before any processing ────────
+  # These DELETEs stay: ctrdata::dbFindIdsUniqueTrials() fails on UUID,
+  # meta-info and -3RD records (see helper_scripts/clean_db.R), and the nightly
+  # has no separate cleanup step. What used to be lost with them is which
+  # EudraCT trials have third-country (non-EEA) sites, so record the -3RD IDs
+  # first. The file accumulates: a -3RD record deleted tonight is not
+  # re-downloaded until the trial changes, so the union is the only full list.
   raw_con <- DBI::dbConnect(RSQLite::SQLite(), db_path)
+  third_ids <- DBI::dbGetQuery(raw_con,
+    "SELECT _id FROM trials WHERE _id GLOB '*-3RD'")[["_id"]]
+  record_third_country_ids(third_ids, file.path(dirname(db_path), "euctr_third_country_ids.csv"))
   n_uuid <- DBI::dbExecute(raw_con,
     "DELETE FROM trials WHERE _id GLOB '????????-????-????-????-????????????'")
   n_meta <- DBI::dbExecute(raw_con,
@@ -1256,6 +1299,13 @@ prepare_trial_data <- function(db_path = DB_PATH, collection = DB_COLLECTION) {
   result <- get_fields_into_df(fields = c(EUCTR_fields, CTIS_fields), con = db)
   message(sprintf("Raw: %d x %d", nrow(result), ncol(result)))
   
+  # Per-Member-State planned counts must be summed from the RAW list:
+  # deep_flatten_col() drops numeric-only values and de-duplicates.
+  rsc_col <- "authorizedApplication.authorizedPartsII.recruitmentSubjectCount"
+  result$ctis_eea_planned_sum <- if (rsc_col %in% names(result))
+    sum_count_list(result[[rsc_col]]) else NA_real_
+  result[[rsc_col]] <- NULL
+
   # ── AGGRESSIVE flatten: two passes ────────────────────────────────────────
   # Pass 1: standard flatten
   result <- result %>% mutate(across(where(is.list), deep_flatten_col))
@@ -1300,6 +1350,15 @@ prepare_trial_data <- function(db_path = DB_PATH, collection = DB_COLLECTION) {
     TRUE ~ "CTIS"))
   message(sprintf("Registers: %s",
                   paste(names(table(result$register)), table(result$register), sep="=", collapse=", ")))
+
+  # Earliest EudraCT entry per trial, over ALL country records — computed here
+  # because dedup below keeps one record per trial, and that record's x6 is
+  # only the date its own country was added.
+  is_euctr_row <- result$register == "EUCTR"
+  euctr_first_entry <- euctr_first_entry_by_trial(
+    result$`_id`[is_euctr_row],
+    result$x6_date_on_which_this_record_was_first_entered_in_the_eudract_database[is_euctr_row])
+  message(sprintf("EudraCT first entry known for %d trial(s)", nrow(euctr_first_entry)))
 
   # ── CTIS per-country decision dates ──────────────────────────────────────
   # firstDecisionDate is a " / "-separated string of numeric values (days since
@@ -1374,7 +1433,7 @@ prepare_trial_data <- function(db_path = DB_PATH, collection = DB_COLLECTION) {
     select(a1_member_state_concerned, `authorizedApplication.memberStatesConcerned`) %>%
     unite("Member_state", a1_member_state_concerned,
           `authorizedApplication.memberStatesConcerned`,
-          na.rm = TRUE, remove = TRUE) %>%
+          sep = " / ", na.rm = TRUE, remove = TRUE) %>%
     pull(Member_state)
 
   # Keep the register's own words. The reviewer app shows raw beside normalised
@@ -1415,36 +1474,36 @@ prepare_trial_data <- function(db_path = DB_PATH, collection = DB_COLLECTION) {
 	  result <- result %>%
     unite("CT_number", a2_eudract_number,
           `authorizedApplication.applicationInfo.ctNumber`,
-          na.rm=TRUE, remove=TRUE) %>%
+          sep = " / ", na.rm = TRUE, remove = TRUE) %>%
     unite("Full_title", a3_full_title_of_the_trial,
           `authorizedApplication.authorizedPartI.trialDetails.clinicalTrialIdentifiers.fullTitle`,
-          na.rm=TRUE, remove=TRUE) %>%
+          sep = " / ", na.rm = TRUE, remove = TRUE) %>%
     unite("DIMP_product_name", `dimp.d31_product_name`,
           `authorizedApplication.authorizedPartI.products.productName`,
-          na.rm=TRUE, remove=TRUE) %>%
+          sep = " / ", na.rm = TRUE, remove = TRUE) %>%
     unite("DIMP_inn_name",
           `dimp.d38_imp_identification_details.d38_inn__proposed_inn`,
           `dimp.d391_inn_generic_name`,
-          na.rm=TRUE, remove=TRUE) %>%
+          sep = " / ", na.rm = TRUE, remove = TRUE) %>%
     unite("MEDDRA_term", `e12_meddra_classification.e12_term`,
           `authorizedApplication.authorizedPartI.trialDetails.trialInformation.medicalCondition.meddraConditionTerms.termName`,
-          na.rm=TRUE, remove=TRUE) %>%
+          sep = " / ", na.rm = TRUE, remove = TRUE) %>%
     unite("MEDDRA_organ_class", `e12_meddra_classification.e12_system_organ_class`,
           `authorizedApplication.authorizedPartI.trialDetails.trialInformation.medicalCondition.meddraConditionTerms.organClass`,
-          na.rm=TRUE, remove=TRUE) %>%
+          sep = " / ", na.rm = TRUE, remove = TRUE) %>%
     unite("Member_state", a1_member_state_concerned,
           `authorizedApplication.memberStatesConcerned`,
-          na.rm=TRUE, remove=TRUE) %>%
+          sep = " / ", na.rm = TRUE, remove = TRUE) %>%
     unite("PIP_status", a7_trial_is_part_of_a_paediatric_investigation_plan,
           `authorizedApplication.authorizedPartI.trialDetails.scientificAdviceAndPip.paediatricInvestigationPlan`,
-          na.rm=TRUE, remove=TRUE) %>%
+          sep = " / ", na.rm = TRUE, remove = TRUE) %>%
     unite("trial_status_raw", x5_trial_status,
           `authorizedApplication.applicationInfo.trialStatus`,
-          na.rm=TRUE, remove=TRUE) %>%
+          sep = " / ", na.rm = TRUE, remove = TRUE) %>%
     unite("submission_date",
           x6_date_on_which_this_record_was_first_entered_in_the_eudract_database,
           `authorizedApplication.applicationInfo.submissionDate`,
-          na.rm=TRUE, remove=TRUE)
+          sep = " / ", na.rm = TRUE, remove = TRUE)
   result <- result %>% mutate(application_status_raw = trial_status_raw)
   
   # For CTIS, submissionDate is a " / "-separated list of per-amendment dates;
@@ -1837,9 +1896,11 @@ prepare_trial_data <- function(db_path = DB_PATH, collection = DB_COLLECTION) {
       mutate(across(everything(), ~ suppressWarnings(
         as.Date(parse_date_time(as.character(.x),
                                 orders = c("ymd","ym","y","ymd HMS","ymd HM"))))))
+    # Earliest of the candidate fields: the trial starts when the first
+    # recruitment start is reported (was max(), which took the latest).
     result$start_date <- apply(ddf, 1, function(r) {
       v <- as.Date(r[!is.na(r)], origin = "1970-01-01")
-      if (length(v) == 0) NA_real_ else as.numeric(max(v))
+      if (length(v) == 0) NA_real_ else as.numeric(min(v))
     })
     result$start_date <- as.Date(result$start_date, origin = "1970-01-01")
   } else result$start_date <- as.Date(NA)
@@ -1857,14 +1918,6 @@ prepare_trial_data <- function(db_path = DB_PATH, collection = DB_COLLECTION) {
   if (!"ctStatus" %in% names(result)) result$ctStatus <- NA_character_
   result <- result %>% mutate(across(c(p_end_of_trial_status, ctStatus, trial_status_raw), as.character))
 
-  parse_participant_count <- function(x) {
-    if (is.na(x) || !nzchar(str_trim(as.character(x)))) return(NA_real_)
-    parts <- str_trim(unlist(str_split(as.character(x), " / ")))
-    parts <- parts[nzchar(parts)]
-    vals <- suppressWarnings(as.numeric(str_replace_all(parts, "[^0-9.]", "")))
-    vals <- vals[!is.na(vals) & is.finite(vals) & vals > 0]
-    if (!length(vals)) NA_real_ else max(vals)
-  }
   
   ongoing_pat <- regex(paste(c(
     "Recruiting","Active","Ongoing","Temporarily Halted","Restarted",
@@ -1959,58 +2012,23 @@ prepare_trial_data <- function(db_path = DB_PATH, collection = DB_COLLECTION) {
   
   # ── Derived ───────────────────────────────────────────────────────────────
   result <- result %>% mutate(
+    # THIS record's submission: x6 of the kept EUCTR country record, or the
+    # first CTIS submission. Used only where it pairs with the same record's
+    # decision date (days_to_decision). Trial-level time is
+    # first_registration_date / analysis_year, added just below.
     submission_date_parsed = suppressWarnings(
       as.Date(parse_date_time(submission_date, orders = c("ymd","ym","y","ymd HMS")))),
-    year = year(submission_date_parsed),
-    # For migrated CTIS trials, use the year encoded in the EudraCT number
-    # (format YYYY-NNNNNN-NN) as the original registration year.
-    analysis_year = if_else(
-      register == "CTIS" & !is.na(transition_eudract_number),
-      suppressWarnings(as.integer(substr(transition_eudract_number, 1, 4))),
-      year
-    ),
-    # The three source columns are dropped below, so this is the only record of
-    # what the register reported before parse_participant_count() took the max
-    # of a " / " list.
-    participants_n_raw = case_when(
+    # The source columns are dropped below, so this is the only record of what
+    # the register reported. CTIS: EEA total and rest-of-world count.
+    participants_planned_raw = case_when(
       register == "EUCTR" ~ as.character(f422_in_the_whole_clinical_trial),
-      register == "CTIS"  ~ coalesce(
-        as.character(totalNumberEnrolled),
-        as.character(`authorizedApplication.authorizedPartI.rowSubjectCount`)),
+      register == "CTIS"  ~ paste0(
+        "EEA ", coalesce(as.character(ctis_eea_planned_sum), as.character(totalNumberEnrolled), "NA"),
+        " / rest of world ",
+        coalesce(as.character(`authorizedApplication.authorizedPartI.rowSubjectCount`), "NA")),
       TRUE ~ NA_character_),
-    participants_n = {
-      euctr_n <- vapply(
-        as.character(f422_in_the_whole_clinical_trial),
-        parse_participant_count,
-        numeric(1),
-        USE.NAMES = FALSE
-      )
-      ctis_total_n <- vapply(
-        as.character(totalNumberEnrolled),
-        parse_participant_count,
-        numeric(1),
-        USE.NAMES = FALSE
-      )
-      ctis_row_n <- vapply(
-        as.character(`authorizedApplication.authorizedPartI.rowSubjectCount`),
-        parse_participant_count,
-        numeric(1),
-        USE.NAMES = FALSE
-      )
-      case_when(
-        register == "EUCTR" ~ euctr_n,
-        register == "CTIS"  ~ coalesce(ctis_total_n, ctis_row_n),
-        TRUE ~ NA_real_
-      )
-    },
-    has_PIP = case_when(
-      str_detect(tolower(PIP_status), "yes|true") ~ "Yes",
-      str_detect(tolower(PIP_status), "no|false") ~ "No",
-      # CTIS: paediatricInvestigationPlan is a list of PIP records; any non-empty
-      # content means a PIP exists. Empty/NA means no PIP was specified.
-      register == "CTIS" & !is.na(PIP_status) & nzchar(str_trim(PIP_status)) ~ "Yes",
-      register == "CTIS" & (is.na(PIP_status) | !nzchar(str_trim(PIP_status))) ~ "No",
-      TRUE ~ "Unknown"),
+    # See derive_pip() in R/derive.R: placeholder PIP number = "No".
+    has_PIP = derive_pip(register, PIP_status),
     # Overlap title key — guaranteed character
     title_key = {
       tt <- as.character(Full_title)
@@ -2054,6 +2072,29 @@ prepare_trial_data <- function(db_path = DB_PATH, collection = DB_COLLECTION) {
         has_adult            ~ "Adult",
         TRUE                 ~ "Unknown")
     })
+
+  # ── Trial-level time: one definition across registers ─────────────────────
+  # first_registration_date, analysis_year, first_registration_source — see
+  # derive_first_registration() in R/derive.R. Every year axis, the date
+  # filter and the slider use these.
+  # Planned participants, worldwide — see planned_participants() in R/derive.R.
+  result <- bind_cols(result, planned_participants(
+    register            = result$register,
+    euctr_f422          = result$f422_in_the_whole_clinical_trial,
+    ctis_eea_sum        = result$ctis_eea_planned_sum,
+    ctis_total_enrolled = result$totalNumberEnrolled,
+    ctis_row            = result$`authorizedApplication.authorizedPartI.rowSubjectCount`))
+
+  result <- bind_cols(result, derive_first_registration(
+    register                  = result$register,
+    trial_base_id             = result$trial_base_id,
+    transition_eudract_number = result$transition_eudract_number,
+    ctis_submission_date      = result$submission_date_parsed,
+    first_entry               = euctr_first_entry))
+  message(sprintf("First registration: %s",
+                  paste(names(table(result$first_registration_source)),
+                        table(result$first_registration_source),
+                        sep = "=", collapse = ", ")))
 
   # ── Substance labels for product_search dropdown ─────────────────────────────
   # Preferred: read pre-built trial_substance_labels.csv (written by
@@ -2213,20 +2254,10 @@ prepare_trial_data <- function(db_path = DB_PATH, collection = DB_COLLECTION) {
       })
     } else rep(NA_character_, nrow(result))
 
+    # Every phase the CTIS string names, as "Phase I / Phase II" — see
+    # map_ctis_phase() in R/derive.R (combined phases used to collapse to one).
     ctis_phases <- if (ctis_phase_col_present) {
-      vapply(as.character(result[[ctis_phase_col]]), function(x) {
-        if (is.na(x) || !nzchar(str_trim(x))) return(NA_character_)
-        x <- str_trim(x)
-        # Map CTIS phase text to canonical labels
-        # CTIS uses descriptions like "Therapeutic exploratory (Phase II)"
-        lbl <- dplyr::case_when(
-          grepl("phase i[^iv]|phase i$|human pharmacology", tolower(x)) ~ "Phase I",
-          grepl("phase iv|therapeutic use", tolower(x))                  ~ "Phase IV",
-          grepl("phase iii|confirmatory", tolower(x))                    ~ "Phase III",
-          grepl("phase ii|exploratory", tolower(x))                      ~ "Phase II",
-          TRUE ~ NA_character_)
-        if (is.na(lbl)) x else lbl
-      }, FUN.VALUE = character(1L), USE.NAMES = FALSE)
+      map_ctis_phase(result[[ctis_phase_col]])
     } else rep(NA_character_, nrow(result))
 
     dplyr::coalesce(
@@ -2267,12 +2298,9 @@ prepare_trial_data <- function(db_path = DB_PATH, collection = DB_COLLECTION) {
   result <- result %>% mutate(
     # Retained before the source columns are dropped below.
     is_orphan_raw = coalesce(euctr_orphan_raw, ctis_orphan_raw),
-    is_orphan = case_when(
-      register == "EUCTR" & str_detect(tolower(coalesce(euctr_orphan_raw, "")), "\\byes\\b") ~ "Yes",
-      register == "EUCTR" & !is.na(euctr_orphan_raw)                                        ~ "No",
-      register == "CTIS"  & !is.na(ctis_orphan_raw) &
-        nzchar(str_trim(coalesce(ctis_orphan_raw, "")))                                      ~ "Yes",
-      TRUE ~ "Unknown"))
+    # See derive_orphan() in R/derive.R: CTIS products without a number = "No".
+    is_orphan = derive_orphan(register, euctr_orphan_raw, ctis_orphan_raw,
+                              ctis_has_products = !is.na(DIMP_product_name_raw)))
 
   # Drop raw phase columns, raw results/orphan source columns, and raw age columns
   result <- result %>% select(-any_of(c(euctr_phase_cols, ctis_phase_col,
@@ -2283,7 +2311,7 @@ prepare_trial_data <- function(db_path = DB_PATH, collection = DB_COLLECTION) {
     "f13_elderly_65_years", "ageGroup",
     "f422_in_the_whole_clinical_trial",
     "authorizedApplication.authorizedPartI.rowSubjectCount",
-    "totalNumberEnrolled")))
+    "totalNumberEnrolled", "ctis_eea_planned_sum")))
 
   result <- result %>% mutate(data_processing_version = DATA_PROCESSING_VERSION)
 
@@ -2309,7 +2337,7 @@ cache_is_valid <- function(cp = CACHE_PATH, dp = DB_PATH) {
                      "DIMP_inn_name", "application_status_raw",
                      "member_state_status_raw", "pip_active_substances",
                      "pip_substance_tokens", "trial_duration_days",
-                     "participants_n",
+                     "participants_planned", "first_registration_date",
                      "phase_raw", "Member_state_raw",
                      "data_processing_version")
   !is.null(d) &&
@@ -2520,7 +2548,7 @@ substance_filter_choices <- function(d, lookup = SUBSTANCE_ALIASES)
   choices_with_aliases(extract_choices(d$substance_label), lookup)
 
 CHART_DIMENSION_LABELS <- c(
-  "analysis_year"                  = "Year of Submission",
+  "analysis_year"                  = "Year of First Registration",
   "status"                         = "Status",
   "register"                       = "Source Register",
   "analysis_register"              = "Analysis Register",
@@ -2775,7 +2803,6 @@ ui <- tagList(
 
                             cursor: pointer;
                             border: 1px solid;
-                            border-left-width: 4px;
                             background: transparent;
                             transition: background 0.15s, opacity 0.15s;
                             line-height: 1.4;
@@ -2871,7 +2898,7 @@ ui <- tagList(
                                              tags$details(open=NA,
                                                tags$summary(style="display:flex;justify-content:space-between;align-items:center;",
                                                  "Search & Date", uiOutput("badge_search_date", inline=TRUE)),
-                                               dateRangeInput("date_range","Submission Date Range:",
+                                               dateRangeInput("date_range","First Registration Date:",
                                                               start="2004-01-01",end=Sys.Date(),format="yyyy-mm-dd"),
                                                textInput("text_search","Free-text search:",placeholder="e.g. neuroblastoma\u2026"),
                                                # searchField also covers the hidden `alias` column, so a raw
@@ -2907,7 +2934,9 @@ ui <- tagList(
                                                selectInput("pip_filter","Part of PIP:",
                                                            choices=c("All","Yes","No","Unknown"),selected="All"),
                                                selectInput("orphan_filter","Orphan Designation:",
-                                                           choices=c("All","Yes","No","Unknown"),selected="All")
+                                                           choices=c("All","Yes","No","Unknown"),selected="All"),
+                                               tags$p(style="font-size:10px;opacity:0.65;margin-top:-6px;",
+                                                 "PIP: CTIS lists PIPs, so a trial with none is “No”; EudraCT can also be “Unknown”. Orphan: any product designated.")
                                              ),
                                              tags$details(
                                                tags$summary(style="display:flex;justify-content:space-between;align-items:center;",
@@ -3237,7 +3266,7 @@ ui <- tagList(
 	                                fluidRow(
 	                                  box(title="EUCTR to CTIS Migration Signal", status="primary",
 	                                      solidHeader=TRUE, width=12, height=420,
-	                                      p(em("CTIS records carrying a transition EudraCT number are shown at their original EudraCT registration year. Trials without a transition number are native CTIS-era registrations."),
+	                                      p(em("CTIS records carrying a transition EudraCT number are shown at their EudraCT first-entry year. Trials without a transition number are native CTIS-era registrations."),
 	                                        style="font-size:11px;opacity:0.7;margin-bottom:8px;"),
 	                                      withSpinner(plotlyOutput("plot_migration_signal", height="340px"), type=6))),
 	                                fluidRow(
@@ -3265,7 +3294,7 @@ ui <- tagList(
                         tabItem(tabName="analytics_general_stats",
                                 fluidRow(
                                   box(title="Number of Trials by Year",status="primary",solidHeader=TRUE,width=12,height=430,
-                                      p(em("Filtered trials by registration/submission year. Migrated CTIS trials are shown in their original EudraCT year."),
+                                      p(em("Filtered trials by year of first registration: the earliest EudraCT entry over all country records, or the first CTIS submission for trials that started in CTIS. Trials transitioned to CTIS keep their EudraCT first-entry year."),
                                         style="font-size:11px;opacity:0.7;margin-bottom:6px;"),
                                       withSpinner(plotlyOutput("plot_general_trials_year",height="340px"),type=6))),
                                 fluidRow(class = "general-stat-split-row",
@@ -3398,16 +3427,17 @@ ui <- tagList(
                                                icon("file-alt"), " Open Preprocessing Report")),
                                       h4(icon("history")," Changelog"),
                                       tags$ul(
-	                                        tags$li(tags$b("v0.21.1 (2026-08-23):"),
+	                                        tags$li(tags$b("v0.22.4 (2026-11-30):"),
 		                                          tags$ul(
-		                                            tags$li("The Product / Substance and Sponsor / Company filters now also match the raw text as the registers record it, while still showing and applying the normalised name. Typing \"KEYTRUDA 25 mg\" finds Pembrolizumab and \"GlaxoSmithKline AB\" finds GlaxoSmithKline."),
-		                                            tags$li("Substance variants come from the normalisation registry and sponsor variants from the trial records, so brand names, salt forms, dosage spellings and national subsidiaries all lead back to the one normalised entry.")
+		                                            tags$li("A trial's year is now its year of first registration: the earliest EudraCT entry over all of its country records (also for trials transitioned to CTIS), or the first CTIS submission. The date filter uses the same date as the charts."),
+		                                            tags$li("Planned participants are worldwide in both registers; CTIS used to count the EEA only. CTIS combined phases (e.g. Phase I / Phase II) are kept instead of collapsing to one phase."),
+		                                            tags$li("Orphan and PIP \u201cNo\u201d mean the same in both registers. The results-reporting cards now compare industry with non-commercial sponsors, and the phase filter no longer matches substrings.")
 		                                          ))
                                       ),
                                       p(tags$a(href="https://github.com/rmvpaeme/shiny_trials/blob/main/CHANGELOG.md",
                                                target="_blank", icon("external-link-alt"), " Full changelog on GitHub")),
                                       hr(),
-	                                      p(em(paste0("v0.21.1 — ",Sys.Date()," · Ruben Van Paemel, Levi Hoste")),style="opacity:0.5;")
+	                                      p(em(paste0("v0.22.4 — ",Sys.Date()," · Ruben Van Paemel, Levi Hoste")),style="opacity:0.5;")
                                   ),
                                 ),
                                 fluidRow(
@@ -3652,7 +3682,7 @@ server <- function(input, output, session) {
                       choices = grp_choices,
                       selected = if (isTruthy(input$explore_group) && input$explore_group %in% unname(grp_choices))
                         input$explore_group else "None")
-    d<-rv$data$submission_date_parsed[!is.na(rv$data$submission_date_parsed)]
+    d<-rv$data$first_registration_date[!is.na(rv$data$first_registration_date)]
     if(length(d)>0)updateDateRangeInput(session,"date_range",start=min(d),end=Sys.Date())
   })
   
@@ -3688,8 +3718,14 @@ server <- function(input, output, session) {
     if (!is.null(s$date_range) && length(s$date_range) == 2 &&
         all(!is.na(s$date_range)) && all(nzchar(s$date_range))) {
       dr <- as.Date(s$date_range)
-      df <- df %>% filter(is.na(submission_date_parsed) |
-                            (submission_date_parsed >= dr[1] & submission_date_parsed <= dr[2]))
+      # Same variable as every year axis. A trial with only a year (EudraCT
+      # number fallback, no first-entry date) is kept when that year is in range.
+      df <- df %>% filter(
+        (!is.na(first_registration_date) &
+           first_registration_date >= dr[1] & first_registration_date <= dr[2]) |
+        (is.na(first_registration_date) &
+           (is.na(analysis_year) |
+              (analysis_year >= year(dr[1]) & analysis_year <= year(dr[2])))))
     }
     if (has_filter_values(s$organ_class_filter))
       df <- df %>% filter(str_detect(MEDDRA_organ_class,
@@ -3702,7 +3738,10 @@ server <- function(input, output, session) {
       df <- df %>% filter(str_detect(Member_state, regex(pat, ignore_case = TRUE)))
     }
     if (has_filter_values(s$phase_filter)) {
-      pat <- paste(str_replace_all(s$phase_filter, "([.()\\[\\]{}+*?^$|\\\\])", "\\\\\\1"), collapse = "|")
+      # Anchored on the " / " separator: an unanchored "Phase I" also matched
+      # Phase II, III and IV.
+      esc <- str_replace_all(s$phase_filter, "([.()\\[\\]{}+*?^$|\\\\])", "\\\\\\1")
+      pat <- paste0("(^| / )(", paste(esc, collapse = "|"), ")( / |$)")
       df <- df %>% filter(str_detect(coalesce(phase, ""), regex(pat, ignore_case = TRUE)))
     }
     if (!is.null(s$pip_filter) && !identical(s$pip_filter, "All"))
@@ -3869,7 +3908,7 @@ server <- function(input, output, session) {
   output$active_filters_row <- renderUI({
     req(rv$data)
     chips <- list()
-    default_date_start <- min(rv$data$submission_date_parsed, na.rm = TRUE)
+    default_date_start <- min(rv$data$first_registration_date, na.rm = TRUE)
 
     mk_chip <- function(key, val)
       span(class = "filter-chip",
@@ -3939,7 +3978,7 @@ server <- function(input, output, session) {
                              selected = STATUS_CHOICES)
     updateSelectizeInput(session, "register_filter",
                              selected = c("EUCTR", "CTIS"))
-    d <- rv$data$submission_date_parsed[!is.na(rv$data$submission_date_parsed)]
+    d <- rv$data$first_registration_date[!is.na(rv$data$first_registration_date)]
     updateDateRangeInput(session, "date_range",
                          start = if (length(d) > 0) min(d) else "2004-01-01",
                          end   = Sys.Date())
@@ -4305,17 +4344,17 @@ server <- function(input, output, session) {
 	      select(CT_number,trial_identifiers,transition_eudract_number,register,
 	             Full_title,DIMP_product_name,DIMP_inn_name,MEDDRA_term,
 	             MEDDRA_organ_class,Member_state,n_countries,status_raw,has_PIP,
-	             phase,participants_n,sponsor_label,sponsor_type,
-               submission_date_parsed,start_date,decision_date,`CT Number`)%>%
+	             phase,participants_planned,sponsor_label,sponsor_type,
+               first_registration_date,start_date,decision_date,`CT Number`)%>%
 	      select(-CT_number)%>%
 	      rename(Identifiers=trial_identifiers, `Transition EudraCT`=transition_eudract_number,
 	             Register=register,Title=Full_title,
 	             Product=DIMP_product_name,INN=DIMP_inn_name,Condition=MEDDRA_term,
 	             `Organ Class`=MEDDRA_organ_class,Country=Member_state,
 	             `# Countries`=n_countries,Status=status_raw,PIP=has_PIP,
-             Phase=phase,Participants=participants_n,
+             Phase=phase,Participants=participants_planned,
              `Sponsor Name`=sponsor_label,`Sponsor Type`=sponsor_type,
-             Submitted=submission_date_parsed,Started=start_date,
+             `First Registered`=first_registration_date,Started=start_date,
              `Decision Date`=decision_date)%>%
       relocate(`CT Number`)
     datatable(df,filter="top",rownames=FALSE,class="compact stripe hover",escape=FALSE,
@@ -4607,7 +4646,7 @@ server <- function(input, output, session) {
       ))
     }
 
-    filtered_meta <- filt() %>% select(`_id`, register, year)
+    filtered_meta <- filt() %>% select(`_id`, register, year = analysis_year)
     trial_tokens <- pip_trial_substance_index() %>%
       semi_join(filtered_meta, by = "_id") %>%
       select(`_id`, active_substance, substance_token) %>%
@@ -4704,6 +4743,7 @@ server <- function(input, output, session) {
 
   output$plot_pip_year <- renderPlotly({
     df <- filt() %>%
+      mutate(year = analysis_year) %>%
       filter(!is.na(year), !is.na(has_PIP)) %>%
       count(year, has_PIP) %>%
       group_by(year) %>%
@@ -4734,7 +4774,7 @@ server <- function(input, output, session) {
     req(rv$data)
     filt() %>%
       filter(!is.na(substance_label), nchar(trimws(substance_label)) > 0) %>%
-      select(`_id`, register, year, age_group, substance_label) %>%
+      select(`_id`, register, year = analysis_year, age_group, substance_label) %>%
       separate_rows(substance_label, sep = " / ") %>%
       filter(nchar(trimws(substance_label)) > 0) %>%
       rename(active_substance = substance_label)
@@ -5054,9 +5094,9 @@ server <- function(input, output, session) {
   output$plot_participants_hist <- renderPlotly({
     bin_width <- 0.1
     df <- filt() %>%
-      filter(!is.na(participants_n), is.finite(participants_n), participants_n > 0) %>%
+      filter(!is.na(participants_planned), is.finite(participants_planned), participants_planned > 0) %>%
       mutate(
-        participants_log10 = log10(participants_n),
+        participants_log10 = log10(participants_planned),
         register = coalesce(analysis_register, register),
         bin_start = floor(participants_log10 / bin_width) * bin_width,
         bin_end = bin_start + bin_width,
@@ -5293,7 +5333,7 @@ server <- function(input, output, session) {
       get_chr("_id")
     )
     title <- dplyr::coalesce(get_chr("Full_title"), trial_id)
-    submission <- get_date("submission_date_parsed")
+    submission <- get_date("first_registration_date")
     member_state <- get_chr("Member_state")
     country_count <- vapply(member_state, function(x) {
       if (is.na(x) || !nzchar(str_trim(x))) return(NA_integer_)
@@ -5688,12 +5728,12 @@ server <- function(input, output, session) {
     levels_part <- c("1-9", "10-99", "100-999", "1,000-9,999", "10,000+")
     df <- filt() %>%
       filter(sponsor_label %in% input$sponsor_filter,
-             !is.na(participants_n), is.finite(participants_n), participants_n > 0) %>%
+             !is.na(participants_planned), is.finite(participants_planned), participants_planned > 0) %>%
       mutate(participant_size = case_when(
-        participants_n < 10 ~ "1-9",
-        participants_n < 100 ~ "10-99",
-        participants_n < 1000 ~ "100-999",
-        participants_n < 10000 ~ "1,000-9,999",
+        participants_planned < 10 ~ "1-9",
+        participants_planned < 100 ~ "10-99",
+        participants_planned < 1000 ~ "100-999",
+        participants_planned < 10000 ~ "1,000-9,999",
         TRUE ~ "10,000+"
       )) %>%
       count(sponsor_label, participant_size) %>%
@@ -5794,9 +5834,9 @@ server <- function(input, output, session) {
   output$plot_compare_year <- renderPlotly({
     req(length(input$sponsor_filter) >= 2)
     df <- filt() %>%
-      filter(!is.na(submission_date_parsed),
+      filter(!is.na(analysis_year),
              sponsor_label %in% input$sponsor_filter) %>%
-      mutate(year = year(submission_date_parsed)) %>%
+      mutate(year = analysis_year) %>%
       count(sponsor_label, year)
     validate(need(nrow(df) > 0, "No submission date data for selected sponsors."))
     plot_ly(df, x = ~year, y = ~n,
@@ -6106,12 +6146,12 @@ server <- function(input, output, session) {
     use_pct <- isTRUE(input$country_compare_pct == "pct")
     levels_part <- c("1-9", "10-99", "100-999", "1,000-9,999", "10,000+")
     df <- cc_data() %>%
-      filter(!is.na(participants_n), is.finite(participants_n), participants_n > 0) %>%
+      filter(!is.na(participants_planned), is.finite(participants_planned), participants_planned > 0) %>%
       mutate(participant_size = case_when(
-        participants_n < 10 ~ "1-9",
-        participants_n < 100 ~ "10-99",
-        participants_n < 1000 ~ "100-999",
-        participants_n < 10000 ~ "1,000-9,999",
+        participants_planned < 10 ~ "1-9",
+        participants_planned < 100 ~ "10-99",
+        participants_planned < 1000 ~ "100-999",
+        participants_planned < 10000 ~ "1,000-9,999",
         TRUE ~ "10,000+"
       )) %>%
       count(Member_state, participant_size) %>%
@@ -6209,8 +6249,8 @@ server <- function(input, output, session) {
   output$plot_cc_year <- renderPlotly({
     req(length(input$country_filter) >= 2)
     df <- cc_data() %>%
-      filter(!is.na(submission_date_parsed)) %>%
-      mutate(year = year(submission_date_parsed)) %>%
+      filter(!is.na(analysis_year)) %>%
+      mutate(year = analysis_year) %>%
       count(Member_state, year)
     validate(need(nrow(df) > 0, "No submission date data for selected countries."))
     plot_ly(df, x = ~year, y = ~n,
@@ -6454,7 +6494,7 @@ server <- function(input, output, session) {
     if (!"analysis_register" %in% names(df)) df$analysis_register <- df$register
     if (!"has_results" %in% names(df)) df$has_results <- NA
     if (!"n_countries" %in% names(df)) df$n_countries <- NA_real_
-    if (!"participants_n" %in% names(df)) df$participants_n <- NA_real_
+    if (!"participants_planned" %in% names(df)) df$participants_planned <- NA_real_
     if (!"trial_duration_days" %in% names(df)) df$trial_duration_days <- NA_real_
     if (!"decision_date_spread_days" %in% names(df)) df$decision_date_spread_days <- NA_real_
 
@@ -6477,11 +6517,11 @@ server <- function(input, output, session) {
         ),
         n_countries_bin = factor(n_countries_bin, levels = c("1", "2", "3-5", "6-9", "10+")),
         participants_n_bin = case_when(
-          is.na(participants_n) | !is.finite(participants_n) | participants_n <= 0 ~ NA_character_,
-          participants_n < 10 ~ "1-9",
-          participants_n < 100 ~ "10-99",
-          participants_n < 1000 ~ "100-999",
-          participants_n < 10000 ~ "1,000-9,999",
+          is.na(participants_planned) | !is.finite(participants_planned) | participants_planned <= 0 ~ NA_character_,
+          participants_planned < 10 ~ "1-9",
+          participants_planned < 100 ~ "10-99",
+          participants_planned < 1000 ~ "100-999",
+          participants_planned < 10000 ~ "1,000-9,999",
           TRUE ~ "10,000+"
         ),
         participants_n_bin = factor(participants_n_bin,
@@ -6789,16 +6829,21 @@ server <- function(input, output, session) {
   output$kpi_strip_compliance <- renderUI({
     t   <- tc()
     df  <- compliance_base()
-    df_all <- filt()
     n_completed <- nrow(df)
     has_res <- "has_results" %in% names(df)
     n_posted <- if (has_res) sum(df$has_results, na.rm = TRUE) else NA_integer_
-    d_acad <- if (has_res) df %>% filter(!is.na(sponsor_type), sponsor_type == "Academic") else NULL
-    d_ind  <- if (has_res) df %>% filter(!is.na(sponsor_type), sponsor_type == "Industry") else NULL
+    # sponsor_type is the pipeline's lowercase entity type (industry, hospital,
+    # academic, cooperative_group, ...), attached by attach_sponsor_labels().
+    # The two cards split it commercial vs non-commercial; the old comparison
+    # against "Academic"/"Industry" matched nothing and always showed 0.
+    # Denominators are completed trials of that kind, not all filtered trials.
+    known  <- !is.na(df$sponsor_type) & !df$sponsor_type %in% c("", "unknown")
+    d_acad <- if (has_res) df[known & df$sponsor_type != "industry", , drop = FALSE] else NULL
+    d_ind  <- if (has_res) df[known & df$sponsor_type == "industry", , drop = FALSE] else NULL
     n_acad       <- if (has_res) sum(!d_acad$has_results, na.rm = TRUE) else NA_integer_
-    n_acad_total <- if (has_res) sum(df_all$sponsor_type == "Academic", na.rm = TRUE) else NA_integer_
+    n_acad_total <- if (has_res) nrow(d_acad) else NA_integer_
     n_ind        <- if (has_res) sum(!d_ind$has_results,  na.rm = TRUE) else NA_integer_
-    n_ind_total  <- if (has_res) sum(df_all$sponsor_type == "Industry", na.rm = TRUE) else NA_integer_
+    n_ind_total  <- if (has_res) nrow(d_ind) else NA_integer_
     fmt <- function(x) if (is.na(x)) "N/A" else format(x, big.mark = ",")
     pct_lbl <- if (!is.na(n_posted) && n_completed > 0)
       paste0(fmt(n_posted), " (", round(n_posted / n_completed * 100), "%)")
@@ -6820,7 +6865,7 @@ server <- function(input, output, session) {
     fluidRow(style = "margin:0 -6px 16px;",
       column(3, style = "padding:0 6px;", make_kpi("kpi_c_total",  fmt(n_completed), "Completed Trials",            "check-circle", t$green)),
       column(3, style = "padding:0 6px;", make_kpi("kpi_c_posted", pct_lbl,          "Results Reported",               "file-alt",     t$frost3)),
-      column(3, style = "padding:0 6px;", make_kpi("kpi_c_acad",   acad_lbl, "Academic — no results reported", "university",   t$yellow)),
+      column(3, style = "padding:0 6px;", make_kpi("kpi_c_acad",   acad_lbl, "Non-commercial — no results reported", "university",   t$yellow)),
       column(3, style = "padding:0 6px;", make_kpi("kpi_c_ind",    ind_lbl,  "Industry — no results reported", "building",     t$orange))
     )
   })
@@ -7014,7 +7059,7 @@ server <- function(input, output, session) {
       select(Member_state, n_trials, map_metric_value)
     filt() %>%
       filter(`_id` %in% visible_ids) %>%
-      arrange(desc(submission_date_parsed)) %>%
+      arrange(desc(first_registration_date)) %>%
       mutate(
         `CT Number` = case_when(
           register == "EUCTR" ~ paste0(
@@ -7030,10 +7075,10 @@ server <- function(input, output, session) {
       left_join(cc_lookup, by = c("primary_country" = "Member_state")) %>%
       select(`CT Number`, register, Full_title, Member_state,
              n_trials, map_metric_value,
-             MEDDRA_term, status_raw, submission_date_parsed) %>%
+             MEDDRA_term, status_raw, first_registration_date) %>%
       rename(Register = register, Title = Full_title, Country = Member_state,
              `N (country)` = n_trials, `:=`(!!metric_col, map_metric_value),
-             Condition = MEDDRA_term, Status = status_raw, Submitted = submission_date_parsed) %>%
+             Condition = MEDDRA_term, Status = status_raw, `First Registered` = first_registration_date) %>%
       datatable(rownames = FALSE, class = "compact stripe hover", escape = FALSE,
                 options = list(pageLength = 15, scrollX = TRUE, dom = "lBfrtip",
                                order = list(list(8, "desc")),

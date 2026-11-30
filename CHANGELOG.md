@@ -1,5 +1,81 @@
 # Changelog
 
+## v0.22.4 — 2026-11-30
+
+### One definition per variable across EUCTR and CTIS
+
+An independent reanalysis of the manuscript
+(`manuscript/reanalysis/preprocessing_flaws.md`) found that several cache
+columns meant different things depending on the register. This release fixes
+the four that change published numbers, plus the quick dashboard bugs. The
+definitions now live in `R/derive.R`, tested by `tests/derive.R` (37 checks,
+runs in seconds without loading the cache).
+
+- **The year is the year of first registration.** It used to be taken from
+  three different sources: the entry date of whichever EudraCT country record
+  dedup kept (usually Belgium's, often added later), the year printed in the
+  EudraCT number for transitioned trials, or the CTIS submission. Now:
+  - EUCTR: the earliest "first entered" date over *all* country records;
+  - transitioned to CTIS: the same, through the transition EudraCT number;
+  - CTIS-native: the first CTIS submission;
+  - no first-entry date in the database: the EudraCT-number year, and
+    `first_registration_source` says so.
+
+  New columns are `first_registration_date`, `analysis_year` (redefined) and
+  `first_registration_source`. The `year` column is gone. Every year axis, the
+  date filter ("First Registration Date") and its slider now use the same
+  variable; before, the filter used a different date from the chart axis.
+  On the local database 8.3% of trials change year. Belgian adult trials
+  2021 → 2022 go from 337 → 195 (−42%) to 336 → 275 (−18%): most of the
+  "2022 drop" was this artefact.
+- **Planned participants are worldwide in both registers.** CTIS used the EEA
+  planned number only (`totalNumberEnrolled`, which despite its name is the
+  sum of planned recruitment per Member State). Now `participants_planned` =
+  EEA planned + rest of world for CTIS, and the whole-trial number for EUCTR;
+  `participants_planned_eea` keeps the CTIS EEA part. The column was renamed
+  from `participants_n`; curation overrides stored under the old name still
+  apply. Median planned participants of Belgian paediatric trials in
+  2023–2025: 72 before, 144 now.
+- **CTIS combined phases are kept.** "Phase I and Phase II (Integrated)" was
+  mapped to Phase I, "Phase II and Phase III" to Phase III, and so on. They
+  are now "Phase I / Phase II" etc., as in EUCTR (947, 355 and 198 CTIS
+  trials respectively).
+- **Orphan and PIP "No" mean the same in both registers.** CTIS orphan status
+  could only be Yes or Unknown; products listed without a designation number
+  are now "No" (7,434 CTIS trials). The PIP placeholder number
+  `EMEA-000000-PIP00-00` counts as "No". EUCTR PIP can still be "Unknown" and
+  CTIS cannot; the sidebar says so.
+
+### Dashboard fixes
+
+- **The results-reporting cards showed 0 for academic and industry.** They
+  compared `sponsor_type` with "Academic"/"Industry", but it holds the sponsor
+  pipeline's lowercase entity type (industry, hospital, academic, …). The
+  cards now split industry from all other known types ("Non-commercial"), and
+  the percentage is of completed trials of that kind, not of all trials. The
+  two R Markdown reports use the same split.
+- **The phase filter matched substrings:** "Phase I" also selected Phase II,
+  III and IV. It is now anchored.
+- Start date takes the earliest candidate date, not the latest (no trial has
+  more than one today, so nothing changes yet).
+- `unite()` calls join with " / " instead of `_`.
+
+### Pipeline
+
+- `prepare_trial_data()` still deletes `-3RD` EudraCT records (ctrdata's dedup
+  fails on them), but first appends their IDs to
+  `data/euctr_third_country_ids.csv` (gitignored), the only lasting trace
+  that a trial has non-EEA sites. v0.22.5 uses it.
+- Per-Member-State planned counts are summed from the raw list before
+  `deep_flatten_col()`, which drops numeric values and de-duplicates.
+- `R/derive.R` is added to `manifest.json`.
+
+**Cache:** `DATA_PROCESSING_VERSION` bumped to
+`2026-12-v0.22.4-consistent-definitions`, so the next nightly does a full
+rebuild (about 19 minutes on the full database). Published manuscript figures
+can only be reproduced from the archived `e0527d9` cache in
+`manuscript/reanalysis/data/`.
+
 ## v0.22.3 — 2026-11-04 (curation app)
 
 - **"Other strings on this canonical" lists strings, not drug regimens.** The
