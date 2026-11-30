@@ -1,5 +1,5 @@
 # ============================================================================
-# app.R  (v0.22.5 — counts that no longer depend on which country record was kept)
+# app.R  (v0.22.6 — year-specific population denominators, flags for the 2021 peak)
 # ============================================================================
 
 suppressPackageStartupMessages({
@@ -260,7 +260,7 @@ STATUS_DEFAULT <- setdiff(STATUS_CHOICES, "Not Authorised")
 # Cache-invalidation key, NOT the app version: bump it only when the data that
 # lands in trials_cache.rds changes shape or meaning. A release that touches the
 # UI alone leaves it alone, or every deployment pays for a full rebuild.
-DATA_PROCESSING_VERSION <- "2026-12-v0.22.5-authorised-countries"
+DATA_PROCESSING_VERSION <- "2026-12-v0.22.6-population-by-year"
 
 # The recoded-field catalogue, SHARED with curation_app/. It lives there because
 # a Posit bundle is rooted at a directory and cannot reference paths above it, so
@@ -302,6 +302,15 @@ trial_detail_ct <- function(row) {
   )
 }
 
+# Fields the curation app needs but the dashboard modal does not. "Drug name,
+# as written" (inn) is the per-trial INN override target for reviewers; on the
+# dashboard it only duplicates "Drug name, matched", which is what filters and
+# counts actually use. Filtered here, not in field_spec.R, because the spec is
+# shared with the curation app.
+DASHBOARD_HIDDEN_FIELDS <- c("inn")
+DASHBOARD_FIELD_SPEC <- Filter(function(f) !f$id %in% DASHBOARD_HIDDEN_FIELDS,
+                               TRIAL_FIELD_SPEC)
+
 # Raw beside normalised, for the fields where the register has its own words.
 trial_value_table <- function(rows) {
   tags$table(class = "table table-condensed table-bordered",
@@ -339,7 +348,7 @@ trial_detail_modal <- function(row) {
     tags$h4(show_val(row$Full_title)),
     trial_detail_ct(row),
     tags$h4("Registry Raw Values vs Normalised Values"),
-    trial_value_table(field_rows(row, group = "entities")),
+    trial_value_table(field_rows(row, group = "entities", spec = DASHBOARD_FIELD_SPEC)),
     tags$h4("Dates, Status, and Results"),
     trial_status_table(field_rows(row, group = "status"))
   )
@@ -830,6 +839,18 @@ EU_CHILD_POP$adult_pop <- with(EU_CHILD_POP, ifelse(
   total_pop - child_pop,
   NA_real_
 ))
+
+# Year-specific EU/EEA populations (Eurostat demo_pjan, 1 January, thousands):
+# rates use the population of each trial's own registration year, falling back
+# to EU_CHILD_POP above for countries not in the table (flaw 14). Rebuild with
+# helper_scripts/build_population_by_year.R.
+POP_BY_YEAR <- tryCatch(
+  read.csv(Sys.getenv("POP_BY_YEAR_PATH", unset = "config/population_by_year.csv"),
+           stringsAsFactors = FALSE),
+  error = function(e) {
+    message("Population by year not found — per-million rates use the static snapshot: ", e$message)
+    data.frame(country = character(), year = integer(), child_pop = numeric(), total_pop = numeric())
+  })
 
 COUNTRY_LOOKUP <- setNames(KNOWN_COUNTRIES, tolower(KNOWN_COUNTRIES))
 COUNTRY_LOOKUP[c("uk","u.k.","great britain")] <- "United Kingdom"
@@ -2200,6 +2221,17 @@ prepare_trial_data <- function(db_path = DB_PATH, collection = DB_COLLECTION) {
     transition_eudract_number = result$transition_eudract_number,
     ctis_submission_date      = result$submission_date_parsed,
     first_entry               = euctr_first_entry))
+  # Flags for the registry-level 2021 spike (flaw 20) — see R/derive.R.
+  result <- result %>% mutate(
+    is_covid19 = if_else(is_covid19_trial(Full_title, MEDDRA_term), "Yes", "No"),
+    late_first_eea_record = {
+      v <- late_first_eea_record(first_registration_source, analysis_year,
+                                 if_else(register == "CTIS",
+                                         str_trim(str_split_fixed(coalesce(transition_eudract_number, ""), " / ", 2)[, 1]),
+                                         trial_base_id))
+      case_when(v %in% TRUE ~ "Yes", v %in% FALSE ~ "No", TRUE ~ "Not applicable")
+    })
+
   message(sprintf("First registration: %s",
                   paste(names(table(result$first_registration_source)),
                         table(result$first_registration_source),
@@ -2680,6 +2712,8 @@ CHART_DIMENSION_LABELS <- c(
 )
 
 OPTIONAL_CHART_DIMENSIONS <- c(
+  "is_covid19" = "COVID-19 Trial",
+  "late_first_eea_record" = "First EEA Record \u2265 3 Years After EudraCT Number",
   "has_non_eea_sites" = "Sites Outside the EEA",
   "has_pip_waiver"   = "PIP Waiver",
   "has_pip_deferral" = "PIP Deferral",
@@ -3048,7 +3082,11 @@ ui <- tagList(
                                                selectInput("orphan_filter","Orphan Designation:",
                                                            choices=c("All","Yes","No","Unknown"),selected="All"),
                                                tags$p(style="font-size:10px;opacity:0.65;margin-top:-6px;",
-                                                 "PIP: CTIS lists PIPs, so a trial with none is “No”; EudraCT can also be “Unknown”. Orphan: any product designated.")
+                                                 "PIP: CTIS lists PIPs, so a trial with none is “No”; EudraCT can also be “Unknown”. Orphan: any product designated."),
+                                               selectInput("covid_filter","COVID-19 trials:",
+                                                           choices=c("All","Exclude","Only"),selected="All"),
+                                               selectInput("late_eea_filter","First EEA record \u2265 3 years after EudraCT number:",
+                                                           choices=c("All","Exclude","Only"),selected="All")
                                              ),
                                              tags$details(
                                                tags$summary(style="display:flex;justify-content:space-between;align-items:center;",
@@ -3539,17 +3577,16 @@ ui <- tagList(
                                                icon("file-alt"), " Open Preprocessing Report")),
                                       h4(icon("history")," Changelog"),
                                       tags$ul(
-	                                        tags$li(tags$b("v0.22.5 (2026-11-30):"),
+	                                        tags$li(tags$b("v0.22.6 (2026-11-30):"),
 		                                          tags$ul(
-		                                            tags$li("Countries that refused, let expire or cancelled a CTIS application are no longer counted, and Not Authorised trials are off by default in the status filter."),
-		                                            tags$li("EudraCT status comes from all of a trial's country records. EudraCT-only trials still marked Ongoing are shown as Unknown, since running trials had to move to CTIS by January 2025."),
-		                                            tags$li("New: whether a trial also has sites outside the EEA. The last two years on year charts are marked provisional.")
+		                                            tags$li("Per-million rates divide each trial by its country's population in the trial's own registration year (Eurostat, EU/EEA), instead of a single 2023 snapshot."),
+		                                            tags$li("Two new filters explain the 2021 peak in EudraCT registrations: COVID-19 trials, and trials whose first EEA record came three or more years after their EudraCT number.")
 		                                          ))
                                       ),
                                       p(tags$a(href="https://github.com/rmvpaeme/shiny_trials/blob/main/CHANGELOG.md",
                                                target="_blank", icon("external-link-alt"), " Full changelog on GitHub")),
                                       hr(),
-	                                      p(em(paste0("v0.22.5 — ",Sys.Date()," · Ruben Van Paemel, Levi Hoste")),style="opacity:0.5;")
+	                                      p(em(paste0("v0.22.6 — ",Sys.Date()," · Ruben Van Paemel, Levi Hoste")),style="opacity:0.5;")
                                   ),
                                 ),
                                 fluidRow(
@@ -3833,6 +3870,8 @@ server <- function(input, output, session) {
       phase_filter         = input$phase_filter,
       pip_filter           = input$pip_filter,
       orphan_filter        = input$orphan_filter,
+      covid_filter         = input$covid_filter,
+      late_eea_filter      = input$late_eea_filter,
       age_group_filter     = input$age_group_filter,
       sponsor_filter       = input$sponsor_filter,
       text_search          = input$text_search,
@@ -3879,6 +3918,11 @@ server <- function(input, output, session) {
       df <- df %>% filter(has_PIP == s$pip_filter)
     if (!is.null(s$orphan_filter) && !identical(s$orphan_filter, "All") && "is_orphan" %in% names(df))
       df <- df %>% filter(is_orphan == s$orphan_filter)
+    # Registry-level patterns behind the 2021 spike (flaw 20).
+    if (!is.null(s$covid_filter) && !identical(s$covid_filter, "All") && "is_covid19" %in% names(df))
+      df <- df %>% filter((is_covid19 == "Yes") == identical(s$covid_filter, "Only"))
+    if (!is.null(s$late_eea_filter) && !identical(s$late_eea_filter, "All") && "late_first_eea_record" %in% names(df))
+      df <- df %>% filter((late_first_eea_record == "Yes") == identical(s$late_eea_filter, "Only"))
     if (isTRUE(include_age) && !is.null(s$age_group_filter) &&
         !identical(s$age_group_filter, "All") && "age_group" %in% names(df)) {
       if (identical(s$age_group_filter, "< 18 years"))
@@ -3923,6 +3967,10 @@ server <- function(input, output, session) {
       updateSelectInput(session, "pip_filter", selected = s$pip_filter)
     if (!is.null(s$orphan_filter))
       updateSelectInput(session, "orphan_filter", selected = s$orphan_filter)
+    if (!is.null(s$covid_filter))
+      updateSelectInput(session, "covid_filter", selected = s$covid_filter)
+    if (!is.null(s$late_eea_filter))
+      updateSelectInput(session, "late_eea_filter", selected = s$late_eea_filter)
     if (!is.null(s$age_group_filter))
       updateSelectInput(session, "age_group_filter", selected = s$age_group_filter)
     if (!is.null(s$text_search))
@@ -3943,6 +3991,8 @@ server <- function(input, output, session) {
       phase       = if (has_filter_values(s$phase_filter)) s$phase_filter else "All",
       pip         = s$pip_filter,
       orphan      = if (!is.null(s$orphan_filter)) s$orphan_filter else "All",
+      covid19     = if (!is.null(s$covid_filter)) s$covid_filter else "All",
+      late_first_eea_record = if (!is.null(s$late_eea_filter)) s$late_eea_filter else "All",
       sponsor     = if (has_filter_values(s$sponsor_filter)) s$sponsor_filter else "All",
       product     = if (has_filter_values(s$product_search)) s$product_search else "All",
       mononational = if (isTRUE(s$mononational_filter)) "Single EEA country only" else "All",
@@ -4026,6 +4076,8 @@ server <- function(input, output, session) {
     if (length(input$phase_filter) > 0)                                     n <- n + 1L
     if (!isTRUE(input$pip_filter == "All"))                                  n <- n + 1L
     if (!isTRUE(input$orphan_filter == "All"))                               n <- n + 1L
+    if (!isTRUE(input$covid_filter == "All"))                                n <- n + 1L
+    if (!isTRUE(input$late_eea_filter == "All"))                             n <- n + 1L
     if (!isTRUE(input$age_group_filter == "< 18 years"))                     n <- n + 1L
     mk_filter_badge(n)
   })
@@ -4077,6 +4129,10 @@ server <- function(input, output, session) {
 
     if (!is.null(input$orphan_filter) && input$orphan_filter != "All")
       chips <- c(chips, list(mk_chip("Orphan", input$orphan_filter)))
+    if (!is.null(input$covid_filter) && input$covid_filter != "All")
+      chips <- c(chips, list(mk_chip("COVID-19", input$covid_filter)))
+    if (!is.null(input$late_eea_filter) && input$late_eea_filter != "All")
+      chips <- c(chips, list(mk_chip("Late first EEA record", input$late_eea_filter)))
 
     if (!is.null(input$age_group_filter) && input$age_group_filter != "< 18 years")
       chips <- c(chips, list(mk_chip("Age", input$age_group_filter)))
@@ -4119,6 +4175,8 @@ server <- function(input, output, session) {
     updateSelectizeInput(session, "phase_filter",       selected = character(0))
     updateSelectInput(session, "pip_filter", selected = "All")
     updateSelectInput(session, "orphan_filter", selected = "All")
+    updateSelectInput(session, "covid_filter", selected = "All")
+    updateSelectInput(session, "late_eea_filter", selected = "All")
     updateSelectInput(session, "age_group_filter", selected = "< 18 years")
     updateSelectizeInput(session, "sponsor_filter",     selected = character(0))
     updateTextInput(session, "text_search", value = "")
@@ -6474,29 +6532,27 @@ server <- function(input, output, session) {
   })
 
   eu_country_counts <- reactive({
-    eu_map_trials() %>%
+    # Each trial counts 1000 / population(country, its registration year), so
+    # a multi-year rate scales every year by that year's population (flaw 14).
+    per_trial <- eu_map_trials() %>%
+      distinct(Member_state, `_id`, .keep_all = TRUE) %>%
+      select(Member_state, `_id`, analysis_year)
+    pm <- function(col) {
+      p <- population_lookup(per_trial$Member_state, per_trial$analysis_year, col,
+                             POP_BY_YEAR, EU_CHILD_POP)
+      ifelse(!is.na(p) & p > 0, 1000 / p, NA_real_)
+    }
+    per_trial %>%
+      mutate(w_child = pm("child_pop"), w_adult = pm("adult_pop"), w_total = pm("total_pop")) %>%
       group_by(Member_state) %>%
-      summarise(n_trials = n_distinct(`_id`), .groups = "drop") %>%
+      summarise(
+        n_trials = n_distinct(`_id`),
+        trials_per_million_children = if (all(is.na(w_child))) NA_real_ else round(sum(w_child, na.rm = TRUE), 1),
+        trials_per_million_adults   = if (all(is.na(w_adult))) NA_real_ else round(sum(w_adult, na.rm = TRUE), 1),
+        trials_per_million_total    = if (all(is.na(w_total))) NA_real_ else round(sum(w_total, na.rm = TRUE), 1),
+        .groups = "drop") %>%
       left_join(COUNTRY_COORDS, by = c("Member_state" = "country")) %>%
-      filter(!is.na(lat)) %>%
-      left_join(EU_CHILD_POP, by = c("Member_state" = "country")) %>%
-      mutate(
-        trials_per_million_children = ifelse(
-        !is.na(child_pop) & child_pop > 0,
-        round(n_trials / (child_pop / 1000), 1),
-        NA_real_
-        ),
-        trials_per_million_adults = ifelse(
-          !is.na(adult_pop) & adult_pop > 0,
-          round(n_trials / (adult_pop / 1000), 1),
-          NA_real_
-        ),
-        trials_per_million_total = ifelse(
-          !is.na(total_pop) & total_pop > 0,
-          round(n_trials / (total_pop / 1000), 1),
-          NA_real_
-        )
-      )
+      filter(!is.na(lat))
   })
 
   map_metric_choices <- reactive({
@@ -6518,7 +6574,10 @@ server <- function(input, output, session) {
     } else {
       "n_trials"
     }
-    radioButtons("map_metric", NULL, choices = choices, selected = selected, inline = TRUE)
+    tagList(
+      radioButtons("map_metric", NULL, choices = choices, selected = selected, inline = TRUE),
+      tags$p(style = "font-size:10px;opacity:0.65;margin-top:-4px;",
+             "Per-million rates divide each trial by its country's population in the trial's registration year (Eurostat, EU/EEA); other countries use a single recent estimate."))
   })
 
   output$eu_map <- renderLeaflet({
@@ -6797,12 +6856,24 @@ server <- function(input, output, session) {
     }
   })
 
-  normalise_explore_country <- function(d, key_col, pop_col) {
-    d %>%
-      left_join(EU_CHILD_POP, by = setNames("country", key_col)) %>%
-      mutate(n = ifelse(!is.na(.data[[pop_col]]) & .data[[pop_col]] > 0,
-                        round(n / (.data[[pop_col]] / 1000), 1), NA_real_)) %>%
-      select(-any_of(c("child_pop", "adult_pop", "total_pop")))
+  # Per-million for an aggregated count (flaw 14). When the other axis is the
+  # year, each cell uses that year's population. Otherwise each country uses
+  # the population that reproduces "sum over its filtered trials of 1000 /
+  # population(country, trial year)" — see effective_population().
+  normalise_explore_country <- function(d, key_col, pop_col, year_col = NULL) {
+    if (!is.null(year_col) && year_col %in% names(d)) {
+      pop <- population_lookup(d[[key_col]], d[[year_col]], pop_col, POP_BY_YEAR, EU_CHILD_POP)
+    } else {
+      base <- filt() %>%
+        filter(!is.na(Member_state)) %>%
+        separate_rows(Member_state, sep = " / ") %>%
+        mutate(Member_state = str_trim(Member_state)) %>%
+        distinct(Member_state, `_id`, .keep_all = TRUE)
+      eff <- effective_population(base$Member_state, base$analysis_year, pop_col,
+                                  POP_BY_YEAR, EU_CHILD_POP)
+      pop <- eff$pop[match(d[[key_col]], eff$country)]
+    }
+    d %>% mutate(n = ifelse(!is.na(pop) & pop > 0, round(n / (pop / 1000), 1), NA_real_))
   }
 
   output$plot_explore <- renderPlotly({
@@ -6821,7 +6892,8 @@ server <- function(input, output, session) {
     if (isTRUE(input$explore_per_million) && chart_type != "bar_pct") {
       pop <- explore_population_metric()
       if (grp == "Member_state") {
-        d <- normalise_explore_country(d, "grp_val", pop$pop_col)
+        d <- normalise_explore_country(d, "grp_val", pop$pop_col,
+                                       year_col = if (x_var == "analysis_year") "x_val" else NULL)
         y_lbl <- pop$y_label
       } else if (x_var == "Member_state") {
         d <- normalise_explore_country(d, "x_val", pop$pop_col)
@@ -6887,7 +6959,8 @@ server <- function(input, output, session) {
     if (isTRUE(input$explore_per_million)) {
       pop <- explore_population_metric()
       if (grp == "Member_state") {
-        d <- normalise_explore_country(d, "grp_val", pop$pop_col)
+        d <- normalise_explore_country(d, "grp_val", pop$pop_col,
+                                       year_col = if (x_var == "analysis_year") "x_val" else NULL)
         count_lbl <- pop$table_label
       } else if (x_var == "Member_state") {
         d <- normalise_explore_country(d, "x_val", pop$pop_col)

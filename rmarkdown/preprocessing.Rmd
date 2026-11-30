@@ -1522,6 +1522,40 @@ if (length(flag_cols) > 0) {
 }
 ```
 
+## Registry-level flags
+
+Since v0.22.6 two flags mark what lies behind the 2021 peak in EudraCT
+first entries, which the registry itself shows (it is not a pipeline
+artefact):
+
+- `is_covid19`: "COVID-19" / "SARS-CoV-2" / "2019-nCoV" in the title or the
+  MedDRA term.
+- `late_first_eea_record`: the trial's first EEA record is three or more
+  years after the year in its EudraCT number (EudraCT-era trials only;
+  "Not applicable" otherwise).
+
+```{r flag-2021-table}
+if (all(c("is_covid19", "late_first_eea_record") %in% names(df))) {
+  df |>
+    filter(analysis_register == "EUCTR", analysis_year %in% 2018:2023) |>
+    count(analysis_year,
+          covid = is_covid19 == "Yes",
+          late = late_first_eea_record == "Yes") |>
+    tidyr::pivot_wider(names_from = analysis_year, values_from = n, values_fill = 0) |>
+    dt_tbl(caption = "EudraCT-era trials by year: COVID-19 and late first EEA record", page = 10)
+}
+```
+
+## Population denominators
+
+Per-million rates use, for EU/EEA countries, the population on 1 January of
+each trial's registration year (Eurostat `demo_pjan`, children = ages 0–17,
+adults = total minus children; `config/population_by_year.csv`, built by
+`helper_scripts/build_population_by_year.R`). Years after the last Eurostat
+year use the latest available year. Other countries use one recent UN-based
+estimate. A country's rate is the sum over its trials of
+1 / population(country, year), in millions.
+
 # 6. Completeness
 
 ```{r completeness-table}

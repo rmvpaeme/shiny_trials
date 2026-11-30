@@ -376,3 +376,66 @@ derive_euctr_status <- function(status_set) {
     "Unknown"
   }, character(1), USE.NAMES = FALSE)
 }
+
+# ── Population denominators by year (flaw 14) ────────────────────────────────
+#
+# Per-million rates used one population snapshot (Eurostat 2023) for trials of
+# every year. EU/EEA countries now use the population on 1 January of the
+# trial's own year (config/population_by_year.csv, Eurostat demo_pjan, built by
+# helper_scripts/build_population_by_year.R). Years outside the table use the
+# nearest year available for that country; countries not in it (rest of the
+# world, Switzerland) fall back to the static table. Populations in thousands.
+#
+# by_year: data.frame(country, year, child_pop, total_pop[, adult_pop])
+# static : data.frame(country, child_pop, total_pop, adult_pop)
+population_lookup <- function(country, year, col, by_year, static) {
+  if (!"adult_pop" %in% names(by_year))
+    by_year$adult_pop <- ifelse(by_year$total_pop > by_year$child_pop,
+                                by_year$total_pop - by_year$child_pop, NA_real_)
+  rng <- by_year %>% group_by(country) %>%
+    summarise(y_min = min(year), y_max = max(year), .groups = "drop")
+  q <- tibble(country = as.character(country), year = suppressWarnings(as.integer(year))) %>%
+    left_join(rng, by = "country") %>%
+    mutate(y = ifelse(is.na(year), y_max, pmin(pmax(year, y_min), y_max)))
+  v <- by_year[[col]][match(paste(q$country, q$y), paste(by_year$country, by_year$year))]
+  fallback <- static[[col]][match(q$country, static$country)]
+  dplyr::coalesce(as.numeric(v), as.numeric(fallback))
+}
+
+# Per-country population that makes n / (pop / 1000) equal the sum over the
+# trials of 1000 / pop(country, trial year): the trial-weighted harmonic mean of
+# the yearly populations. Lets an aggregated count be normalised correctly when
+# the chart has no year axis. Returns tibble(country, pop).
+effective_population <- function(country, year, col, by_year, static) {
+  p <- population_lookup(country, year, col, by_year, static)
+  tibble(country = country, w = ifelse(!is.na(p) & p > 0, 1 / p, NA_real_)) %>%
+    group_by(country) %>%
+    summarise(pop = if (all(is.na(w))) NA_real_ else sum(!is.na(w)) / sum(w, na.rm = TRUE),
+              .groups = "drop")
+}
+
+# ── Registry-level patterns behind the 2021 spike (flaw 20) ──────────────────
+#
+# EudraCT counts more trials first entered in 2021 than in 2020 or 2022. Part
+# is COVID-19; part is older trials whose FIRST EEA record dates from years
+# after their EudraCT number was issued (about 350 in 2021, plausibly
+# re-registered after Brexit: no GB records after 2020). Two flags let the
+# dashboard show or exclude them.
+
+COVID_RE <- "covid|sars[- ]?cov[- ]?2|2019[- ]?ncov|coronavirus disease 2019|novel coronavirus"
+
+is_covid19_trial <- function(title, meddra_term) {
+  txt <- tolower(paste(dplyr::coalesce(as.character(title), ""),
+                       dplyr::coalesce(as.character(meddra_term), "")))
+  str_detect(txt, COVID_RE)
+}
+
+# First EEA record >= `gap` years after the year printed in the EudraCT number.
+# Only for trials whose year comes from an EudraCT first entry; NA otherwise.
+late_first_eea_record <- function(first_registration_source, analysis_year, eudract_number, gap = 3L) {
+  num_year <- suppressWarnings(as.integer(substr(as.character(eudract_number), 1, 4)))
+  euctr <- dplyr::coalesce(first_registration_source, "") %in%
+    c("EudraCT first entry", "EudraCT first entry (transitioned)")
+  ifelse(euctr & !is.na(num_year) & !is.na(analysis_year),
+         analysis_year - num_year >= gap, NA)
+}

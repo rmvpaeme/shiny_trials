@@ -169,6 +169,30 @@ check(identical(st[5], "Unknown"), "no status at all: Unknown (was filled in as 
 check(identical(st[6], "Not Authorised"), "refused only: Not Authorised")
 check(identical(st[7], "Unknown"), "restarted / halted: also stale")
 
+cat("\n10. population denominators by year (flaw 14)\n")
+by <- data.frame(country = "Belgium", year = 2004:2006, child_pop = c(2200, 2240, 2300), total_pop = 10000)
+st <- data.frame(country = c("Belgium", "United States"), child_pop = c(9999, 73000),
+                 total_pop = c(1, 340000), adult_pop = c(1, 267000))
+pl <- population_lookup(c("Belgium", "Belgium", "Belgium", "United States"), c(2005, 2010, NA, 2005),
+                        "child_pop", by, st)
+check(identical(pl, c(2240, 2300, 2300, 73000)),
+      "the trial's own year; nearest year outside the table; static table for other countries")
+check(identical(population_lookup("Belgium", 2004, "adult_pop", by, st), 7800),
+      "adults = total minus children")
+ep <- effective_population(c("Belgium", "Belgium"), c(2004, 2006), "child_pop", by, st)
+check(isTRUE(all.equal(2 / (ep$pop / 1000), 1000 / 2200 + 1000 / 2300)),
+      "effective population reproduces the sum of per-trial rates")
+
+cat("\n11. flags behind the 2021 registry spike (flaw 20)\n")
+check(identical(is_covid19_trial(c("Vaccine against SARS-CoV-2", "Asthma in children", NA),
+                                 c(NA, "Asthma", "COVID-19")), c(TRUE, FALSE, TRUE)),
+      "COVID-19 from the title or the MedDRA term")
+check(identical(late_first_eea_record(
+  c("EudraCT first entry", "EudraCT first entry", "EudraCT first entry (transitioned)", "CTIS first submission"),
+  c(2021L, 2020L, 2022L, 2023L),
+  c("2017-000001-11", "2018-000002-22", "2019-000003-33", NA)), c(TRUE, FALSE, TRUE, NA)),
+  "first EEA record >= 3 years after the EudraCT number; not applicable outside EudraCT")
+
 if (length(failures)) {
   cat(sprintf("\n%d check(s) failed.\n", length(failures)))
   quit(save = "no", status = 1L)

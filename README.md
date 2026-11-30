@@ -1,6 +1,6 @@
 # EU Paediatric Trial Monitor
 
-**v0.22.5** | R Shiny | EUCTR + CTIS | 51,311 deduplicated trials in the current local cache | MIT
+**v0.22.6** | R Shiny | EUCTR + CTIS | 51,311 deduplicated trials in the current local cache | MIT
 
 Authors: Ruben Van Paemel and Levi Hoste
 
@@ -696,25 +696,21 @@ Rscript -e "shiny::runApp(port = 3838)"
 
 ## Latest Release
 
-### v0.22.5 - 2026-11-30
+### v0.22.6 - 2026-11-30
 
-Counts that no longer depend on which country record was kept (preprocessing
-audit, items 5–11):
+Completes the preprocessing audit fixes (v0.22.4–v0.22.6):
 
-- Refused / expired / cancelled Member States are not counted as countries;
-  Not Authorised trials are off by default in the status filter.
-- EudraCT status comes from all country records. EudraCT-only trials still
-  marked Ongoing are "Unknown" (they had to move to CTIS by January 2025).
-- One fixed rule picks the EudraCT record that represents a trial
-  (first-entered), so rebuilds are reproducible; age flags are the union over
-  country records.
-- New `has_non_eea_sites`; "Single EEA country only" replaces "Mononational";
-  the last two years on year charts are marked provisional.
-- The sponsor pipeline now reads the CTIS commercial flag.
+- Per-million rates divide each trial by its country's population in the
+  trial's own registration year (Eurostat `demo_pjan` 2004–2025), not a 2023
+  snapshot.
+- Two new filters explain the 2021 peak in EudraCT: COVID-19 trials, and
+  trials whose first EEA record came ≥ 3 years after their EudraCT number.
 
-v0.22.4 (same day) gave every variable one definition across EUCTR and CTIS:
-year of first registration, worldwide planned participants, CTIS combined
-phases, and comparable orphan/PIP coding.
+Earlier the same day: v0.22.5 made counts independent of which EudraCT
+country record was kept (refused countries not counted, status from all
+records, reproducible record choice); v0.22.4 gave every variable one
+definition across EUCTR and CTIS (year of first registration, worldwide
+planned participants, CTIS combined phases, comparable orphan/PIP coding).
 
 See [CHANGELOG.md](CHANGELOG.md) for the full version history.
 

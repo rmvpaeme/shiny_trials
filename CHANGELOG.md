@@ -1,5 +1,37 @@
 # Changelog
 
+## v0.22.6 — 2026-11-30
+
+### Year-specific population denominators, and flags for the 2021 peak
+
+Phase C of the preprocessing audit (items 14, 19, 20).
+
+- **Per-million rates use the population of each trial's own year.** They
+  divided by one snapshot (Eurostat 2023) whatever the trial's year. Each
+  trial now counts 1 / population(country, registration year), from Eurostat
+  `demo_pjan` 2004–2025 (`config/population_by_year.csv`, built by
+  `helper_scripts/build_population_by_year.R`; children = ages 0–17).
+  Later years use the latest Eurostat year; countries outside the EU/EEA
+  keep the single UN-based estimate. The map sums the per-trial weights; the
+  Explore tab uses each year's population when the year is an axis, and
+  otherwise the trial-weighted harmonic mean of the yearly populations (the
+  same total). Paediatric rates 2004–2025: Belgium +5.7%, Germany +9.6%,
+  Bulgaria −13.9%, Lithuania −12.1%.
+- **Two flags for the 2021 peak in EudraCT** (a registry pattern, not a
+  pipeline artefact), each a sidebar filter (All / Exclude / Only) and a
+  chart dimension:
+  - `is_covid19`: COVID-19 / SARS-CoV-2 in the title or MedDRA term (425
+    EudraCT-era trials in 2020, 215 in 2021);
+  - `late_first_eea_record`: first EEA record ≥ 3 years after the year in the
+    EudraCT number (359 trials in 2021, against 89 in 2019).
+
+  Without both, EudraCT-era trials in 2021 fall from 2,853 to 2,279 (2019:
+  1,998; 2020: 1,957).
+- `config/population_by_year.csv` is added to `manifest.json`.
+
+**Cache:** `DATA_PROCESSING_VERSION` bumped to
+`2026-12-v0.22.6-population-by-year` (new flag columns).
+
 ## v0.22.5 — 2026-11-30
 
 ### Counts that no longer depend on which country record was kept
