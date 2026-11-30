@@ -354,25 +354,39 @@ derive_non_eea_sites <- function(register, euctr_non_eea, ctis_row) {
 #
 # Each EudraCT country record has its own status. Taking the kept record's
 # made the status depend on which country dedup kept (a first-entered UK
-# record now says "GB - no longer in EU/EEA"). Trial level, in this order:
-#   1. any country declared Completed / Prematurely Ended  -> Completed
-#   2. else any country Ongoing / Restarted / Temporarily Halted -> Unknown:
-#      EudraCT closed in 2023 and running trials had to move to CTIS by
-#      30 Jan 2025, so a trial still EudraCT-only that says it runs is stale
-#   3. else a refusal (Not Authorised / Prohibited by CA)  -> Not Authorised
-#   4. else Withdrawn                                      -> Withdrawn
-#   5. else only administrative records (transitioned, GB) -> Administrative
-#   6. else                                                -> Unknown
-# `status_set` is the " / "-joined set of country statuses.
+# record now says "GB - no longer in EU/EEA"). `status_set` is the
+# " / "-joined set of statuses over every record sharing the trial's EudraCT
+# number — which also includes the trial's CTIS record when it transitioned
+# (about 650 trials keep the EudraCT record because the CTIS one was not
+# swapped in). Trial level, in this order:
+#   1. a CTIS status saying the trial runs (Authorised, In progress, Under
+#      evaluation, Suspended)                                -> Ongoing
+#   2. any end: Completed, Prematurely Ended, or CTIS Ended / Terminated
+#                                                            -> Completed
+#   3. EudraCT Ongoing / Restarted / Temporarily halted / Suspended by CA
+#      -> Unknown: EudraCT closed in 2023 and running trials had to move to
+#      CTIS by 30 Jan 2025, so for a trial that never moved this is stale
+#   4. a refusal (Not Authorised, Prohibited by CA, Revoked, Expired,
+#      Cancelled)                                            -> Not Authorised
+#   5. Withdrawn                                             -> Withdrawn
+#   6. only administrative records (transitioned, GB)        -> Administrative
+#   7. anything else, or nothing                             -> Unknown
+EUCTR_STATUS_CTIS_RUNNING <- c("authorised", "in progress", "under evaluation", "suspended")
+EUCTR_STATUS_ENDED        <- c("completed", "prematurely ended", "ended", "terminated")
+EUCTR_STATUS_STALE        <- c("ongoing", "restarted", "temporarily halted", "suspended by ca")
+EUCTR_STATUS_REFUSED      <- c("not authorised", "prohibited by ca", "revoked", "expired", "cancelled")
+EUCTR_STATUS_ADMIN        <- c("trial now transitioned", "gb - no longer in eu/eea")
+
 derive_euctr_status <- function(status_set) {
   vapply(as.character(status_set), function(x) {
     p <- tolower(split_slash(x))
     if (!length(p)) return("Unknown")
-    if (any(p %in% c("completed", "prematurely ended"))) return("Completed")
-    if (any(p %in% c("ongoing", "restarted", "temporarily halted"))) return("Unknown")
-    if (any(p %in% c("not authorised", "prohibited by ca"))) return("Not Authorised")
-    if (any(p == "withdrawn")) return("Withdrawn")
-    if (all(p %in% c("trial now transitioned", "gb - no longer in eu/eea"))) return("Administrative")
+    if (any(p %in% EUCTR_STATUS_CTIS_RUNNING)) return("Ongoing")
+    if (any(p %in% EUCTR_STATUS_ENDED))        return("Completed")
+    if (any(p %in% EUCTR_STATUS_STALE))        return("Unknown")
+    if (any(p %in% EUCTR_STATUS_REFUSED))      return("Not Authorised")
+    if (any(p == "withdrawn"))                 return("Withdrawn")
+    if (all(p %in% EUCTR_STATUS_ADMIN))        return("Administrative")
     "Unknown"
   }, character(1), USE.NAMES = FALSE)
 }

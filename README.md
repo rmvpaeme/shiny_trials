@@ -705,6 +705,9 @@ Completes the preprocessing audit fixes (v0.22.4–v0.22.6):
   snapshot.
 - A COVID-19 trials filter (part of the 2021 peak in EudraCT); a
   `late_first_eea_record` cache column marks the rest of that peak.
+- EudraCT trials that moved to CTIS take their status from the CTIS record
+  too (still running = Ongoing, ended = Completed); the About tab's status
+  table lists how every register status maps to the six categories.
 
 Earlier the same day: v0.22.5 made counts independent of which EudraCT
 country record was kept (refused countries not counted, status from all

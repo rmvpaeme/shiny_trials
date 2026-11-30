@@ -772,13 +772,17 @@ if (!is.null(log_phase) && has_cols(log_phase, c("raw", "normalised", "n_trials"
 Since v0.22.5:
 
 - An EudraCT trial's status comes from **all** its country records, not the
-  one record dedup kept: Completed if any country declared Completed or
-  Prematurely Ended; otherwise **Unknown** if any country still says Ongoing,
-  Restarted or Temporarily halted (EudraCT closed to new trials in 2023 and
-  running trials had to move to CTIS by 30 January 2025, so for a trial that
-  never moved that is out of date); then Not Authorised, Withdrawn,
-  Administrative (only transitioned / GB records). A missing status is no
-  longer filled in as Ongoing. `status_raw` keeps the register's wording.
+  one record dedup kept, plus its CTIS record when it moved to CTIS
+  (v0.22.6). In order: a CTIS status saying it runs (Authorised, In progress,
+  Under evaluation, Suspended) is **Ongoing**; any end (Completed,
+  Prematurely Ended, CTIS Ended / Terminated) is **Completed**; EudraCT
+  Ongoing, Restarted, Temporarily halted or Suspended by CA on a trial that
+  never moved is **Unknown** (EudraCT closed to new trials in 2023 and
+  running trials had to move to CTIS by 30 January 2025, so that status is
+  out of date); then Not Authorised (incl. Revoked, Expired, Cancelled),
+  Withdrawn, Administrative (only transitioned / GB records). A missing
+  status is no longer filled in as Ongoing. `status_raw` keeps the register's
+  wording.
 - A status the pipeline does not recognise is Unknown, not Not Authorised.
 - The dashboard's status filter leaves out Not Authorised trials by default.
 

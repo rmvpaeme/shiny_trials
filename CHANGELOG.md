@@ -29,6 +29,17 @@ Phase C of the preprocessing audit (items 14, 19, 20).
 
   Without both, EudraCT-era trials in 2021 fall from 2,853 to 2,279 (2019:
   1,998; 2020: 1,957).
+- **EudraCT status also reads the trial's CTIS record.** The set of
+  statuses behind an EudraCT trial includes its CTIS record's when the trial
+  moved to CTIS but dedup kept the EudraCT record (~650 trials). The v0.22.5
+  rule ignored those statuses: CTIS "Ended" now counts as an end, and a CTIS
+  status saying the trial runs (Authorised, In progress, Under evaluation,
+  Suspended) makes it Ongoing. "Suspended by CA" is stale like Ongoing;
+  Revoked / Expired / Cancelled are Not Authorised (CTIS "Revoked" too).
+  EudraCT: Ongoing 0 → 411, Unknown 4,812 → 4,416, Completed 34,049 →
+  34,035.
+- **About tab status table rewritten** for the six categories, with the
+  EudraCT and CTIS statuses that lead to each, in the order they are applied.
 - `config/population_by_year.csv` is added to `manifest.json`.
 
 **Cache:** `DATA_PROCESSING_VERSION` bumped to

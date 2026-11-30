@@ -168,6 +168,13 @@ check(identical(st[4], "Administrative"), "only administrative records: Administ
 check(identical(st[5], "Unknown"), "no status at all: Unknown (was filled in as Ongoing)")
 check(identical(st[6], "Not Authorised"), "refused only: Not Authorised")
 check(identical(st[7], "Unknown"), "restarted / halted: also stale")
+st2 <- derive_euctr_status(c("Ended / Ongoing", "Completed / Authorised", "Ongoing / Under evaluation",
+                             "Suspended by CA", "Revoked"))
+check(identical(st2[1], "Completed"), "a CTIS 'Ended' counts as an end")
+check(identical(st2[2], "Ongoing"), "running in CTIS after transition: Ongoing, even if a country completed")
+check(identical(st2[3], "Ongoing"), "a CTIS status beats a stale EudraCT 'Ongoing'")
+check(identical(st2[4], "Unknown"), "Suspended by CA on a EudraCT-only trial: stale")
+check(identical(st2[5], "Not Authorised"), "revoked: Not Authorised")
 
 cat("\n10. population denominators by year (flaw 14)\n")
 by <- data.frame(country = "Belgium", year = 2004:2006, child_pop = c(2200, 2240, 2300), total_pop = 10000)
