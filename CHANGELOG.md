@@ -18,12 +18,14 @@ Phase C of the preprocessing audit (items 14, 19, 20).
   same total). Paediatric rates 2004–2025: Belgium +5.7%, Germany +9.6%,
   Bulgaria −13.9%, Lithuania −12.1%.
 - **Two flags for the 2021 peak in EudraCT** (a registry pattern, not a
-  pipeline artefact), each a sidebar filter (All / Exclude / Only) and a
-  chart dimension:
+  pipeline artefact):
   - `is_covid19`: COVID-19 / SARS-CoV-2 in the title or MedDRA term (425
-    EudraCT-era trials in 2020, 215 in 2021);
+    EudraCT-era trials in 2020, 215 in 2021); a sidebar filter
+    (All / Exclude / Only) and a chart dimension;
   - `late_first_eea_record`: first EEA record ≥ 3 years after the year in the
-    EudraCT number (359 trials in 2021, against 89 in 2019).
+    EudraCT number (359 trials in 2021, against 89 in 2019). Cache column
+    only, not shown in the dashboard: the EudraCT number year it compares
+    against is not visible anywhere in the app.
 
   Without both, EudraCT-era trials in 2021 fall from 2,853 to 2,279 (2019:
   1,998; 2020: 1,957).

@@ -2713,7 +2713,6 @@ CHART_DIMENSION_LABELS <- c(
 
 OPTIONAL_CHART_DIMENSIONS <- c(
   "is_covid19" = "COVID-19 Trial",
-  "late_first_eea_record" = "First EEA Record \u2265 3 Years After EudraCT Number",
   "has_non_eea_sites" = "Sites Outside the EEA",
   "has_pip_waiver"   = "PIP Waiver",
   "has_pip_deferral" = "PIP Deferral",
@@ -3084,8 +3083,6 @@ ui <- tagList(
                                                tags$p(style="font-size:10px;opacity:0.65;margin-top:-6px;",
                                                  "PIP: CTIS lists PIPs, so a trial with none is “No”; EudraCT can also be “Unknown”. Orphan: any product designated."),
                                                selectInput("covid_filter","COVID-19 trials:",
-                                                           choices=c("All","Exclude","Only"),selected="All"),
-                                               selectInput("late_eea_filter","First EEA record \u2265 3 years after EudraCT number:",
                                                            choices=c("All","Exclude","Only"),selected="All")
                                              ),
                                              tags$details(
@@ -3580,7 +3577,7 @@ ui <- tagList(
 	                                        tags$li(tags$b("v0.22.6 (2026-11-30):"),
 		                                          tags$ul(
 		                                            tags$li("Per-million rates divide each trial by its country's population in the trial's own registration year (Eurostat, EU/EEA), instead of a single 2023 snapshot."),
-		                                            tags$li("Two new filters explain the 2021 peak in EudraCT registrations: COVID-19 trials, and trials whose first EEA record came three or more years after their EudraCT number.")
+		                                            tags$li("New filter: COVID-19 trials (All / Exclude / Only), part of the 2021 peak in EudraCT registrations.")
 		                                          ))
                                       ),
                                       p(tags$a(href="https://github.com/rmvpaeme/shiny_trials/blob/main/CHANGELOG.md",
@@ -3871,7 +3868,6 @@ server <- function(input, output, session) {
       pip_filter           = input$pip_filter,
       orphan_filter        = input$orphan_filter,
       covid_filter         = input$covid_filter,
-      late_eea_filter      = input$late_eea_filter,
       age_group_filter     = input$age_group_filter,
       sponsor_filter       = input$sponsor_filter,
       text_search          = input$text_search,
@@ -3921,8 +3917,6 @@ server <- function(input, output, session) {
     # Registry-level patterns behind the 2021 spike (flaw 20).
     if (!is.null(s$covid_filter) && !identical(s$covid_filter, "All") && "is_covid19" %in% names(df))
       df <- df %>% filter((is_covid19 == "Yes") == identical(s$covid_filter, "Only"))
-    if (!is.null(s$late_eea_filter) && !identical(s$late_eea_filter, "All") && "late_first_eea_record" %in% names(df))
-      df <- df %>% filter((late_first_eea_record == "Yes") == identical(s$late_eea_filter, "Only"))
     if (isTRUE(include_age) && !is.null(s$age_group_filter) &&
         !identical(s$age_group_filter, "All") && "age_group" %in% names(df)) {
       if (identical(s$age_group_filter, "< 18 years"))
@@ -3969,8 +3963,6 @@ server <- function(input, output, session) {
       updateSelectInput(session, "orphan_filter", selected = s$orphan_filter)
     if (!is.null(s$covid_filter))
       updateSelectInput(session, "covid_filter", selected = s$covid_filter)
-    if (!is.null(s$late_eea_filter))
-      updateSelectInput(session, "late_eea_filter", selected = s$late_eea_filter)
     if (!is.null(s$age_group_filter))
       updateSelectInput(session, "age_group_filter", selected = s$age_group_filter)
     if (!is.null(s$text_search))
@@ -3992,7 +3984,6 @@ server <- function(input, output, session) {
       pip         = s$pip_filter,
       orphan      = if (!is.null(s$orphan_filter)) s$orphan_filter else "All",
       covid19     = if (!is.null(s$covid_filter)) s$covid_filter else "All",
-      late_first_eea_record = if (!is.null(s$late_eea_filter)) s$late_eea_filter else "All",
       sponsor     = if (has_filter_values(s$sponsor_filter)) s$sponsor_filter else "All",
       product     = if (has_filter_values(s$product_search)) s$product_search else "All",
       mononational = if (isTRUE(s$mononational_filter)) "Single EEA country only" else "All",
@@ -4077,7 +4068,6 @@ server <- function(input, output, session) {
     if (!isTRUE(input$pip_filter == "All"))                                  n <- n + 1L
     if (!isTRUE(input$orphan_filter == "All"))                               n <- n + 1L
     if (!isTRUE(input$covid_filter == "All"))                                n <- n + 1L
-    if (!isTRUE(input$late_eea_filter == "All"))                             n <- n + 1L
     if (!isTRUE(input$age_group_filter == "< 18 years"))                     n <- n + 1L
     mk_filter_badge(n)
   })
@@ -4131,8 +4121,6 @@ server <- function(input, output, session) {
       chips <- c(chips, list(mk_chip("Orphan", input$orphan_filter)))
     if (!is.null(input$covid_filter) && input$covid_filter != "All")
       chips <- c(chips, list(mk_chip("COVID-19", input$covid_filter)))
-    if (!is.null(input$late_eea_filter) && input$late_eea_filter != "All")
-      chips <- c(chips, list(mk_chip("Late first EEA record", input$late_eea_filter)))
 
     if (!is.null(input$age_group_filter) && input$age_group_filter != "< 18 years")
       chips <- c(chips, list(mk_chip("Age", input$age_group_filter)))
@@ -4176,7 +4164,6 @@ server <- function(input, output, session) {
     updateSelectInput(session, "pip_filter", selected = "All")
     updateSelectInput(session, "orphan_filter", selected = "All")
     updateSelectInput(session, "covid_filter", selected = "All")
-    updateSelectInput(session, "late_eea_filter", selected = "All")
     updateSelectInput(session, "age_group_filter", selected = "< 18 years")
     updateSelectizeInput(session, "sponsor_filter",     selected = character(0))
     updateTextInput(session, "text_search", value = "")

@@ -703,8 +703,8 @@ Completes the preprocessing audit fixes (v0.22.4–v0.22.6):
 - Per-million rates divide each trial by its country's population in the
   trial's own registration year (Eurostat `demo_pjan` 2004–2025), not a 2023
   snapshot.
-- Two new filters explain the 2021 peak in EudraCT: COVID-19 trials, and
-  trials whose first EEA record came ≥ 3 years after their EudraCT number.
+- A COVID-19 trials filter (part of the 2021 peak in EudraCT); a
+  `late_first_eea_record` cache column marks the rest of that peak.
 
 Earlier the same day: v0.22.5 made counts independent of which EudraCT
 country record was kept (refused countries not counted, status from all
