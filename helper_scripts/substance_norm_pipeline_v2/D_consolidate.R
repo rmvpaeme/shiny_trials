@@ -54,6 +54,8 @@ source(pp("helper_scripts", "llm_norm", "client.R"))
 source(pp("helper_scripts", "llm_norm", "retrieve.R"))
 source(pp("helper_scripts", "llm_norm", "registry.R"))
 source(pp("helper_scripts", "substance_norm_pipeline_v2", "substance_common.R"))
+source(pp("helper_scripts", "llm_norm", "hpc.R"))
+source(pp("helper_scripts", "llm_norm", "consensus.R"))
 
 args <- commandArgs(trailingOnly = TRUE)
 arg_value <- function(flag, default = NA_character_) {
@@ -71,14 +73,15 @@ poll_batch  <- arg_value("--poll")
 THRESHOLD   <- as.numeric(arg_value("--threshold", "0.60"))
 MAX_GROUP   <- as.integer(arg_value("--max-group", "12"))
 APPLY_CONF  <- as.numeric(arg_value("--min-confidence", "0.80"))
+hpc <- llm_hpc_flags(args)
 
 if (!do_rollup && !groups_only && !dry_run && !do_sync && !do_batch && !do_apply &&
-    is.na(poll_batch)) {
+    is.na(poll_batch) && !hpc$any) {
   stop("Pick a mode: --rollup, --groups-only, --dry-run, --sync, --batch, --apply",
        call. = FALSE)
 }
 
-MODEL_ID       <- arg_value("--model", "claude-opus-5")
+MODEL_ID       <- if (hpc$any) LLM_HPC_MODEL_ID else arg_value("--model", "claude-opus-5")
 PROMPT_VERSION <- "substance-consolidate-v1"
 MAX_TOKENS     <- 4096L
 NGRAM_N        <- 3L
@@ -275,6 +278,14 @@ blocked_merge <- function(a_name, b_name, a_type, b_type) {
 }
 
 # ── Grouping ──────────────────────────────────────────────────────────────────
+# Skipped on --hpc-import: groups, and the registry snapshot their member order
+# came from, are the ones frozen at export (hpc.R). parse_merge() orders members
+# by `live`, so `live` is restored from the export too.
+
+if (!is.na(hpc$import)) {
+  job  <- llm_hpc_job(hpc$import, pass = "substance_D_consolidate")
+  live <- job$context$live
+} else {
 
 message("building groups...")
 
@@ -446,6 +457,8 @@ if (do_apply && !do_batch && !do_sync && is.na(poll_batch)) {
 
 if (!nrow(groups)) { message("No groups to consolidate."); quit(save = "no", status = 0L) }
 
+}  # end of the grouping branch
+
 # ── Schema and prompt ─────────────────────────────────────────────────────────
 
 MERGE_SCHEMA <- list(
@@ -514,6 +527,11 @@ group_content <- function(ids) {
   )))
 }
 
+if (!is.na(hpc$import)) {
+  work  <- job$items
+  cache <- llm_cache_read(MERGE_PATH)
+} else {
+
 work <- groups |>
   mutate(group_key = purrr::map_chr(ids, ~ paste(sort(.x), collapse = "|")),
          key = purrr::map_chr(group_key, ~ llm_cache_key(.x, PROMPT_VERSION, MODEL_ID)))
@@ -526,6 +544,8 @@ message(sprintf("groups to ask: %d (%d already cached)", nrow(work), length(done
 if (!nrow(work)) { message("Nothing to ask."); quit(save = "no", status = 0L) }
 
 work <- work |> mutate(content = purrr::map(ids, group_content))
+
+}  # end of the work-list branch
 
 # ── Parse ─────────────────────────────────────────────────────────────────────
 
@@ -589,6 +609,20 @@ save_rows <- function(rows) {
 spec <- llm_spec(model = MODEL_ID, prompt_version = PROMPT_VERSION,
                  system_prompt = SYSTEM_PROMPT, schema = MERGE_SCHEMA,
                  effort = "low", max_tokens = MAX_TOKENS)
+
+if (!is.na(hpc$export)) {
+  llm_hpc_export(spec, work, hpc$export, pass = "substance_D_consolidate",
+                 context = list(live = live))
+  quit(save = "no", status = 0L)
+}
+if (!is.na(hpc$import)) {
+  rows <- llm_hpc_import(
+    job,
+    consensus = function(a, it) consensus_merge(a, it, n_entries = length(it$ids[[1L]])),
+    parse = function(o, it, bid) parse_merge(o, it, bid))
+  if (nrow(rows)) save_rows(rows)
+  quit(save = "no", status = 0L)
+}
 
 if (dry_run) {
   est <- llm_dry_run(spec, work, label = paste("D_consolidate /", MODEL_ID), spend_path = SPEND_PATH)

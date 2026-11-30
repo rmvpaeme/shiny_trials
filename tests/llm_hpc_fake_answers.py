@@ -1,0 +1,52 @@
+#!/usr/bin/env python3
+"""Write simulated HPC answers for an exported job (tests only).
+
+  python3 tests/llm_hpc_fake_answers.py <job dir> [runs]
+
+Answers are schema-shaped and deliberately imperfect: run 5 always fails (a
+no-vote), and run 4 of a mint request spells the canonical differently, so the
+import exercises the consensus rather than a trivial 5/5.
+"""
+import json, os, re, sys
+
+job_dir = sys.argv[1]
+runs = int(sys.argv[2]) if len(sys.argv) > 2 else 5
+job = json.load(open(os.path.join(job_dir, "job.json")))
+kind = job["pass"]
+os.makedirs(os.path.join(job_dir, "results"), exist_ok=True)
+out = {r: open(os.path.join(job_dir, "results", "run%d.jsonl" % r), "w") for r in range(1, runs + 1)}
+
+def members(user):
+    return [m.group(1) for m in re.finditer(r"^\d+\. (.*?)(?:  \[|$)", user, re.M)]
+
+for line in open(os.path.join(job_dir, "requests.jsonl")):
+    req = json.loads(line)
+    user = req["user"]
+    for r in range(1, runs + 1):
+        if r == runs:
+            rec = {"custom_id": req["custom_id"], "run": r, "ok": False, "content": None,
+                   "finish_reason": None, "error": "simulated failure"}
+        else:
+            if kind.endswith("_assign"):
+                # every other string abstains, so the mint stage has work
+                pick = 0 if int(req["custom_id"][:2], 16) % 2 else 1
+                ans = {"chosen_index": pick, "confidence": 0.9, "reason": "fake"}
+            elif kind.endswith("_mint"):
+                m = members(user)
+                canon = "Fake " + (m[0] if m else "x")[:40]
+                if r == 4:
+                    canon = canon.upper() + " GmbH" if "sponsor" in kind else canon.upper()
+                key = "substance_type" if "substance" in kind else "entity_type"
+                ans = {"clusters": [{"canonical": canon, "member_indices": list(range(1, len(m) + 1)),
+                                     key: "unknown", "confidence": 0.9, "reason": "fake"}]}
+            elif kind.endswith("_translate"):
+                ans = {"english_name": re.search(r"Organisation: (.*)", user).group(1), "confidence": 0.9}
+            else:  # consolidate: merge the first two, leave the rest alone
+                n = len(members(user))
+                ans = {"merge_into": [1, 1] + list(range(3, n + 1)), "confidence": [0.9] * n, "reason": "fake"}
+            rec = {"custom_id": req["custom_id"], "run": r, "ok": True,
+                   "content": json.dumps(ans), "finish_reason": "stop", "error": None}
+        out[r].write(json.dumps(rec) + "\n")
+for f in out.values():
+    f.close()
+open(os.path.join(job_dir, "results", "complete.json"), "w").write("{}")

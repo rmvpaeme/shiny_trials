@@ -1,5 +1,34 @@
 # Changelog
 
+## Unreleased — normalisation on the UGent HPC
+
+- **The model passes can run on the UGent HPC.** Every sponsor and substance
+  pass gains `--hpc-export=<tag>` / `--hpc-import=<tag>`. Qwen3.8-Flash-Next
+  (llama.cpp) answers each request five times; `consensus.R` combines the
+  answers by a vote (at least 3 of 5) and feeds one answer to the pass's own
+  parser. Cache, registry and label files keep their exact columns. A split
+  vote has confidence ≤ 0.6, so it lands in the review queue.
+- **Spelling differences between runs are one vote:** case, accents,
+  punctuation, sponsor legal suffixes and one-letter variants. Names with
+  different digits (BNT162b1 vs BNT162b2) are never merged.
+- **Minted sponsor names re-join existing entities by fold key**
+  ("Novartis Pharma AG" → "Novartis") at materialise time, instead of waiting
+  for `D_consolidate`.
+- **The nightlies queue new strings instead of calling the API.**
+  `LLM_BACKEND=hpc` is the default; `LLM_BACKEND=claude` restores the old
+  path. A weekly cycle (`hpc_cycle.R`, driven by `nightly_update/hpc_cycle.sh`
+  on the server, off unless `HPC_CYCLE_ENABLED=1`) resolves them on the HPC.
+  The cycle assigns first and mints only what abstains, inside a snapshot with
+  safety assertions. It never merges.
+- `hpc_fresh_state.R` prepares a full rebuild that keeps every human decision.
+- The sponsor scripts honour `DATA_DIR`. `C_assign.R --materialise` folds the
+  mint cache into the registry without asking a model.
+- The README is rewritten. Pipeline detail now lives in per-folder READMEs
+  (`helper_scripts/llm_norm`, `sponsor_norm_pipeline`,
+  `substance_norm_pipeline_v2`, `nightly_update`).
+- Tests: `tests/llm_hpc_consensus.R` and `tests/llm_hpc_roundtrip.sh`.
+  `tests/no_secrets.sh` now checks that SSH-key-shaped files are ignored.
+
 ## v0.22.3 — 2026-11-04 (curation app)
 
 - **"Other strings on this canonical" lists strings, not drug regimens.** The

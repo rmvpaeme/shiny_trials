@@ -63,9 +63,9 @@ MAX_BLOCK      <- as.integer(arg_value("--max-block", "40"))
 # registry already exists and the model decides rather than the threshold.
 THRESHOLD      <- as.numeric(arg_value("--threshold", "0.5"))
 
-RAW_PATH      <- pp("data", "trial_sponsors_raw.csv")
-EVIDENCE_PATH <- pp("data", "sponsor_structured_evidence.csv")
-OUT_PATH      <- pp("data", "sponsor_blocks.csv")
+RAW_PATH      <- file.path(Sys.getenv("DATA_DIR", unset = pp("data")), "trial_sponsors_raw.csv")
+EVIDENCE_PATH <- file.path(Sys.getenv("DATA_DIR", unset = pp("data")), "sponsor_structured_evidence.csv")
+OUT_PATH      <- file.path(Sys.getenv("DATA_DIR", unset = pp("data")), "sponsor_blocks.csv")
 
 if (!file.exists(RAW_PATH)) {
   stop("Missing ", RAW_PATH, " — run 1_export_trial_sponsors.R first.", call. = FALSE)
@@ -93,7 +93,7 @@ if (!is.na(only_path)) {
   strings <- strings |> filter(raw_sponsor %in% keep)
   message(sprintf("--only: %d of %d strings retained from %s",
                   nrow(strings), before, basename(op)))
-  OUT_PATH <- pp("data", "sponsor_blocks_reblock.csv")
+  OUT_PATH <- file.path(Sys.getenv("DATA_DIR", unset = pp("data")), "sponsor_blocks_reblock.csv")
 }
 
 message(sprintf("corpus: %d distinct raw strings over %d trial rows",

@@ -36,6 +36,10 @@
 #
 # Exit codes (rebuild_cache.R branches on these)
 #   0   nothing to do, or resolved. Abstentions are NOT failures.
+#       With LLM_BACKEND=hpc (THE DEFAULT) new strings are only queued in
+#       N_backlog.csv and exit 0; the weekly HPC cycle resolves them
+#       (helper_scripts/llm_norm/hpc_cycle.R). The codes below apply only to
+#       LLM_BACKEND=claude, the synchronous API path.
 #   10  no ANTHROPIC_API_KEY
 #   11  per-run or project budget refused the run — backlog written
 #   12  more new strings than the sync ceiling — backlog written
@@ -56,6 +60,7 @@ pp <- function(...) file.path(project_root, ...)
 
 source(pp("helper_scripts", "llm_norm", "client.R"))
 source(pp("helper_scripts", "llm_norm", "registry.R"))
+source(pp("helper_scripts", "llm_norm", "hpc.R"))
 
 args    <- commandArgs(trailingOnly = TRUE)
 dry_run <- "--dry-run" %in% args
@@ -229,7 +234,22 @@ if (dry_run) {
   quit(save = "no", status = 0L)
 }
 
-# ── 2. Guard rails, cheapest first ────────────────────────────────────────────
+# ── 2. HPC backend: queue, do not call ────────────────────────────────────────
+# The model passes now run on the UGent HPC (Qwen, 5 runs + consensus), which
+# cannot answer inside the nightly window. New strings are written to the
+# backlog and stay unlabelled until the weekly HPC cycle resolves them
+# (helper_scripts/llm_norm/hpc_cycle.R). Exit 0: queuing is the plan, not a
+# failure, and must not raise the sentinel. LLM_BACKEND=claude restores the
+# synchronous API path below.
+
+if (identical(llm_backend(default = "hpc"), "hpc")) {
+  write_csv(todo, NBACKLOG, na = "", eol = "\n")
+  message(sprintf("queued %d string(s) in %s for the weekly HPC cycle",
+                  nrow(todo), basename(NBACKLOG)))
+  finish("queued_for_hpc", 0L, sprintf("%d string(s) queued for the HPC", nrow(todo)))
+}
+
+# ── 2b. Guard rails, cheapest first ───────────────────────────────────────────
 
 write_backlog <- function() {
   write_csv(todo, NBACKLOG, na = "", eol = "\n")
@@ -241,7 +261,7 @@ write_backlog <- function() {
 if (!nzchar(Sys.getenv("ANTHROPIC_API_KEY"))) {
   write_backlog()
   finish("no_key", 10L,
-         "ANTHROPIC_API_KEY unset in this environment — see README 'Nightly sponsor resolution'")
+         "ANTHROPIC_API_KEY unset in this environment — see helper_scripts/sponsor_norm_pipeline/README.md")
 }
 
 if (RUN$n_new > MAX_SYNC) {

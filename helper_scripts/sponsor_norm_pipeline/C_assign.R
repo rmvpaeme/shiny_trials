@@ -25,6 +25,11 @@
 #   Rscript .../C_assign.R --batch
 #   Rscript .../C_assign.R --batch --poll=<id>
 #   Rscript .../C_assign.R --dry-run --full-registry --gold-only
+#   Rscript .../C_assign.R --materialise           # mint cache -> registry, no model
+#
+# HPC (Qwen, 5 runs + consensus; see helper_scripts/llm_norm/hpc.R)
+#   Rscript .../C_assign.R --hpc-export=<tag> [--blocks=...]
+#   Rscript .../C_assign.R --hpc-import=<tag>
 #
 # --full-registry puts every canonical in the cached prefix instead of
 # retrieving ten. It removes retrieval recall as a failure mode and costs
@@ -53,6 +58,8 @@ pp <- function(...) file.path(project_root, ...)
 source(pp("helper_scripts", "llm_norm", "client.R"))
 source(pp("helper_scripts", "llm_norm", "retrieve.R"))
 source(pp("helper_scripts", "llm_norm", "registry.R"))
+source(pp("helper_scripts", "llm_norm", "hpc.R"))
+source(pp("helper_scripts", "llm_norm", "consensus.R"))
 
 args <- commandArgs(trailingOnly = TRUE)
 arg_value <- function(flag, default = NA_character_) {
@@ -67,12 +74,15 @@ gold_only     <- "--gold-only"     %in% args
 limit      <- suppressWarnings(as.integer(arg_value("--limit")))
 poll_batch <- arg_value("--poll")
 round_no   <- suppressWarnings(as.integer(arg_value("--round", "1")))
+materialise_only <- "--materialise" %in% args
+hpc <- llm_hpc_flags(args)
 
-if (!dry_run && !do_sync && !do_batch && is.na(poll_batch)) {
-  stop("Pick a mode: --dry-run, --sync, --batch, or --batch --poll=<id>", call. = FALSE)
+if (!dry_run && !do_sync && !do_batch && is.na(poll_batch) && !hpc$any && !materialise_only) {
+  stop("Pick a mode: --dry-run, --sync, --batch, --batch --poll=<id>, --materialise, ",
+       "--hpc-export=<tag> or --hpc-import=<tag>", call. = FALSE)
 }
 
-MODEL_ID       <- arg_value("--model", "claude-sonnet-5")
+MODEL_ID       <- if (hpc$any) LLM_HPC_MODEL_ID else arg_value("--model", "claude-sonnet-5")
 PROMPT_VERSION <- "sponsor-assign-v1"
 MAX_TOKENS     <- 2048L
 MAX_CANDIDATES <- 10L
@@ -94,7 +104,7 @@ SPEND_PATH <- file.path(V2, "llm_spend.csv")
 # touching data/sponsor_blocks.csv, which is B_mint's members_sha cache-key
 # input: re-blocking the frozen corpus would trigger paid re-mints of unrelated
 # blocks.
-BLOCKS_PATH <- arg_value("--blocks", pp("data", "sponsor_blocks.csv"))
+BLOCKS_PATH <- arg_value("--blocks", file.path(Sys.getenv("DATA_DIR", unset = pp("data")), "sponsor_blocks.csv"))
 
 # ── Schema: ONE grammar for the whole pass ────────────────────────────────────
 
@@ -177,11 +187,19 @@ if ("prompt_version" %in% names(clusters) && nrow(clusters)) {
     clusters <- clusters |> filter(prompt_version == newest)
   }
 }
+# Spelling variants of one brand minted in different blocks or batches join one
+# entity here rather than waiting for D_consolidate (registry.R).
+clusters <- sponsor_rejoin_canonicals(clusters, registry_read(REG_PATH))
 built <- registry_from_clusters(clusters, registry_read(REG_PATH), assignments_read(ASG_PATH))
 registry_write(built$registry, REG_PATH)
 assignments_write(built$assignments, ASG_PATH)
 reg <- built$registry
 asg <- built$assignments
+if (materialise_only) {
+  message(sprintf("materialised: %d live entities, %d assignments",
+                  nrow(registry_live(reg)), nrow(asg)))
+  quit(save = "no", status = 0L)
+}
 
 live <- registry_live(reg)
 message(sprintf("registry: %d live entities, %d assignments so far",
@@ -189,6 +207,15 @@ message(sprintf("registry: %d live entities, %d assignments so far",
 if (!nrow(live)) stop("Registry is empty — B_mint.R produced no clusters.", call. = FALSE)
 
 # ── Work list ─────────────────────────────────────────────────────────────────
+# Skipped on --hpc-import: candidate slates are the ones frozen at export, since
+# the registry (and so every slate) may have grown since (hpc.R).
+
+if (!is.na(hpc$import)) {
+  job      <- llm_hpc_job(hpc$import, pass = "sponsor_C_assign")
+  work     <- job$items
+  no_cands <- job$context$no_cands
+  cache    <- llm_cache_read(CACHE_PATH)
+} else {
 
 blocks <- read_csv(BLOCKS_PATH, show_col_types = FALSE, progress = FALSE)
 todo <- blocks |>
@@ -213,7 +240,7 @@ if (!nrow(todo)) { message("Nothing to assign."); quit(save = "no", status = 0L)
 surface <- registry_surface_forms(reg, asg)
 idx <- build_index(surface$label, ids = match(surface$entity_id, live$entity_id))
 
-ev_path <- pp("data", "sponsor_structured_evidence.csv")
+ev_path <- file.path(Sys.getenv("DATA_DIR", unset = pp("data")), "sponsor_structured_evidence.csv")
 evidence <- if (file.exists(ev_path)) {
   read_csv(ev_path, show_col_types = FALSE, progress = FALSE)
 } else NULL
@@ -265,6 +292,8 @@ if (!nrow(work)) { message("Nothing to ask."); quit(save = "no", status = 0L) }
 
 work <- work |>
   mutate(content = purrr::map2(raw_sponsor, cands, candidate_content))
+
+}  # end of the work-list branch
 
 # ── Parse ─────────────────────────────────────────────────────────────────────
 # Independent of output_config.format. If the schema ever fails to constrain,
@@ -345,6 +374,18 @@ save_rows <- function(rows) {
 spec <- llm_spec(model = MODEL_ID, prompt_version = PROMPT_VERSION,
                  system_prompt = SYSTEM_PROMPT, schema = ASSIGN_SCHEMA,
                  effort = "low", max_tokens = MAX_TOKENS)
+
+if (!is.na(hpc$export)) {
+  llm_hpc_export(spec, work, hpc$export, pass = "sponsor_C_assign",
+                 context = list(no_cands = no_cands |> select(raw_sponsor)))
+  quit(save = "no", status = 0L)
+}
+if (!is.na(hpc$import)) {
+  rows <- llm_hpc_import(job, consensus = consensus_choice,
+                         parse = function(o, it, bid) parse_choice(o, it, bid))
+  if (nrow(rows)) save_rows(rows)
+  quit(save = "no", status = 0L)
+}
 
 if (dry_run) {
   est <- llm_dry_run(

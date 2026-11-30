@@ -33,6 +33,10 @@
 #   Rscript .../B_assign.R --sync --limit=200      # THE SCALE GATE
 #   Rscript .../B_assign.R --batch
 #   Rscript .../B_assign.R --batch --poll=<id>
+#
+# HPC (Qwen, 5 runs + consensus; see helper_scripts/llm_norm/hpc.R)
+#   Rscript .../B_assign.R --hpc-export=<tag> [--limit=N]
+#   Rscript .../B_assign.R --hpc-import=<tag>
 
 suppressPackageStartupMessages({
   library(dplyr); library(readr); library(tibble); library(purrr); library(jsonlite)
@@ -50,6 +54,8 @@ source(pp("helper_scripts", "llm_norm", "client.R"))
 source(pp("helper_scripts", "llm_norm", "retrieve.R"))
 source(pp("helper_scripts", "llm_norm", "registry.R"))
 source(pp("helper_scripts", "substance_norm_pipeline_v2", "substance_common.R"))
+source(pp("helper_scripts", "llm_norm", "hpc.R"))
+source(pp("helper_scripts", "llm_norm", "consensus.R"))
 
 args <- commandArgs(trailingOnly = TRUE)
 arg_value <- function(flag, default = NA_character_) {
@@ -74,14 +80,15 @@ rebuild_lists <- "--rebuild-lists" %in% args
 limit      <- suppressWarnings(as.integer(arg_value("--limit")))
 poll_batch <- arg_value("--poll")
 round_no   <- suppressWarnings(as.integer(arg_value("--round", "1")))
+hpc <- llm_hpc_flags(args)
 
 if (!dry_run && !do_sync && !do_batch && !cands_only && !rebuild_lists &&
-    is.na(poll_batch)) {
+    is.na(poll_batch) && !hpc$any) {
   stop("Pick a mode: --candidates-only, --rebuild-lists, --dry-run, --sync, --batch, ",
-       "or --batch --poll=<id>", call. = FALSE)
+       "--batch --poll=<id>, --hpc-export=<tag> or --hpc-import=<tag>", call. = FALSE)
 }
 
-MODEL_ID       <- arg_value("--model", "claude-sonnet-5")
+MODEL_ID       <- if (hpc$any) LLM_HPC_MODEL_ID else arg_value("--model", "claude-sonnet-5")
 PROMPT_VERSION <- "substance-assign-v2"   # v1 wrongly told the model that flu
                                          # strain names are not substances, and
                                          # lacked the registry-curation framing that
@@ -252,6 +259,14 @@ if (rebuild_lists) {
 }
 
 # ── Work list ─────────────────────────────────────────────────────────────────
+# Skipped on --hpc-import: candidate slates are the ones frozen at export (hpc.R).
+
+if (!is.na(hpc$import)) {
+  job      <- llm_hpc_job(hpc$import, pass = "substance_B_assign")
+  work     <- job$items
+  no_cands <- job$context$no_cands
+  cache    <- llm_cache_read(CACHE_PATH)
+} else {
 
 if (!file.exists(RESIDUE_PATH)) {
   stop("No residue at ", RESIDUE_PATH, " — run A_resolve.R first.", call. = FALSE)
@@ -402,6 +417,8 @@ if (!nrow(work)) { message("Nothing to ask."); quit(save = "no", status = 0L) }
 
 work <- work |> mutate(content = purrr::map2(raw_substance, cands, candidate_content))
 
+}  # end of the work-list branch
+
 # ── Parse ─────────────────────────────────────────────────────────────────────
 # -1 is a valid answer, so the lower bound is -1 rather than 0. Everything below
 # that, and everything above the candidate count, is rejected here rather than
@@ -523,6 +540,19 @@ save_rows <- function(rows) {
 spec <- llm_spec(model = MODEL_ID, prompt_version = PROMPT_VERSION,
                  system_prompt = SYSTEM_PROMPT, schema = ASSIGN_SCHEMA,
                  effort = "low", max_tokens = MAX_TOKENS)
+
+if (!is.na(hpc$export)) {
+  llm_hpc_export(spec, work, hpc$export, pass = "substance_B_assign",
+                 context = list(no_cands = no_cands |> select(raw_substance)))
+  quit(save = "no", status = 0L)
+}
+if (!is.na(hpc$import)) {
+  rows <- llm_hpc_import(job,
+                         consensus = function(a, it) consensus_choice(a, it, lo = -1L),
+                         parse = function(o, it, bid) parse_choice(o, it, bid))
+  if (nrow(rows)) save_rows(rows)
+  quit(save = "no", status = 0L)
+}
 
 if (dry_run) {
   est <- llm_dry_run(spec, work, label = paste("B_assign /", MODEL_ID), spend_path = SPEND_PATH)

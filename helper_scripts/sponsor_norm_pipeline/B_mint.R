@@ -33,6 +33,10 @@
 #   Rscript .../B_mint.R --sync --singletons --limit=20      # gate it first
 #   Rscript .../B_mint.R --batch --singletons \
 #     --only=config/sponsor_norm_v2/C_abstained.csv          # only what C could not place
+#
+# HPC (Qwen, 5 runs + consensus; see helper_scripts/llm_norm/hpc.R)
+#   Rscript .../B_mint.R --head-only --hpc-export=<tag>      # same selection flags as above
+#   Rscript .../B_mint.R --hpc-import=<tag>                  # after HPC/fetch_results.sh <tag>
 
 suppressPackageStartupMessages({
   library(dplyr); library(readr); library(tibble); library(purrr); library(jsonlite)
@@ -48,6 +52,8 @@ pp <- function(...) file.path(project_root, ...)
 
 source(pp("helper_scripts", "llm_norm", "client.R"))
 source(pp("helper_scripts", "llm_norm", "registry.R"))
+source(pp("helper_scripts", "llm_norm", "hpc.R"))
+source(pp("helper_scripts", "llm_norm", "consensus.R"))
 
 args <- commandArgs(trailingOnly = TRUE)
 arg_value <- function(flag, default = NA_character_) {
@@ -64,6 +70,7 @@ limit      <- suppressWarnings(as.integer(arg_value("--limit")))
 poll_batch <- arg_value("--poll")
 only_path  <- arg_value("--only")
 model_override <- arg_value("--model")
+hpc <- llm_hpc_flags(args)
 
 # --model rewrites the model for EVERY block in the work list, and the model is
 # part of the cache key — so on an unrestricted run it invalidates all 2,900
@@ -76,8 +83,9 @@ if (!is.na(model_override) && !retry_failed && is.na(only_path) &&
        call. = FALSE)
 }
 
-if (!dry_run && !do_sync && !do_batch && is.na(poll_batch)) {
-  stop("Pick a mode: --dry-run, --sync, --batch, or --batch --poll=<id>", call. = FALSE)
+if (!dry_run && !do_sync && !do_batch && is.na(poll_batch) && !hpc$any) {
+  stop("Pick a mode: --dry-run, --sync, --batch, --batch --poll=<id>, ",
+       "--hpc-export=<tag> or --hpc-import=<tag>", call. = FALSE)
 }
 
 # ── Pinned identity ───────────────────────────────────────────────────────────
@@ -107,7 +115,7 @@ MAX_TOKENS     <- 8192L   # covers thinking plus the JSON for a 40-member block
 
 # See C_assign.R for why SPONSOR_V2_DIR and --blocks exist. Defaults unchanged.
 V2_DIR        <- Sys.getenv("SPONSOR_V2_DIR", unset = pp("config", "sponsor_norm_v2"))
-BLOCKS_PATH   <- arg_value("--blocks", pp("data", "sponsor_blocks.csv"))
+BLOCKS_PATH   <- arg_value("--blocks", file.path(Sys.getenv("DATA_DIR", unset = pp("data")), "sponsor_blocks.csv"))
 CACHE_PATH    <- file.path(V2_DIR, "B_mint_clusters.csv")
 SPEND_PATH    <- file.path(V2_DIR, "llm_spend.csv")
 
@@ -245,6 +253,13 @@ block_content <- function(members) {
 }
 
 # ── Work list ─────────────────────────────────────────────────────────────────
+# Skipped on --hpc-import: the work list is the one frozen at export (hpc.R).
+
+if (!is.na(hpc$import)) {
+  job   <- llm_hpc_job(hpc$import, pass = "sponsor_B_mint")
+  work  <- job$items
+  cache <- llm_cache_read(CACHE_PATH)
+} else {
 
 blocks <- read_csv(BLOCKS_PATH, show_col_types = FALSE, progress = FALSE)
 
@@ -316,10 +331,13 @@ if (retry_failed) {
 
 # Singletons are one string each and carry a median of 1 trial, so the Opus head
 # buys nothing there — route the whole selection to the cheap model.
-impact$model <- if (!is.na(model_override)) model_override else if (singletons) TAIL_MODEL else {
+impact$model <- if (hpc$any) LLM_HPC_MODEL_ID else if (!is.na(model_override)) model_override else if (singletons) TAIL_MODEL else {
   ifelse(seq_len(nrow(impact)) <= HEAD_BLOCKS, HEAD_MODEL, TAIL_MODEL)
 }
-if (head_only) impact <- impact |> filter(model == HEAD_MODEL)
+# The head is the top HEAD_BLOCKS by trial impact, whatever model serves it — on
+# the HPC every block goes to the same model, so the head cannot be found by
+# model name.
+if (head_only) impact <- head(impact, HEAD_BLOCKS)
 
 # cache_key covers the block's exact membership, so re-blocking with different
 # thresholds re-mints only the blocks that actually changed.
@@ -340,9 +358,10 @@ message(sprintf("blocks to mint: %d (%d already cached)",
 if (nrow(work) == 0L) { message("Nothing to mint."); quit(save = "no", status = 0L) }
 
 work <- work |>
-  mutate(content = purrr::map(block_id, ~ block_content(
-    blocks |> filter(block_id == .x) |> arrange(desc(n_trials))
-  )))
+  mutate(members = purrr::map(block_id, ~ blocks |> filter(block_id == .x) |> arrange(desc(n_trials))),
+         content = purrr::map(members, block_content))
+
+}  # end of the work-list branch
 
 # ── Parse ─────────────────────────────────────────────────────────────────────
 # The model returns member INDICES; R validates them against the block it was
@@ -413,6 +432,25 @@ save_rows <- function(rows) {
 }
 
 # ── Modes ─────────────────────────────────────────────────────────────────────
+
+if (!is.na(hpc$export)) {
+  llm_hpc_export(llm_spec(LLM_HPC_MODEL_ID, PROMPT_VERSION, SYSTEM_PROMPT, MINT_SCHEMA,
+                          max_tokens = MAX_TOKENS),
+                 work, hpc$export, pass = "sponsor_B_mint")
+  quit(save = "no", status = 0L)
+}
+if (!is.na(hpc$import)) {
+  rows <- llm_hpc_import(
+    job,
+    consensus = function(a, it) consensus_clusters(
+      a, it, n_members = nrow(it$members[[1L]]), attrs = c("legal_entity", "parent"),
+      type_field = "entity_type", fold = sponsor_fold_key),
+    parse = function(o, it, bid) parse_clusters(o, it, bid, members = it$members[[1L]]))
+  if (nrow(rows)) save_rows(rows)
+  message("Run C_assign.R (any mode) or the nightly to materialise these clusters.")
+  quit(save = "no", status = 0L)
+}
+
 # Head and tail are separate specs (different models), so each is dry-run,
 # budget-checked and submitted separately.
 

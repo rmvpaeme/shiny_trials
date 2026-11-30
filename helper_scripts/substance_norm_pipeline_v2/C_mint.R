@@ -32,6 +32,10 @@
 #   Rscript .../C_mint.R --batch --singletons
 #   Rscript .../C_mint.R --batch --retry-failed --model=claude-opus-5
 #   Rscript .../C_mint.R --materialise                 # clusters -> registry
+#
+# HPC (Qwen, 5 runs + consensus; see helper_scripts/llm_norm/hpc.R)
+#   Rscript .../C_mint.R [--singletons] --hpc-export=<tag>
+#   Rscript .../C_mint.R --hpc-import=<tag>             # then --materialise
 
 suppressPackageStartupMessages({
   library(dplyr); library(readr); library(tibble); library(purrr); library(jsonlite)
@@ -50,6 +54,8 @@ source(pp("helper_scripts", "llm_norm", "client.R"))
 source(pp("helper_scripts", "llm_norm", "retrieve.R"))
 source(pp("helper_scripts", "llm_norm", "registry.R"))
 source(pp("helper_scripts", "substance_norm_pipeline_v2", "substance_common.R"))
+source(pp("helper_scripts", "llm_norm", "hpc.R"))
+source(pp("helper_scripts", "llm_norm", "consensus.R"))
 
 args <- commandArgs(trailingOnly = TRUE)
 arg_value <- function(flag, default = NA_character_) {
@@ -68,10 +74,12 @@ poll_batch   <- arg_value("--poll")
 model_override <- arg_value("--model")
 MAX_BLOCK    <- as.integer(arg_value("--max-block", "20"))
 THRESHOLD    <- as.numeric(arg_value("--threshold", "0.5"))
+hpc <- llm_hpc_flags(args)
 
-if (!blocks_only && !dry_run && !do_sync && !do_batch && !materialise && is.na(poll_batch)) {
-  stop("Pick a mode: --blocks-only, --dry-run, --sync, --batch, --batch --poll=<id>, or --materialise",
-       call. = FALSE)
+if (!blocks_only && !dry_run && !do_sync && !do_batch && !materialise && is.na(poll_batch) &&
+    !hpc$any) {
+  stop("Pick a mode: --blocks-only, --dry-run, --sync, --batch, --batch --poll=<id>, ",
+       "--materialise, --hpc-export=<tag> or --hpc-import=<tag>", call. = FALSE)
 }
 
 # --model is part of the cache key, so an unrestricted override would invalidate
@@ -309,6 +317,14 @@ if (materialise) {
 }
 
 # ── Blocking ──────────────────────────────────────────────────────────────────
+# Skipped on --hpc-import: blocks and their member order are the ones frozen at
+# export (hpc.R).
+
+if (!is.na(hpc$import)) {
+  job   <- llm_hpc_job(hpc$import, pass = "substance_C_mint")
+  work  <- job$items
+  cache <- llm_cache_read(CACHE_PATH)
+} else {
 
 if (!file.exists(WORK_PATH)) {
   stop("No work list at ", WORK_PATH, "\n",
@@ -405,7 +421,7 @@ if (retry_failed) {
   if (!nrow(impact)) { message("Nothing to retry."); quit(save = "no", status = 0L) }
 }
 
-impact$model <- if (!is.na(model_override)) model_override else if (singletons) TAIL_MODEL else {
+impact$model <- if (hpc$any) LLM_HPC_MODEL_ID else if (!is.na(model_override)) model_override else if (singletons) TAIL_MODEL else {
   ifelse(seq_len(nrow(impact)) <= HEAD_BLOCKS, HEAD_MODEL, TAIL_MODEL)
 }
 
@@ -424,9 +440,10 @@ message(sprintf("blocks to mint: %d (%d already cached)", nrow(work), length(don
 if (!nrow(work)) { message("Nothing to mint."); quit(save = "no", status = 0L) }
 
 work <- work |>
-  mutate(content = purrr::map(block_id, ~ block_content(
-    blocks |> filter(block_id == .x) |> arrange(desc(n_trials))
-  )))
+  mutate(members = purrr::map(block_id, ~ blocks |> filter(block_id == .x) |> arrange(desc(n_trials))),
+         content = purrr::map(members, block_content))
+
+}  # end of the work-list branch
 
 # ── Parse ─────────────────────────────────────────────────────────────────────
 
@@ -530,6 +547,21 @@ spec_for <- function(model) {
 }
 primary_model <- if (nrow(work)) work$model[[1L]] else TAIL_MODEL
 spec <- spec_for(primary_model)
+
+if (!is.na(hpc$export)) {
+  llm_hpc_export(spec_for(LLM_HPC_MODEL_ID), work, hpc$export, pass = "substance_C_mint")
+  quit(save = "no", status = 0L)
+}
+if (!is.na(hpc$import)) {
+  rows <- llm_hpc_import(
+    job,
+    consensus = function(a, it) consensus_clusters(
+      a, it, n_members = nrow(it$members[[1L]]), attrs = c("salt_form", "brand"),
+      type_field = "substance_type", fold = fold_name),
+    parse = function(o, it, bid) parse_clusters(o, it, bid, members = it$members[[1L]]))
+  if (nrow(rows)) save_rows(rows)
+  quit(save = "no", status = 0L)
+}
 
 if (dry_run) {
   est <- llm_dry_run(spec, work, label = paste("C_mint /", primary_model), spend_path = SPEND_PATH)

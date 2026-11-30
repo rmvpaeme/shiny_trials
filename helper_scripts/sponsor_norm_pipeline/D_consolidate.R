@@ -50,6 +50,10 @@
 #   Rscript .../D_consolidate.R --batch
 #   Rscript .../D_consolidate.R --batch --poll=<id>
 #   Rscript .../D_consolidate.R --apply            # write the merges
+#
+# HPC (Qwen, 5 runs + consensus; see helper_scripts/llm_norm/hpc.R)
+#   Rscript .../D_consolidate.R --translate --hpc-export=<tag>   then --hpc-import=<tag>
+#   Rscript .../D_consolidate.R --hpc-export=<tag>               then --hpc-import=<tag>
 
 suppressPackageStartupMessages({
   library(dplyr); library(readr); library(tibble); library(purrr); library(jsonlite)
@@ -66,6 +70,8 @@ pp <- function(...) file.path(project_root, ...)
 source(pp("helper_scripts", "llm_norm", "client.R"))
 source(pp("helper_scripts", "llm_norm", "retrieve.R"))
 source(pp("helper_scripts", "llm_norm", "registry.R"))
+source(pp("helper_scripts", "llm_norm", "hpc.R"))
+source(pp("helper_scripts", "llm_norm", "consensus.R"))
 
 args <- commandArgs(trailingOnly = TRUE)
 arg_value <- function(flag, default = NA_character_) {
@@ -79,8 +85,9 @@ do_apply <- "--apply"  %in% args
 do_translate <- "--translate" %in% args
 limit      <- suppressWarnings(as.integer(arg_value("--limit")))
 poll_batch <- arg_value("--poll")
+hpc <- llm_hpc_flags(args)
 
-MODEL_ID       <- arg_value("--model", "claude-opus-5")
+MODEL_ID       <- if (hpc$any) LLM_HPC_MODEL_ID else arg_value("--model", "claude-opus-5")
 # v2: partition the group, don't judge it whole. See the header.
 PROMPT_VERSION <- "sponsor-consolidate-v2"
 MAX_TOKENS     <- 4096L
@@ -91,7 +98,7 @@ MAX_GROUP      <- 12L
 
 # --translate settings. Sonnet: naming a well-known institution in English is
 # recall of a fact, not the judgement the merge decision needs.
-TR_MODEL   <- arg_value("--model", "claude-sonnet-5")
+TR_MODEL   <- if (hpc$any) LLM_HPC_MODEL_ID else arg_value("--model", "claude-sonnet-5")
 TR_VERSION <- "sponsor-translate-v1"
 # Trial-row floor. 401 entities clear 20 and they carry 64% of all trial rows;
 # the long tail below that is 1-2 trials each and not worth a request.
@@ -102,7 +109,7 @@ REG_PATH   <- file.path(V2, "registry.csv")
 ASG_PATH   <- file.path(V2, "assignments.csv")
 CACHE_PATH <- file.path(V2, "D_consolidate_merges.csv")
 TR_PATH    <- file.path(V2, "D_translate.csv")
-BLOCKS_PATH <- pp("data", "sponsor_blocks.csv")
+BLOCKS_PATH <- file.path(Sys.getenv("DATA_DIR", unset = pp("data")), "sponsor_blocks.csv")
 SPEND_PATH <- file.path(V2, "llm_spend.csv")
 
 if (!file.exists(REG_PATH)) stop("No registry — run B_mint.R and C_assign.R first.", call. = FALSE)
@@ -193,9 +200,9 @@ if (do_apply) {
   quit(save = "no", status = 0L)
 }
 
-if (!dry_run && !do_sync && !do_batch && is.na(poll_batch)) {
-  stop("Pick a mode: --dry-run, --sync, --batch, --batch --poll=<id>, or --apply",
-       call. = FALSE)
+if (!dry_run && !do_sync && !do_batch && is.na(poll_batch) && !hpc$any) {
+  stop("Pick a mode: --dry-run, --sync, --batch, --batch --poll=<id>, --apply, ",
+       "--hpc-export=<tag> or --hpc-import=<tag>", call. = FALSE)
 }
 
 # ── Translation channel ───────────────────────────────────────────────────────
@@ -303,6 +310,11 @@ trials_per_entity <- function() {
 }
 
 if (do_translate) {
+  tr_cache <- llm_cache_read(TR_PATH)
+  if (!is.na(hpc$import)) {
+    tr_job <- llm_hpc_job(hpc$import, pass = "sponsor_D_translate")
+    tw <- tr_job$items
+  } else {
   tr_imp <- trials_per_entity()
   if (is.null(tr_imp)) stop("Need ", BLOCKS_PATH, " for trial impact.", call. = FALSE)
   tw <- live |>
@@ -315,7 +327,6 @@ if (do_translate) {
 
   tw <- tw |>
     mutate(key = purrr::map_chr(canonical, ~ llm_cache_key(.x, TR_VERSION, TR_MODEL)))
-  tr_cache <- llm_cache_read(TR_PATH)
   tr_done  <- if (is.null(tr_cache)) character() else
     unique(tr_cache$cache_key[!is.na(tr_cache$english_name)])
   tw <- tw |> filter(!key %in% tr_done)
@@ -324,6 +335,7 @@ if (do_translate) {
   if (!nrow(tw)) { message("Nothing to translate."); quit(save = "no", status = 0L) }
 
   tw <- tw |> mutate(content = purrr::map2(canonical, entity_type, translate_content))
+  }  # end of the translate work-list branch
 
   parse_translate <- function(outcome, item, batch_id = NA_character_) {
     base <- tibble::tibble(
@@ -353,6 +365,24 @@ if (do_translate) {
 
   tr_spec <- llm_spec(TR_MODEL, TR_VERSION, TRANSLATE_PROMPT, TRANSLATE_SCHEMA,
                       effort = "low", max_tokens = 512L)
+  if (!is.na(hpc$export)) {
+    llm_hpc_export(tr_spec, tw, hpc$export, pass = "sponsor_D_translate")
+    quit(save = "no", status = 0L)
+  }
+  if (!is.na(hpc$import)) {
+    # Word order is not a disagreement: 'Ghent University Hospital' and
+    # 'University Hospital Ghent' are one vote, as in the translation channel.
+    bag <- function(x) vapply(strsplit(gsub("[^a-z0-9 ]", " ", tolower(
+      stringi::stri_trans_general(x, "Latin-ASCII"))), " +"),
+      function(w) paste(sort(unique(w[nzchar(w)])), collapse = ""), character(1))
+    rows <- llm_hpc_import(
+      tr_job,
+      consensus = function(a, it) consensus_text(a, it, field = "english_name",
+                                                 fallback = it$canonical[[1L]], fold = bag),
+      parse = function(o, it, bid) parse_translate(o, it, bid))
+    if (nrow(rows)) tr_save(rows)
+    quit(save = "no", status = 0L)
+  }
   if (dry_run) {
     est <- llm_dry_run(tr_spec, tw, label = paste("D_translate /", TR_MODEL),
                        spend_path = SPEND_PATH)
@@ -390,6 +420,14 @@ if (do_translate) {
 }
 
 # ── Candidate groups ──────────────────────────────────────────────────────────
+# Skipped on --hpc-import: the groups (and their member order, which the
+# answers index into) are the ones frozen at export (hpc.R).
+
+if (!is.na(hpc$import)) {
+  job   <- llm_hpc_job(hpc$import, pass = "sponsor_D_consolidate")
+  work  <- job$items
+  cache <- llm_cache_read(CACHE_PATH)
+} else {
 
 message("building merge-candidate graph over canonicals...")
 idx   <- build_index(live$canonical, ids = seq_len(nrow(live)))
@@ -512,6 +550,8 @@ message(sprintf("  %d candidate groups covering %d entities",
                 length(group_ids), nrow(groups)))
 if (!length(group_ids)) { message("Nothing to consolidate."); quit(save = "no", status = 0L) }
 
+}  # end of the candidate-group branch
+
 # ── Schema: ONE grammar ───────────────────────────────────────────────────────
 
 MERGE_SCHEMA <- list(
@@ -622,6 +662,8 @@ group_content <- function(g) {
   )))
 }
 
+if (is.na(hpc$import)) {
+
 # n_strings already rode in on `live`, so no join here — and the sort matters:
 # parse_merge breaks a winner tie toward the earliest row, which this makes the
 # entity with the most raw strings attached.
@@ -648,6 +690,8 @@ work  <- work |> filter(!key %in% done)
 if (!is.na(limit) && limit > 0L) work <- head(work, limit)
 message(sprintf("  %d groups to ask (%d cached)", nrow(work), length(done)))
 if (!nrow(work)) { message("Nothing to ask."); quit(save = "no", status = 0L) }
+
+}  # end of the work-list branch
 
 # ── Parse ─────────────────────────────────────────────────────────────────────
 
@@ -751,6 +795,19 @@ save_rows <- function(rows) {
 
 spec <- llm_spec(MODEL_ID, PROMPT_VERSION, SYSTEM_PROMPT, MERGE_SCHEMA,
                  effort = "low", max_tokens = MAX_TOKENS)
+
+if (!is.na(hpc$export)) {
+  llm_hpc_export(spec, work, hpc$export, pass = "sponsor_D_consolidate")
+  quit(save = "no", status = 0L)
+}
+if (!is.na(hpc$import)) {
+  rows <- llm_hpc_import(
+    job,
+    consensus = function(a, it) consensus_merge(a, it, n_entries = nrow(it$g[[1L]])),
+    parse = function(o, it, bid) parse_merge(o, it, bid))
+  if (nrow(rows)) save_rows(rows)
+  quit(save = "no", status = 0L)
+}
 
 if (dry_run) {
   est <- llm_dry_run(spec, work, label = paste("D_consolidate /", MODEL_ID),

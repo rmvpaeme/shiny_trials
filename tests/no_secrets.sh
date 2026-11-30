@@ -39,7 +39,10 @@ for f in \
   "curation_app/reviewers.sqlite" \
   "rsconnect/shinyapps.io/acct/app.dcf" \
   "curation_app/rsconnect/acct/app.dcf" \
-  "server.pem" "id_rsa.key" "cert.p12" ; do
+  "server.pem" "id_rsa.key" "cert.p12" \
+  "id_ed25519" "id_rsa" "vsc_norm_ed25519" "nightly_update/id_ed25519" \
+  "nightly_update/vsc_hpc_rsa" "HPC/config.sh" "HPC/jobs/t/requests.jsonl" \
+  "hpc_norm/cycle_state" ; do
     if git check-ignore -q "$f"; then ok "$f"; else bad "$f is NOT ignored"; fi
 done
 
@@ -54,7 +57,11 @@ for f in "curation_app/sql/schema.sql" \
          "curation_app/R/field_spec.R" \
          "tests/no_secrets.sh" \
          "tests/with_scratch_v2.sh" \
-         "tests/nightly_scripts_agree.sh" ; do
+         "tests/nightly_scripts_agree.sh" \
+         "nightly_update/hpc_cycle.sh" \
+         "helper_scripts/llm_norm/hpc.R" \
+         "helper_scripts/llm_norm/hpc_cycle.R" \
+         "helper_scripts/llm_norm/consensus.R" ; do
     if git check-ignore -q "$f"; then bad "$f is ignored but must be tracked"; else ok "$f"; fi
 done
 

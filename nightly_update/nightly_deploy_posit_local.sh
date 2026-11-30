@@ -111,6 +111,19 @@ git reset --hard "$REMOTE/$SOURCE_BRANCH" >> "$LOG_FILE" 2>&1 || {
 log "Step 1/4: Updating database..."
 docker exec "$instanceName" Rscript /shiny_trials/shiny_trials/update_data.R >> "$LOG_FILE" 2>&1
 
+# 1b. Weekly HPC normalisation cycle (Qwen on the UGent HPC). A no-op unless
+# HPC_CYCLE_ENABLED=1 on this host. Runs BEFORE rebuild_cache.R so whatever a
+# finished stage imported is emitted as labels tonight. Never fatal: a failure
+# writes its own sentinel and the data refresh carries on with the current
+# registry, exactly as an LLM failure in the nightly does.
+HPC_SENTINEL="$(dirname "$SCRIPT_DIR")/hpc_norm/.hpc_cycle_failed"
+if [ "${HPC_CYCLE_ENABLED:-0}" = "1" ]; then
+    log "Step 1b: HPC normalisation cycle..."
+    HPC_INSTANCE="$instanceName" PROJECT_ROOT="$SCRIPT_DIR" \
+        bash "$SCRIPT_DIR/nightly_update/hpc_cycle.sh" >> "$LOG_FILE" 2>&1 ||
+        log "ERROR: HPC cycle failed — $(cat "$HPC_SENTINEL" 2>/dev/null)"
+fi
+
 # 2. Rebuild the RDS cache from the updated database.
 #
 # Clear any sentinel from a previous night first, or a stale one reports a

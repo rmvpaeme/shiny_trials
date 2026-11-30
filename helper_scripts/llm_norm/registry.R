@@ -409,3 +409,84 @@ registry_resolve_labels <- function(reg, assignments,
       by = "entity_id"
     )
 }
+
+# ── Sponsor fold key and re-join ──────────────────────────────────────────────
+# registry_from_clusters() collapses minted canonicals only on an EXACT match.
+# Claude spelled a brand the same way almost every time; a sampled local model
+# does not ("Novartis" / "Novartis AG" / "Novartis Pharma AG" across batches),
+# and every variant would become its own entity until a D_consolidate run.
+#
+# The fold drops case, accents, punctuation, spacing and TRAILING legal-form
+# tokens, which the mint prompt already says never belong in a canonical. Two
+# tokens are deliberately NOT dropped: "kgaa" and "co"/"company". Merck KGaA and
+# Merck & Co. are the one pair the prompts single out as different companies,
+# and both would otherwise fold to "merck".
+SPONSOR_LEGAL_TOKENS <- c(
+  "ltd", "limited", "inc", "incorporated", "corp", "corporation", "llc", "llp",
+  "lp", "plc", "gmbh", "mbh", "ggmbh", "ag", "kg", "se", "sa", "sas", "sarl",
+  "spa", "srl", "sl", "slu", "bv", "nv", "ab", "oy", "oyj", "as", "asa", "aps",
+  "pte", "pty", "aor", "ev", "sp", "zoo", "doo", "kft", "rt", "sro", "ehf"
+)
+
+sponsor_fold_key <- function(x) {
+  x <- stringi::stri_trans_general(as.character(x), "Latin-ASCII")
+  x <- tolower(gsub(".", "", x, fixed = TRUE))     # "S.p.A." -> "spa"
+  vapply(strsplit(gsub("[^a-z0-9]+", " ", x), " +"), function(w) {
+    w <- w[nzchar(w)]
+    while (length(w) > 1L && w[[length(w)]] %in% SPONSOR_LEGAL_TOKENS) {
+      w <- w[-length(w)]
+    }
+    paste(w, collapse = "")
+  }, character(1), USE.NAMES = FALSE)
+}
+
+# Rewrites minted canonicals BEFORE registry_from_clusters():
+#   1. a canonical whose fold key matches exactly ONE live entity takes that
+#      entity's canonical (so it joins it);
+#   2. canonicals new to the registry that share a fold key with each other take
+#      the spelling used by the most rows, so one batch mints ONE entity.
+# A key matching several live entities is ambiguous and left alone — that is a
+# question for D_consolidate, not for a string rule.
+sponsor_rejoin_canonicals <- function(clusters, reg, verbose = TRUE) {
+  if (!nrow(clusters)) return(clusters)
+  ok <- !is.na(clusters$canonical) & nzchar(clusters$canonical)
+  k  <- rep(NA_character_, nrow(clusters))
+  k[ok] <- sponsor_fold_key(clusters$canonical[ok])
+
+  live <- registry_live(reg)
+  live <- live[!is.na(live$canonical) & nzchar(live$canonical), , drop = FALSE]
+  # A canonical the registry already holds in ANY row — live, or merged away by
+  # D_consolidate — is left exactly as it is: registry_from_clusters() follows
+  # its merge chain to the right survivor. Re-joining it by spelling could pick
+  # a different live entity and silently re-point its strings.
+  known <- reg$canonical[!is.na(reg$canonical)]
+  resolved <- clusters$canonical
+  if (nrow(live)) {
+    lk <- sponsor_fold_key(live$canonical)
+    n_per <- table(lk)
+    uniq <- names(n_per)[n_per == 1L]
+    by_key <- stats::setNames(live$canonical, lk)[uniq]
+    hit <- ok & !(clusters$canonical %in% known) & k %in% uniq
+    resolved[hit] <- unname(by_key[k[hit]])
+  }
+  fresh <- ok & !(resolved %in% known)
+  if (any(fresh)) {
+    f <- tibble::tibble(i = which(fresh), key = k[fresh], canonical = resolved[fresh])
+    pick <- f |>
+      dplyr::count(key, canonical) |>
+      dplyr::arrange(key, dplyr::desc(n), canonical) |>
+      dplyr::distinct(key, .keep_all = TRUE)
+    resolved[f$i] <- pick$canonical[match(f$key, pick$key)]
+  }
+
+  changed <- which(ok & resolved != clusters$canonical)
+  if (verbose && length(changed)) {
+    message(sprintf("re-joined %d minted canonical row(s) by fold key:", length(changed)))
+    ex <- unique(tibble::tibble(from = clusters$canonical[changed], to = resolved[changed]))
+    for (i in seq_len(min(8L, nrow(ex)))) {
+      message(sprintf("    %-38s -> %s", ex$from[[i]], ex$to[[i]]))
+    }
+  }
+  clusters$canonical <- resolved
+  clusters
+}
