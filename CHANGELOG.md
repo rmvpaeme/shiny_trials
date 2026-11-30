@@ -1,5 +1,187 @@
 # Changelog
 
+## v0.22.6 — 2026-11-30
+
+### Year-specific population denominators, and flags for the 2021 peak
+
+Phase C of the preprocessing audit (items 14, 19, 20).
+
+- **Per-million rates use the population of each trial's own year.** They
+  divided by one snapshot (Eurostat 2023) whatever the trial's year. Each
+  trial now counts 1 / population(country, registration year), from Eurostat
+  `demo_pjan` 2004–2025 (`config/population_by_year.csv`, built by
+  `helper_scripts/build_population_by_year.R`; children = ages 0–17).
+  Later years use the latest Eurostat year; countries outside the EU/EEA
+  keep the single UN-based estimate. The map sums the per-trial weights; the
+  Explore tab uses each year's population when the year is an axis, and
+  otherwise the trial-weighted harmonic mean of the yearly populations (the
+  same total). Paediatric rates 2004–2025: Belgium +5.7%, Germany +9.6%,
+  Bulgaria −13.9%, Lithuania −12.1%.
+- **Two flags for the 2021 peak in EudraCT** (a registry pattern, not a
+  pipeline artefact):
+  - `is_covid19`: COVID-19 / SARS-CoV-2 in the title or MedDRA term (425
+    EudraCT-era trials in 2020, 215 in 2021); a sidebar filter
+    (All / Exclude / Only) and a chart dimension;
+  - `late_first_eea_record`: first EEA record ≥ 3 years after the year in the
+    EudraCT number (359 trials in 2021, against 89 in 2019). Cache column
+    only, not shown in the dashboard: the EudraCT number year it compares
+    against is not visible anywhere in the app.
+
+  Without both, EudraCT-era trials in 2021 fall from 2,853 to 2,279 (2019:
+  1,998; 2020: 1,957).
+- **EudraCT status also reads the trial's CTIS record.** The set of
+  statuses behind an EudraCT trial includes its CTIS record's when the trial
+  moved to CTIS but dedup kept the EudraCT record (~650 trials). The v0.22.5
+  rule ignored those statuses: CTIS "Ended" now counts as an end, and a CTIS
+  status saying the trial runs (Authorised, In progress, Under evaluation,
+  Suspended) makes it Ongoing. "Suspended by CA" is stale like Ongoing;
+  Revoked / Expired / Cancelled are Not Authorised (CTIS "Revoked" too).
+  EudraCT: Ongoing 0 → 411, Unknown 4,812 → 4,416, Completed 34,049 →
+  34,035.
+- **About tab status table rewritten** for the six categories, with the
+  EudraCT and CTIS statuses that lead to each, in the order they are applied.
+- **Transitioned trials always keep their CTIS record.** ctrdata's dedup
+  prefers EUCTR over CTIS, and the swap back to CTIS only ran when the kept
+  EudraCT record itself said "transitioned". When dedup had kept another
+  country's record, the trial stayed EudraCT and its CTIS record was lost
+  (665 trials). Now any kept EudraCT record whose number a CTIS record names
+  as its transition number is replaced by that CTIS record's latest version,
+  whatever the status (`ctis_twins_for_euctr()`; a trial split into two CTIS
+  trials keeps both, +5 rows). Years do not change (they already came from
+  the EudraCT first entry); Belgian per-year counts move by at most 1.
+- `config/population_by_year.csv` is added to `manifest.json`.
+
+**Cache:** `DATA_PROCESSING_VERSION` bumped to
+`2026-12-v0.22.6-population-by-year` (new flag columns).
+
+## v0.22.5 — 2026-11-30
+
+### Counts that no longer depend on which country record was kept
+
+Phase B of the preprocessing audit (`preprocessing_flaws.md`, items 5–11).
+
+- **Refused countries are not counted.** A CTIS Member State whose own status
+  is Not authorised, Expired or Cancelled is left out of `Member_state` and
+  `n_countries` (185 trials lose a country, 12 of them Belgium). The status
+  per country is kept in `member_state_status_ctis`, the register's full list
+  in `Member_state_raw`. EudraCT country records with a refusal status are
+  left out the same way (111 records). The UK stays on EudraCT trials: it was
+  a Member State when they ran.
+- **Not Authorised trials are off by default.** They stay in the cache; the
+  status filter no longer selects them by default.
+- **"Unknown" status.** A status the pipeline does not recognise is now
+  Unknown instead of Not Authorised.
+- **EudraCT status comes from all country records.** Completed if any country
+  declared Completed or Prematurely Ended; otherwise Unknown if any country
+  still says Ongoing / Restarted / Temporarily halted — EudraCT closed in 2023
+  and running trials had to move to CTIS by 30 January 2025, so for a trial
+  that never moved that is stale; then Not Authorised, Withdrawn,
+  Administrative. A missing status is no longer filled in as Ongoing. On the
+  local database: EudraCT Ongoing 5,144 → 0, Unknown 4,805, Completed
+  33,696 → 34,055.
+- **One rule for which EudraCT record represents a trial.** ctrdata kept the
+  Belgian record or a random one (`sample()`, no seed), so rebuilds were not
+  reproducible and Belgian trials took their fields from a different record
+  than all others. Now: the first-entered record, lowest `_id` on ties
+  (10,893 trials re-pointed). It runs after the transitioned-trial swaps,
+  which read "transitioned" from the record ctrdata kept.
+- **Age flags are the union over country records** (162 trials gain a
+  paediatric or adult flag; 37 Unknown resolved).
+- **`has_non_eea_sites`** (Yes / No / Unknown): EudraCT E.8.6.1/E.8.6.2 on any
+  record, or CTIS rest-of-world planned participants > 0. Available as a
+  chart dimension. "Mononational only" is now "Single EEA country only", and
+  "Trial Scope" says "# EEA Countries".
+- **Year charts shade the last two years as provisional:** countries join a
+  trial after its first registration (90th percentile 9 months for Belgium).
+- **Residual cross-register duplicates:** an EudraCT record re-registered in
+  CTIS without a transition link is dropped when the long title matches, the
+  first sponsor or an INN matches, and EudraCT declared no end (2 records).
+- **Sponsor commercial flag (sponsor pipeline).** `1_export_trial_sponsors.R`
+  read the CTIS "Commercial" / "Non-Commercial" text with `as.logical()`,
+  which gave NA, so CTIS sponsor types came from the model alone. It now
+  parses the first sponsor's flag in every register, and `E_emit.R` (already
+  flag-first) applies it: 187 CTIS trials change type, and flag and type no
+  longer disagree. Takes effect on the next nightly pipeline run.
+
+**Cache:** `DATA_PROCESSING_VERSION` bumped to
+`2026-12-v0.22.5-authorised-countries`.
+
+## v0.22.4 — 2026-11-30
+
+### One definition per variable across EUCTR and CTIS
+
+An independent reanalysis of the manuscript
+(`manuscript/reanalysis/preprocessing_flaws.md`) found that several cache
+columns meant different things depending on the register. This release fixes
+the four that change published numbers, plus the quick dashboard bugs. The
+definitions now live in `R/derive.R`, tested by `tests/derive.R` (37 checks,
+runs in seconds without loading the cache).
+
+- **The year is the year of first registration.** It used to be taken from
+  three different sources: the entry date of whichever EudraCT country record
+  dedup kept (usually Belgium's, often added later), the year printed in the
+  EudraCT number for transitioned trials, or the CTIS submission. Now:
+  - EUCTR: the earliest "first entered" date over *all* country records;
+  - transitioned to CTIS: the same, through the transition EudraCT number;
+  - CTIS-native: the first CTIS submission;
+  - no first-entry date in the database: the EudraCT-number year, and
+    `first_registration_source` says so.
+
+  New columns are `first_registration_date`, `analysis_year` (redefined) and
+  `first_registration_source`. The `year` column is gone. Every year axis, the
+  date filter ("First Registration Date") and its slider now use the same
+  variable; before, the filter used a different date from the chart axis.
+  On the local database 8.3% of trials change year. Belgian adult trials
+  2021 → 2022 go from 337 → 195 (−42%) to 336 → 275 (−18%): most of the
+  "2022 drop" was this artefact.
+- **Planned participants are worldwide in both registers.** CTIS used the EEA
+  planned number only (`totalNumberEnrolled`, which despite its name is the
+  sum of planned recruitment per Member State). Now `participants_planned` =
+  EEA planned + rest of world for CTIS, and the whole-trial number for EUCTR;
+  `participants_planned_eea` keeps the CTIS EEA part. The column was renamed
+  from `participants_n`; curation overrides stored under the old name still
+  apply. Median planned participants of Belgian paediatric trials in
+  2023–2025: 72 before, 144 now.
+- **CTIS combined phases are kept.** "Phase I and Phase II (Integrated)" was
+  mapped to Phase I, "Phase II and Phase III" to Phase III, and so on. They
+  are now "Phase I / Phase II" etc., as in EUCTR (947, 355 and 198 CTIS
+  trials respectively).
+- **Orphan and PIP "No" mean the same in both registers.** CTIS orphan status
+  could only be Yes or Unknown; products listed without a designation number
+  are now "No" (7,434 CTIS trials). The PIP placeholder number
+  `EMEA-000000-PIP00-00` counts as "No". EUCTR PIP can still be "Unknown" and
+  CTIS cannot; the sidebar says so.
+
+### Dashboard fixes
+
+- **The results-reporting cards showed 0 for academic and industry.** They
+  compared `sponsor_type` with "Academic"/"Industry", but it holds the sponsor
+  pipeline's lowercase entity type (industry, hospital, academic, …). The
+  cards now split industry from all other known types ("Non-commercial"), and
+  the percentage is of completed trials of that kind, not of all trials. The
+  two R Markdown reports use the same split.
+- **The phase filter matched substrings:** "Phase I" also selected Phase II,
+  III and IV. It is now anchored.
+- Start date takes the earliest candidate date, not the latest (no trial has
+  more than one today, so nothing changes yet).
+- `unite()` calls join with " / " instead of `_`.
+
+### Pipeline
+
+- `prepare_trial_data()` still deletes `-3RD` EudraCT records (ctrdata's dedup
+  fails on them), but first appends their IDs to
+  `data/euctr_third_country_ids.csv` (gitignored), the only lasting trace
+  that a trial has non-EEA sites. v0.22.5 uses it.
+- Per-Member-State planned counts are summed from the raw list before
+  `deep_flatten_col()`, which drops numeric values and de-duplicates.
+- `R/derive.R` is added to `manifest.json`.
+
+**Cache:** `DATA_PROCESSING_VERSION` bumped to
+`2026-12-v0.22.4-consistent-definitions`, so the next nightly does a full
+rebuild (about 19 minutes on the full database). Published manuscript figures
+can only be reproduced from the archived `e0527d9` cache in
+`manuscript/reanalysis/data/`.
+
 ## v0.22.3 — 2026-11-04 (curation app)
 
 - **"Other strings on this canonical" lists strings, not drug regimens.** The

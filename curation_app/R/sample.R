@@ -55,7 +55,7 @@ draw_review_sample <- function(trials, reviewers, n = 300L, overlap = 0.10,
 
   d <- data.frame(trial_id = trials$`_id`,
                   register = as.character(trials$register),
-                  era      = as.character(trial_era(trials$year %||% trials$analysis_year)),
+                  era      = as.character(trial_era(trials$analysis_year %||% trials$year)),
                   stringsAsFactors = FALSE)
   d <- d[!is.na(d$trial_id) & nzchar(d$trial_id), , drop = FALSE]
   d$era[is.na(d$era)] <- "unknown"
@@ -110,7 +110,7 @@ draw_review_sample <- function(trials, reviewers, n = 300L, overlap = 0.10,
 # How closely the draw mirrors the corpus. Printed when a sample is drawn, so
 # the claim "representative" is checked rather than asserted.
 sample_representativeness <- function(trials, picked) {
-  d <- data.frame(stratum = paste(trials$register, trial_era(trials$year %||% trials$analysis_year),
+  d <- data.frame(stratum = paste(trials$register, trial_era(trials$analysis_year %||% trials$year),
                                   sep = " / "), stringsAsFactors = FALSE)
   corpus <- prop.table(table(d$stratum))
   smp <- prop.table(table(unique(picked[, c("trial_id", "stratum")])$stratum))

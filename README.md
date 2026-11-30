@@ -1,6 +1,6 @@
 # EU Paediatric Trial Monitor
 
-**v0.22.0** | R Shiny | EUCTR + CTIS | 51,311 deduplicated trials in the current local cache | MIT
+**v0.22.6** | R Shiny | EUCTR + CTIS | 51,311 deduplicated trials in the current local cache | MIT
 
 Authors: Ruben Van Paemel and Levi Hoste
 
@@ -696,38 +696,26 @@ Rscript -e "shiny::runApp(port = 3838)"
 
 ## Latest Release
 
-### v0.22.0 - 2026-08-25
+### v0.22.6 - 2026-11-30
 
-A curation app, and the writer the pipeline had been waiting for.
+Completes the preprocessing audit fixes (v0.22.4–v0.22.6):
 
-`registry.R` has honoured `decided_by = "human"` since v0.20 — pinned
-assignments survive a re-run, merges of human entities are refused, and
-`route_for_review()` drops human rows — but nothing wrote it, so 2,128 sponsor
-and 4,717 substance rows were re-proposed nightly to nobody.
+- Per-million rates divide each trial by its country's population in the
+  trial's own registration year (Eurostat `demo_pjan` 2004–2025), not a 2023
+  snapshot.
+- A COVID-19 trials filter (part of the 2021 peak in EudraCT); a
+  `late_first_eea_record` cache column marks the rest of that peak.
+- EudraCT trials that moved to CTIS take their status from the CTIS record
+  too (still running = Ongoing, ended = Completed); the About tab's status
+  table lists how every register status maps to the six categories.
+- Trials that moved from EudraCT to CTIS are always represented by their CTIS
+  record (665 were left as EudraCT records by dedup).
 
-`curation_app/` is a separate multi-user Shiny app, deployed by hand to Posit
-Connect Cloud, with four screens: trial validation (what the register said
-beside what the app shows, differing rows highlighted), the two normalisation
-queues, per-field change statistics and reviewer disagreements, and an admin
-panel. Decisions go to Postgres; `curation_app/export.R` runs inside the nightly
-as the single writer and materialises them into the registries and
-`data/trial_overrides.csv`.
-
-Two faults found on the way, both of which would have bitten in production. A
-human `reject` sets `entity_id = NA`, which both `E_emit.R` files classified as
-a regression — under `--assert-no-regressions` that would have frozen sponsor
-labels permanently while reporting a pipeline fault. And the nightly stages the
-*work tree* copy of the review queue, which after `git reset --hard` is main's
-frozen version, so the substance queue had been published stale since
-2026-08-22 with nothing saying so.
-
-Also: the trial-detail modal is no longer duplicated in `app.R` — both copies
-now render `curation_app/R/field_spec.R`, shared with the curation app, so a
-field cannot be added to one and forgotten in the other. Five `_raw` columns are
-retained so the register's own wording can be shown for phase, country, age
-group, orphan status and participant count (+1.55 MB, +9.3%, hence the
-`DATA_PROCESSING_VERSION` bump). Review rounds are drawn stratified by register
-and era, named, and ~10% double-assigned so inter-rater agreement is measurable.
+Earlier the same day: v0.22.5 made counts independent of which EudraCT
+country record was kept (refused countries not counted, status from all
+records, reproducible record choice); v0.22.4 gave every variable one
+definition across EUCTR and CTIS (year of first registration, worldwide
+planned participants, CTIS combined phases, comparable orphan/PIP coding).
 
 See [CHANGELOG.md](CHANGELOG.md) for the full version history.
 
