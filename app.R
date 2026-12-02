@@ -971,7 +971,14 @@ attach_sponsor_labels <- function(d, data_dir) {
                       sum(!is.na(d$sponsor_clean)), nrow(d)))
     }, error = function(e) message("Could not attach sponsor labels: ", e$message))
   }
-  if (!"sponsor_clean" %in% names(d)) d$sponsor_clean <- NA_character_
+  # The labels CSV is the ONLY source of these columns (they were dropped above
+  # and the cache does not carry them). If it is absent — as in the 2026-12-02
+  # nightly deploy — every consumer that selects sponsor_type by name (the Data
+  # Explorer table among them) would crash. Degrade to empty columns instead.
+  for (col in c("sponsor_clean", "sponsor_parent", "sponsor_type"))
+    if (!col %in% names(d)) d[[col]] <- NA_character_
+  if (!file.exists(labels_path))
+    message("WARNING: ", labels_path, " not found; sponsor labels and types are empty")
 
   human <- tryCatch(read_human_sponsor_decisions(), error = function(e) NULL)
   d$human_label <- NA_character_
