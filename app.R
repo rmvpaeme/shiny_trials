@@ -1,5 +1,5 @@
 # ============================================================================
-# app.R  (v0.22.6 — year-specific population denominators, flags for the 2021 peak)
+# app.R  (v0.22.7 — hidden Not Authorised trials are announced at the count and as a chip)
 # ============================================================================
 
 suppressPackageStartupMessages({
@@ -3233,6 +3233,11 @@ ui <- tagList(
                         .trial-count-sep { font-size:13px; opacity:0.4; }
                         .trial-count-tot { font-size:13px; opacity:0.5; }
                         .trial-count-lbl { font-size:11px; opacity:0.5; margin-left:2px; }
+                        .trial-count-note { padding: 0 15px 6px; font-size:11px; line-height:1.35; opacity:0.75; }
+                        .trial-count-note a { text-decoration:underline; cursor:pointer; }
+                        /* Default-state chip: own class names so the theme overrides on .filter-chip* do not restyle it */
+                        .status-default-chip { display:inline-flex; align-items:center; border-radius:12px; font-size:11.5px; margin:2px 0; border:1px dashed rgba(128,128,128,0.7); padding:2px 9px; color:inherit; opacity:0.85; }
+                        .status-default-chip b { font-weight:600; margin-right:5px; }
                         /* ── Sidebar tabset ── */
                         .sidebar-tabset { margin-top: 8px; }
                         .sidebar-tabset .nav-tabs { border-bottom: 1px solid rgba(255,255,255,0.15); display: flex; }
@@ -3590,6 +3595,11 @@ ui <- tagList(
                                                icon("file-alt"), " Open Preprocessing Report")),
                                       h4(icon("history")," Changelog"),
                                       tags$ul(
+	                                        tags$li(tags$b("v0.22.7 (2026-12-02):"),
+		                                          tags$ul(
+		                                            tags$li("The trial count says how many Not Authorised (refused) applications the default status filter hides, with a link to include them."),
+		                                            tags$li("Active filters shows a 'Status: default' chip, because the default status selection itself excludes Not Authorised.")
+		                                          )),
 	                                        tags$li(tags$b("v0.22.6 (2026-11-30):"),
 		                                          tags$ul(
 		                                            tags$li("Per-million rates divide each trial by its country's population in the trial's own registration year (Eurostat, EU/EEA), instead of a single 2023 snapshot."),
@@ -3599,7 +3609,7 @@ ui <- tagList(
                                       p(tags$a(href="https://github.com/rmvpaeme/shiny_trials/blob/main/CHANGELOG.md",
                                                target="_blank", icon("external-link-alt"), " Full changelog on GitHub")),
                                       hr(),
-	                                      p(em(paste0("v0.22.6 — ",Sys.Date()," · Ruben Van Paemel, Levi Hoste")),style="opacity:0.5;")
+	                                      p(em(paste0("v0.22.7 — ",Sys.Date()," · Ruben Van Paemel, Levi Hoste")),style="opacity:0.5;")
                                   ),
                                 ),
                                 fluidRow(
@@ -4044,12 +4054,29 @@ server <- function(input, output, session) {
     req(rv$data)
     n   <- nrow(filt())
     tot <- nrow(rv$data)
-    div(class = "trial-count-bar",
-      span(class = "trial-count-n",  format(n, big.mark = ",")),
-      span(class = "trial-count-sep", " / "),
-      span(class = "trial-count-tot", format(tot, big.mark = ",")),
-      span(class = "trial-count-lbl", " trials")
+    # Not Authorised is off by default (STATUS_DEFAULT), so "all filters off"
+    # still shows fewer than the total. Say so next to the count, every time
+    # they are excluded, so nobody exports "everything" and silently loses them.
+    n_na <- sum(rv$data$status == "Not Authorised", na.rm = TRUE)
+    hidden_note <- if (n_na > 0 && !("Not Authorised" %in% input$status_filter))
+      div(class = "trial-count-note",
+          sprintf("%s not-authorised applications hidden by default. ",
+                  format(n_na, big.mark = ",")),
+          actionLink("show_not_authorised", "Include them"))
+    tagList(
+      div(class = "trial-count-bar",
+        span(class = "trial-count-n",  format(n, big.mark = ",")),
+        span(class = "trial-count-sep", " / "),
+        span(class = "trial-count-tot", format(tot, big.mark = ",")),
+        span(class = "trial-count-lbl", " trials")
+      ),
+      hidden_note
     )
+  })
+
+  observeEvent(input$show_not_authorised, {
+    updateSelectizeInput(session, "status_filter",
+                         selected = union(input$status_filter, "Not Authorised"))
   })
 
   # ── Filter group count badges ─────────────────────────────────────────────
@@ -4107,6 +4134,12 @@ server <- function(input, output, session) {
 
     if (!setequal(input$status_filter, STATUS_DEFAULT))
       chips <- c(chips, list(mk_chip("Status", paste(input$status_filter, collapse = ", "))))
+    else
+      # The default itself filters (it excludes Not Authorised), so it gets a
+      # chip too — styled apart so it does not read as a user-set filter.
+      chips <- c(chips, list(span(class = "status-default-chip",
+        title = "The status filter is at its default: refused applications (Not Authorised) are excluded. Add them under Trial > Trial Status.",
+        tags$b("Status"), "default (excl. Not Authorised)")))
 
     register_default <- c("EUCTR", "CTIS")
     if (!setequal(input$register_filter, register_default))

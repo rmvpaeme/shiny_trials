@@ -1,5 +1,24 @@
 # Changelog
 
+## v0.22.7 — 2026-12-02
+
+### Say when the default status filter hides trials
+
+Since v0.22.5 the status filter leaves out Not Authorised (refused)
+applications by default. "Reset all" restores that default and no chip showed
+it, so a user who cleared every filter and set Age to All saw 51,847 / 52,007
+trials and could not tell why 160 were missing from the export.
+
+- **The trial count says what is hidden.** Under the count in the sidebar:
+  "160 not-authorised applications hidden by default. Include them", shown
+  whenever Not Authorised is not selected. The link adds it to the status
+  filter.
+- **A chip for the default status filter.** Active filters now shows a dashed
+  "Status: default (excl. Not Authorised)" chip when the status filter is at
+  its default, styled apart from the chips of filters the user set.
+
+UI only; `DATA_PROCESSING_VERSION` is unchanged, so no cache rebuild.
+
 ## v0.22.6 — 2026-11-30
 
 ### Year-specific population denominators, and flags for the 2021 peak

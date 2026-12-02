@@ -1,6 +1,6 @@
 # EU Paediatric Trial Monitor
 
-**v0.22.6** | R Shiny | EUCTR + CTIS | 51,311 deduplicated trials in the current local cache | MIT
+**v0.22.7** | R Shiny | EUCTR + CTIS | 51,311 deduplicated trials in the current local cache | MIT
 
 Authors: Ruben Van Paemel and Levi Hoste
 
@@ -695,6 +695,12 @@ Rscript -e "shiny::runApp(port = 3838)"
 - The reviewer app has been retired to `LEGACY/` pending a rewrite. Human curation decisions still outrank the pipeline wherever `config/review_ledger/review_decisions.csv` exists, but nothing currently writes to it.
 
 ## Latest Release
+
+### v0.22.7 - 2026-12-02
+
+The default status filter excludes Not Authorised (refused) applications. The
+sidebar count now says how many that hides, with a link to include them, and
+Active filters shows a "Status: default" chip.
 
 ### v0.22.6 - 2026-11-30
 
