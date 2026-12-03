@@ -28,6 +28,62 @@
   `substance_norm_pipeline_v2`, `nightly_update`).
 - Tests: `tests/llm_hpc_consensus.R` and `tests/llm_hpc_roundtrip.sh`.
   `tests/no_secrets.sh` now checks that SSH-key-shaped files are ignored.
+- **The HPC side is now the shared ugent-hpc-llm package**
+  (github.ugent.be/SPARC/ugent-hpc-llm, `hpcllm`), replacing the project's own
+  job scripts. `HPC/` holds only `hpcllm.conf` and the jobs; the job format is
+  unchanged. `hpc_cycle.sh` keeps its key checks and does all HPC traffic
+  through `hpcllm` (`submit`, `complete`, `running`, `fetch`). It needs
+  `$SHINY_ROOT/hpc_norm/hpcllm.conf` and `hpcllm` on the server host. Runs per
+  request now follow `job.json`, so `LLM_HPC_RUNS` no longer has to match a
+  setting on the HPC.
+- **HPC import reports agreement per string.** Mint passes print agreement per
+  string and per trial, next to the per-request table, and write
+  `HPC/jobs/<tag>/disputed.csv`: each string below the vote threshold or tied,
+  with every run's name. On the first 20 sponsor blocks, 21.5% of strings
+  (21.9% of trials) were below 3/5. That was hidden by the per-request view
+  ("10 of 20 blocks unanimous").
+- `helper_scripts/sponsor_norm_pipeline/audit_splits.R` (read-only) lists
+  registry entities that are probably one organisation split in several (GSK /
+  GlaxoSmithKline, MSD / Merck Sharp & Dohme, …), as input for fixed canonicals
+  in the next mint prompt.
+- **Thinking is set per HPC pass** (`llm_hpc_export(thinking = )`, written to
+  job.json `sampling`): on for the split, off for both mints, and left to
+  `HPC/hpcllm.conf` (on) for the other passes. On the same 20 sponsor mint
+  blocks, thinking took 13× longer, cut off 62 of 144 answers and left the 3
+  hardest blocks (MSD, London, the Italian cancer institutes) without an
+  answer, with no better agreement. The split was right on all 21 test strings
+  with thinking on. A pass that may think asks for at least 16,384 output
+  tokens (`LLM_HPC_MIN_MAX_TOKENS`) and the context per slot is doubled to
+  16,384; top_p is the model card's value per mode (0.95 on, 0.8 off);
+  temperature stays 0.7.
+- **Sponsor mint prompt v3** (`sponsor-mint-v3`), from the disputes in the
+  500-block run: the US company is always "MSD" and the German one "Merck
+  KGaA"; a renamed organisation is one entity under its current name; a string
+  that names no organisation gets "missing". It ships with the full Qwen
+  rebuild, not as a patch.
+- **A trial can have several sponsors.** New pass `S_split.R` asks the model
+  whether a string names more than one sponsor ("University of Edinburgh /
+  NHS Lothian") and stores verbatim parts, by a 5-run vote; without a majority
+  the string stays whole. `1_export_trial_sponsors.R` applies the splits, so
+  every later pass still sees one organisation per string. The labels file now
+  has one row per (trial, sponsor) and a `raw_sponsor_full` column. In the app,
+  the trial table shows both sponsors in one cell ("University of Edinburgh;
+  NHS Lothian"), the sponsor filter finds the trial under either, and Top
+  Sponsors and the sponsor comparisons count it for each, while trial totals
+  stay the same. Human curation applies per sponsor; a decision made earlier on
+  the whole string still wins. `E_emit`'s regression gate compares per trial,
+  and a trial counts as unknown if any of its sponsors is. Test:
+  `tests/sponsor_joint_split.R`.
+- **Disputed mint names are adjudicated by the model.** New pass
+  `B2_adjudicate.R` (HPC) takes the strings whose mint name had fewer than 3 of
+  5 votes or a tie and asks the model to choose, with thinking on, among the
+  names the runs proposed and the nearest names already in use (or 0 to keep
+  the mint's answer). Strings the runs named identically are one question: the
+  15 disputed strings of the 20 largest blocks are 9 questions, the 366 of the
+  500-block run 162. `C_assign.R` applies the choices before building the
+  registry, and a decision is tied to the mint answer it was asked about. A
+  choice needs 3 of 5 votes; only a clear majority lifts a string out of the
+  review queue. Test: `tests/sponsor_adjudicate.R`.
 
 ## v0.22.3 — 2026-11-04 (curation app)
 

@@ -52,10 +52,13 @@ talks to the HPC.**
 
 ### One-time setup
 
-1. **Copy the HPC scripts once** from the Mac: `HPC/push_and_submit.sh --push-only`.
-   They go to `$VSC_DATA_VO_USER/rshiny_norm` on the HPC. The model and the
-   llama.cpp build are shared with the SPARC LAB-3 setup under
-   `$VSC_DATA_VO_USER/sparc_llm`.
+1. **Install ugent-hpc-llm** (github.ugent.be/SPARC/ugent-hpc-llm) on the
+   server host, and put `bin/hpcllm` on the PATH of the user who runs the
+   nightly (or set `HPCLLM_BIN`). From the Mac, `hpcllm deploy` and
+   `hpcllm -C HPC init` once: this creates `$VSC_DATA_VO_USER/rshiny_norm` on
+   the HPC. Copy `HPC/hpcllm.conf` to `$SHINY_ROOT/hpc_norm/hpcllm.conf` on the
+   server; the cycle submits with that file. The model is shared with the SPARC
+   LAB-3 setup under `$VSC_DATA_VO_USER/sparc_llm` and only read.
 2. **Create a dedicated key on the server host**, used for nothing else:
    ```bash
    ssh-keygen -t ed25519 -f ~/.ssh/vsc_norm_ed25519 -C "rshiny-norm-cycle" -N ""
@@ -108,7 +111,8 @@ first, then generate a new one.
 |---|---|---|
 | `HPC_CYCLE_ENABLED` | unset | `1` turns the cycle on |
 | `HPC_SSH_HOST` | — | ssh_config alias (required) |
-| `HPC_REMOTE_DIR` | `$VSC_DATA_VO_USER/rshiny_norm` | where `run_norm.pbs` lives on the HPC |
+| `HPC_REMOTE_DIR` | `$VSC_DATA_VO_USER/<PROJECT>` | project folder on the HPC (`PROJECT` from `hpcllm.conf`) |
+| `HPCLLM_BIN` | `hpcllm` | the ugent-hpc-llm CLI |
 | `HPC_CLUSTER` | `litleo` | GPU cluster |
 | `HPC_CYCLE_WEEKDAY` | `1` (Monday) | day a new cycle may start |
 | `HPC_STALE_DAYS` | `5` | raise the sentinel if a job has been running for longer than this |

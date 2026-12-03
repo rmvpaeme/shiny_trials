@@ -21,10 +21,12 @@ sponsors.
 
 | Step | Script | Model | What it does |
 |---|---|---|---|
-| 1 | `1_export_trial_sponsors.R` | — | `trials_cache.rds` → `data/trial_sponsors_raw.csv` (`_id, raw_sponsor, is_commercial`) |
+| 1 | `1_export_trial_sponsors.R` | — | `trials_cache.rds` → `data/trial_sponsors_raw.csv` (`_id, raw_sponsor, is_commercial, raw_sponsor_full`). Applies the joint-sponsor splits in `S_split.csv`: a split trial gets one row per sponsor, `raw_sponsor` = the part, `raw_sponsor_full` = the original string |
+| S | `S_split.R` | yes | Strings that may name several sponsors ("University of Edinburgh / NHS Lothian"): the model returns one verbatim part per organisation, 5-run vote on the HPC, no majority = kept whole → `$SPONSOR_V2_DIR/S_split.csv`. Re-run step 1 afterwards. Subsidiaries of one company and a department with its hospital stay whole |
 | A | `A_block.R` | — | Groups similar strings into blocks (canopy over a token/n-gram graph) → `data/sponsor_blocks.csv` |
 | B | `B_mint.R` | yes | Names each block's clusters: canonical (the **brand**: "Novartis", not "Novartis Pharma AG"), legal entity, parent, type |
-| C | `C_assign.R` | yes | Matches every remaining string to one of ≤10 retrieved registry entries, or 0 = none. Also materialises the mint cache into the registry (`--materialise`). |
+| B2 | `B2_adjudicate.R` | yes (HPC) | Strings whose HPC mint name had fewer than 3 of 5 votes or a tie: the model **chooses** (thinking on, 5-run vote) among the names the runs proposed and the nearest names already in use, or 0 = keep the mint's answer → `$SPONSOR_V2_DIR/B2_adjudicate.csv`. Strings the runs named identically are one question. C_assign applies the decisions before building the registry |
+| C | `C_assign.R` | yes | Matches every remaining string to one of ≤10 retrieved registry entries, or 0 = none. Also materialises the mint cache into the registry (`--materialise`), after applying `B2_adjudicate.csv`. |
 | D | `D_consolidate.R` | yes | `--translate`: English name per high-impact entity (catches "UZ Gent" / "Ghent University Hospital"). Then partitions candidate duplicate groups; `--apply` writes the merges behind a mis-index guard. |
 | E | `E_emit.R` | — | Per-trial labels, the review queue, the per-string log, and the regression gate |
 | N | `N_nightly_resolve.R` | — / yes | New strings only. Default: queue them for the weekly HPC cycle. |
@@ -37,7 +39,9 @@ every answer before it is stored.
 
 | File | Columns / purpose |
 |---|---|
-| `data/trial_sponsor_labels.csv` | `_id, raw_sponsor, sponsor_clean, sponsor_parent, sponsor_type, match_status` — **read by `app.R`** |
+| `data/trial_sponsor_labels.csv` | `_id, raw_sponsor, sponsor_clean, sponsor_parent, sponsor_type, match_status, raw_sponsor_full` — one row per (trial, sponsor), **read by `app.R`**, which joins a trial's sponsors with "; " and counts the trial once per sponsor in sponsor charts |
+| `$SPONSOR_V2_DIR/S_split.csv` | joint-sponsor decisions: raw string → parts |
+| `$SPONSOR_V2_DIR/B2_adjudicate.csv` | disputed mint names: raw string → chosen canonical (tied to the mint answer it was asked about) |
 | `data/sponsor_normalisation_log_v2.csv` | per-string audit log for the preprocessing report |
 | `$SPONSOR_V2_DIR/registry.csv` | entities: `entity_id, canonical, legal_entity, parent, entity_type, …, merged_into` |
 | `$SPONSOR_V2_DIR/assignments.csv` | raw string → entity, with confidence, channel, `decided_by` (`model` / `human`) |
@@ -154,6 +158,16 @@ blocks only on `accepted → unknown`.
 - Accents deleted by the source register are restored in the canonical.
 
 ## Other files
+
+`audit_splits.R` lists live registry entities that are probably one
+organisation split over several entities (GSK / GlaxoSmithKline, MSD / Merck
+Sharp & Dohme). It is read-only and uses no model. Signals: an acronym, a
+prefix, or the same distinctive words, all within one entity type. Shared
+words alone, university/hospital pairs (rule 1) and Merck & Co. / Merck KGaA
+are listed apart and never form a family. It writes
+`$DATA_DIR/sponsor_registry_splits.csv` with trial counts per family, as input
+for a fixed canonical list in the mint prompt. Review it; do not apply it
+blindly.
 
 `normalise_sponsors.R` and `derive_sponsor_canonical.R` are the retired v1
 matcher, kept only for `tests/derivation/`. The rest of v1 is in `LEGACY/`

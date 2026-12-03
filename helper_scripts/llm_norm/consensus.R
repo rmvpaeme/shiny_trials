@@ -19,6 +19,8 @@
 #
 # Every function returns list(ok, value | error, agreement), where agreement is
 # the number of runs behind the answer (for the import summary).
+# consensus_clusters() also returns `members`: one row per string with its
+# winning name's votes, so the import can report agreement per string.
 
 `%||%` <- function(a, b) if (!is.null(a)) a else b
 
@@ -114,8 +116,19 @@ fold_basic <- fold_name
 # chosen_index: >0 a candidate, 0 none of them, -1 not a substance (substances).
 # No majority -> 0, the answer both prompts call the safe one.
 
+#
+# confidence = "model" (default): mean self-rated confidence of the agreeing
+#   runs x votes / n_runs, as described at the top of this file.
+# confidence = "agreement" (B2_adjudicate, user decision 2026-12-03): agreeing
+#   runs / runs that gave a usable answer. The model's self-rating is not
+#   calibrated, and a run that failed or was cut off is a technical loss, not a
+#   vote against, so neither lowers it. min_votes agreeing runs are still
+#   required, so 5/5 = 1, 4 agree + 1 cut off = 1, 4 agree + 1 other = 0.8,
+#   3 agree + 2 other = 0.6.
 consensus_choice <- function(answers, item, n_runs = LLM_HPC_RUNS,
-                             min_votes = LLM_HPC_MIN_VOTES, lo = 0L) {
+                             min_votes = LLM_HPC_MIN_VOTES, lo = 0L,
+                             confidence = c("model", "agreement")) {
+  confidence <- match.arg(confidence)
   n_cands <- if ("cands" %in% names(item)) nrow(item$cands[[1L]]) else Inf
   v <- lapply(answers, function(a) {
     if (is.null(a)) return(NULL)
@@ -134,12 +147,19 @@ consensus_choice <- function(answers, item, n_runs = LLM_HPC_RUNS,
   if (top >= min_votes && !tied) {
     chosen <- as.integer(names(tab)[[1L]])
     agree  <- v[idx == chosen]
-    conf   <- .mean_or_na(vapply(agree, function(x) x$conf, numeric(1))) * top / n_runs
+    if (confidence == "agreement") {
+      conf <- top / length(v)
+      tag <- sprintf("[%d/%d answered%s]", top, length(v),
+                     if (length(v) < n_runs) sprintf(", %d no answer", n_runs - length(v)) else "")
+    } else {
+      conf <- .mean_or_na(vapply(agree, function(x) x$conf, numeric(1))) * top / n_runs
+      if (is.na(conf)) conf <- top / n_runs
+      tag <- sprintf("[%d/%d]", top, n_runs)
+    }
     return(list(ok = TRUE, agreement = top, value = list(
       chosen_index = chosen,
-      confidence   = if (is.na(conf)) top / n_runs else round(conf, 3),
-      reason       = sprintf("[%d/%d] %s", top, n_runs,
-                             agree[[1L]]$reason %|NA|% "")
+      confidence   = round(conf, 3),
+      reason       = paste(tag, agree[[1L]]$reason %|NA|% "")
     )))
   }
   list(ok = TRUE, agreement = 0L, value = list(
@@ -163,20 +183,39 @@ consensus_choice <- function(answers, item, n_runs = LLM_HPC_RUNS,
 # in its own cluster with its own low confidence, so route_for_review() sends it
 # to a human and it cannot drag down a confident cluster beside it.
 
+# A run that does not partition the block exactly (a member index repeated,
+# missing or out of range) is SALVAGED when the defects are few: its other
+# members still vote, a repeated member casts no vote from that run, and a
+# missing one simply has none. Measured on Qwen (2026-12-01): 8 of 100 runs on
+# 26-40-member blocks had exactly one such slip, and discarding them whole cost
+# every member of the block a vote. Votes are cast per member anyway, so one
+# member's slip says nothing about the others. Many defects suggest a shifted
+# or garbled list, whose numbers cannot be trusted at all: such a run is still
+# discarded whole (more than max(2, 10% of the block) bad indices).
+.max_defects <- function(n) max(2L, ceiling(0.1 * n))
+
 consensus_clusters <- function(answers, item, n_members, attrs,
                                type_field = "entity_type", fold = fold_basic,
                                n_runs = LLM_HPC_RUNS, min_votes = LLM_HPC_MIN_VOTES) {
   n <- as.integer(n_members)
+  salvaged <- 0L
   long <- purrr::imap_dfr(answers, function(a, r) {
     cl <- a$clusters
     if (is.null(cl) || !length(cl)) return(NULL)
     idx <- lapply(cl, function(c1) suppressWarnings(as.integer(unlist(c1$member_indices))))
     all_idx <- unlist(idx)
-    # A run that does not partition the block is discarded whole, for the same
-    # reason parse_clusters rejects it: its member numbers cannot be trusted.
-    if (!length(all_idx) || anyNA(all_idx) || anyDuplicated(all_idx) ||
-        !setequal(all_idx, seq_len(n))) return(NULL)
+    if (!length(all_idx) || anyNA(all_idx)) return(NULL)
+    tab <- table(all_idx)
+    repeated <- as.integer(names(tab)[tab > 1L])
+    out_of_range <- unique(all_idx[all_idx < 1L | all_idx > n])
+    missing <- setdiff(seq_len(n), all_idx)
+    defects <- length(repeated) + length(out_of_range) + length(missing)
+    if (defects > .max_defects(n)) return(NULL)
+    if (defects > 0L) salvaged <<- salvaged + 1L
+    drop <- c(repeated, out_of_range)
     purrr::map2_dfr(cl, idx, function(c1, ix) {
+      ix <- ix[!ix %in% drop]
+      if (!length(ix)) return(NULL)
       canon <- .chr1(c1$canonical)
       row <- tibble::tibble(run = as.integer(r), member = ix, canonical = canon,
                             conf = .num1(c1$confidence), reason = .chr1(c1$reason))
@@ -236,8 +275,28 @@ consensus_clusters <- function(answers, item, n_members, attrs,
                           .mode_first(rows$reason) %|NA|% "")
     out
   })
+  # Per-string record for the import summary and disputed.csv (hpc.R): the
+  # request-level `agreement` is the WEAKEST string of the block, so one
+  # disputed string in a 40-string block makes the whole block look disputed.
+  names_by_run <- long |>
+    dplyr::arrange(member, run) |>
+    dplyr::group_by(member) |>
+    dplyr::summarise(names = paste(sprintf("%d:%s", run, canonical), collapse = " | "),
+                     .groups = "drop")
+  winner <- agree |>
+    dplyr::group_by(member) |>
+    dplyr::summarise(winner = .mode_first(canonical), .groups = "drop")
+  members <- per_member |>
+    dplyr::select(member, votes, tied, strong) |>
+    dplyr::left_join(winner, by = "member") |>
+    dplyr::left_join(names_by_run, by = "member")
+  # Every run's name per member, for re-counting by ENTITY after the registry
+  # is consolidated (rescore_by_entity(), registry.R).
+  run_votes <- long |> dplyr::select(member, run, name = canonical, confidence = conf)
+
   list(ok = TRUE, agreement = min(per_member$votes),
-       value = list(clusters = clusters))
+       value = list(clusters = clusters), members = members,
+       run_votes = run_votes, salvaged = salvaged)
 }
 
 # ── Partition a group into duplicate families (both D_consolidate passes) ─────
@@ -354,4 +413,58 @@ consensus_text <- function(answers, item, field, fallback, fold = fold_basic,
   val <- list(fallback, 0)
   names(val) <- c(field, "confidence")
   list(ok = TRUE, agreement = 0L, value = val)
+}
+
+# ── Split a string naming several sponsors (sponsor S_split) ──────────────────
+# Each run returns `parts`, verbatim pieces of the string, one per organisation.
+# A run whose parts are not all pieces of the string is malformed: no vote.
+# Runs vote on the SET of parts (folded, order ignored); one part means "not
+# joint". No majority -> one part, the whole string, which is exactly what the
+# pipeline did before splitting existed, so the safe answer changes nothing.
+
+# TRUE when every part is a non-empty piece of `raw` once both are folded.
+split_parts_valid <- function(raw, parts) {
+  parts <- as.character(unlist(parts))
+  if (!length(parts) || anyNA(parts)) return(FALSE)
+  fr <- fold_name(raw)
+  fp <- fold_name(parts)
+  all(nzchar(fp)) && all(vapply(fp, function(p) grepl(p, fr, fixed = TRUE), logical(1)))
+}
+
+# Parts trimmed, folded duplicates dropped, input order kept. A single part is
+# normalised to the whole string, so "not joint" is one answer however phrased.
+split_parts_clean <- function(raw, parts) {
+  parts <- trimws(as.character(unlist(parts)))
+  parts <- parts[nzchar(parts)]
+  parts <- parts[!duplicated(fold_name(parts))]
+  if (length(parts) <= 1L) raw else parts
+}
+
+consensus_split <- function(answers, item, raw = item$raw_sponsor[[1L]],
+                            n_runs = LLM_HPC_RUNS, min_votes = LLM_HPC_MIN_VOTES) {
+  v <- lapply(answers, function(a) {
+    if (is.null(a) || !split_parts_valid(raw, a$parts)) return(NULL)
+    p <- split_parts_clean(raw, a$parts)
+    list(parts = p, key = paste(sort(fold_name(p)), collapse = " || "),
+         conf = .num1(a$confidence), reason = .chr1(a$reason))
+  })
+  v <- Filter(Negate(is.null), v)
+  if (!length(v)) return(.no_votes(n_runs))
+  keys <- vapply(v, function(x) x$key, character(1))
+  tab  <- sort(table(keys), decreasing = TRUE)
+  top  <- as.integer(tab[[1L]])
+  if (top >= min_votes && sum(tab == top) == 1L) {
+    agree <- v[keys == names(tab)[[1L]]]
+    conf  <- .mean_or_na(vapply(agree, function(x) x$conf, numeric(1))) * top / n_runs
+    return(list(ok = TRUE, agreement = top, value = list(
+      parts      = as.list(agree[[1L]]$parts),
+      confidence = if (is.na(conf)) top / n_runs else round(conf, 3),
+      reason     = sprintf("[%d/%d] %s", top, n_runs, agree[[1L]]$reason %|NA|% ""))))
+  }
+  n_of <- vapply(v, function(x) length(x$parts), integer(1))
+  list(ok = TRUE, agreement = 0L, value = list(
+    parts      = list(raw),
+    confidence = 0,
+    reason     = sprintf("[no consensus over %d runs: %s] kept whole", n_runs,
+                         .tally(ifelse(n_of > 1L, paste0(n_of, " parts"), "whole")))))
 }

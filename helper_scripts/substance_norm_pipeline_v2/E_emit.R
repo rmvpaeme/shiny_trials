@@ -72,6 +72,16 @@ if (!file.exists(REG_PATH)) stop("No registry — run A_resolve.R first.", call.
 
 reg <- registry_read(REG_PATH)
 asg <- assignments_read(ASG_PATH, raw_col = "raw_substance")
+# HPC mint votes re-counted by entity (see the sponsor E_emit and registry.R).
+VOTES_PATH <- file.path(V2, "C_mint_votes.csv")
+if (file.exists(VOTES_PATH)) {
+  rs <- rescore_by_entity(asg, reg, readr::read_csv(VOTES_PATH, show_col_types = FALSE,
+                                                    col_types = readr::cols(.default = "c")),
+                          raw_col = "raw_substance")
+  asg <- rs$assignments
+  cat(sprintf("entity-level re-count: %d of %d voted string(s) agree on their entity -> confidence raised\n",
+              rs$raised, rs$considered))
+}
 raw <- read_csv(RAW_PATH, show_col_types = FALSE, progress = FALSE,
                 col_types = cols(`_id` = col_character(), raw_substance = col_character()))
 

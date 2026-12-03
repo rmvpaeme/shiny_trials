@@ -549,7 +549,8 @@ primary_model <- if (nrow(work)) work$model[[1L]] else TAIL_MODEL
 spec <- spec_for(primary_model)
 
 if (!is.na(hpc$export)) {
-  llm_hpc_export(spec_for(LLM_HPC_MODEL_ID), work, hpc$export, pass = "substance_C_mint")
+  llm_hpc_export(spec_for(LLM_HPC_MODEL_ID), work, hpc$export, pass = "substance_C_mint",
+                 thinking = "off")
   quit(save = "no", status = 0L)
 }
 if (!is.na(hpc$import)) {
@@ -560,6 +561,7 @@ if (!is.na(hpc$import)) {
       type_field = "substance_type", fold = fold_name),
     parse = function(o, it, bid) parse_clusters(o, it, bid, members = it$members[[1L]]))
   if (nrow(rows)) save_rows(rows)
+  hpc_save_votes(rows, file.path(V2, "C_mint_votes.csv"), "raw_substance")
   quit(save = "no", status = 0L)
 }
 

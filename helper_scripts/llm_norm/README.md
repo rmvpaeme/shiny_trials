@@ -55,9 +55,10 @@ change.
 # 1. export: same selection flags as --batch would take
 Rscript helper_scripts/sponsor_norm_pipeline/C_assign.R --hpc-export=sp-assign-1
 
-# 2. run it (from the Mac; HPC/ is gitignored, see HPC/README.md)
-HPC/push_and_submit.sh sp-assign-1
-HPC/fetch_results.sh  sp-assign-1          # when the job has ended
+# 2. run it with ugent-hpc-llm (github.ugent.be/SPARC/ugent-hpc-llm), from the Mac
+hpcllm -C HPC submit sp-assign-1           # CLUSTER=accelgor, SHARDS=4, WALLTIME=72:00:00
+hpcllm -C HPC status
+hpcllm -C HPC fetch  sp-assign-1           # when the job has ended
 
 # 3. import: consensus + the pass's own parser, into the usual cache CSV
 Rscript helper_scripts/sponsor_norm_pipeline/C_assign.R --hpc-import=sp-assign-1
@@ -214,21 +215,34 @@ export SPONSOR_V2_DIR=$NEW/sponsor SUBSTANCE_V2_DIR=$NEW/substance DATA_DIR=$NEW
 S=helper_scripts/sponsor_norm_pipeline; U=helper_scripts/substance_norm_pipeline_v2
 ```
 
-Sponsors — each `export` is followed by `push_and_submit`, `fetch_results` and
-the matching `--hpc-import`:
+Sponsors — each `export` is followed by `hpcllm -C HPC submit`, `hpcllm -C HPC fetch`
+and the matching `--hpc-import`:
 
 ```bash
+# Before anything else: a reference built from the CURRENT (Claude) state with
+# THIS branch's code, so the final diff shows only what the rebuild changed and
+# not code differences between branches.
+# E_emit writes a review queue into its state dir, so it gets a COPY of config/.
+REF=$NEW/reference; mkdir -p $REF/data
+cp -a config/sponsor_norm_v2 $REF/sponsor
+cp data/trial_sponsors_raw.csv $REF/data/
+SPONSOR_V2_DIR=$REF/sponsor DATA_DIR=$REF/data Rscript $S/E_emit.R   # -> $REF/data/trial_sponsor_labels.csv
+
+Rscript $S/S_split.R --hpc-export=sp-split                  # joint sponsors (thinking on)
+Rscript $S/1_export_trial_sponsors.R                        # applies the splits to $DATA_DIR
 Rscript $S/A_block.R
-Rscript $S/B_mint.R --head-only --hpc-export=sp-head        # wave 1: top 500 blocks
+Rscript $S/B_mint.R --head-only --hpc-export=sp-head        # wave 1: top 500 blocks (thinking off)
+Rscript $S/B2_adjudicate.R --hpc-export=sp-adj1             # disputed names, BEFORE materialising
 Rscript $S/C_assign.R --materialise
 Rscript $S/C_assign.R --hpc-export=sp-assign                # wave 2: everything else vs the registry
 Rscript $S/B_mint.R --only=$SPONSOR_V2_DIR/C_abstained.csv --hpc-export=sp-tail
 Rscript $S/B_mint.R --singletons --only=$SPONSOR_V2_DIR/C_abstained.csv --hpc-export=sp-single
+Rscript $S/B2_adjudicate.R --hpc-export=sp-adj2             # only the new disputes are asked
 Rscript $S/C_assign.R --materialise
 Rscript $S/D_consolidate.R --translate --hpc-export=sp-tr
 Rscript $S/D_consolidate.R --hpc-export=sp-merge            # read the merges, then:
 Rscript $S/D_consolidate.R --apply
-Rscript $S/E_emit.R --diff-only
+Rscript $S/E_emit.R --diff-only --baseline=$REF/data/trial_sponsor_labels.csv   # vs the reference, not main's baseline
 ```
 
 Substances:
@@ -255,9 +269,13 @@ a full `A_resolve` would otherwise overwrite.
 
 **Before promoting:** start with a pilot (`--limit=200` on the assign passes,
 a few dozen mint blocks), and compare agreement with the current Claude
-decisions. Check the valid-JSON rate, the vote distribution printed at import
-(`5/5 : n`, `4/5 : n`, …), and throughput, and settle `THINKING` in
-`HPC/config.sh`. Then run the full rebuild. Read both `E_emit --diff-only`
+decisions. Check the valid-JSON rate, the vote distribution printed at import,
+and throughput. For mint passes, read the **per-string** table
+(`5/5 : n strings, m trials`) rather than the per-request one. A request's
+agreement is its weakest string, so one disputed string makes a 40-string block
+look disputed. Every string below `LLM_HPC_MIN_VOTES` or tied is written to
+`HPC/jobs/<tag>/disputed.csv`, with the name each run gave, and settle `THINKING` in
+`HPC/hpcllm.conf`. Then run the full rebuild. Read both `E_emit --diff-only`
 reports and the review-queue size. Promote by copying the scratch state over
 `config/*_norm_v2` and the server's `*_norm_v2`. Re-freeze the baselines only
 after reading the diff.
@@ -271,7 +289,7 @@ after reading the diff.
 | `LLM_BACKEND` | `hpc` in the nightlies | `claude` restores synchronous API resolution in the nightlies |
 | `LLM_HPC_DIR` | `<repo>/HPC` | where exports are written and results are read |
 | `LLM_HPC_MODEL_ID` | `qwen3.8-flash-next-iq4nl-x5` | model id written to every cache row and key |
-| `LLM_HPC_RUNS` | `5` | runs per request; must match `RUNS` in `HPC/config.sh` |
+| `LLM_HPC_RUNS` | `5` | runs per request; written into `job.json`, which the HPC runner follows |
 | `LLM_HPC_MIN_VOTES` | `3` | votes needed to accept an answer |
 | `ANTHROPIC_API_KEY`, `LLM_REQUIRE_API_KEY` | — | Anthropic backend only |
 

@@ -27,7 +27,10 @@ for line in open(os.path.join(job_dir, "requests.jsonl")):
             rec = {"custom_id": req["custom_id"], "run": r, "ok": False, "content": None,
                    "finish_reason": None, "error": "simulated failure"}
         else:
-            if kind.endswith("_assign"):
+            if kind.endswith("_adjudicate"):
+                # runs 1-3 pick candidate 2, run 4 candidate 1: a 3/5 choice
+                ans = {"chosen_index": 1 if r == 4 else 2, "confidence": 0.9, "reason": "fake"}
+            elif kind.endswith("_assign"):
                 # every other string abstains, so the mint stage has work
                 pick = 0 if int(req["custom_id"][:2], 16) % 2 else 1
                 ans = {"chosen_index": pick, "confidence": 0.9, "reason": "fake"}

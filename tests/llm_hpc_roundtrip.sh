@@ -119,7 +119,10 @@ for (nm in names(cols)) {
 }
 for (f in c("trial_sponsor_labels.csv", "trial_substance_labels.csv")) {
   old <- readLines(file.path(s, paste0("header_", f)))
-  check(paste(f, "header unchanged"), identical(readLines(file.path(d, f), n = 1L), old))
+  # raw_sponsor_full (joint-sponsor splits, 2026-12-02) is the one allowed
+  # addition, at the end; the app reads columns by name.
+  new <- sub(",raw_sponsor_full$", "", readLines(file.path(d, f), n = 1L))
+  check(paste(f, "header unchanged"), identical(new, sub(",raw_sponsor_full$", "", old)))
 }
 
 new_sp <- readLines(file.path(s, "new_sponsors.txt"))
@@ -138,6 +141,22 @@ now <- paste(h$raw_substance, h$entity_id, sep = "\t")
 pins <- readLines(file.path(s, "human_pins.txt"))
 check(sprintf("all %d substance human pins survive unchanged", length(pins)), all(pins %in% now))
 check("snapshot dirs were left for inspection", dir.exists(file.path(sp, ".snapshot_hpc")))
+
+# Thinking per pass: mint off (own max_tokens), other passes left to the conf.
+jobs <- lapply(Sys.glob(file.path(Sys.getenv("LLM_HPC_DIR"), "jobs", "*", "job.json")),
+               jsonlite::fromJSON)
+by_pass <- function(p) Filter(function(j) identical(j$pass, p), jobs)
+for (p in c("sponsor_B_mint", "substance_C_mint")) {
+  j <- by_pass(p)
+  check(sprintf("%s job(s) have thinking off, top_p 0.8, max_tokens 8192", p),
+        length(j) > 0 && all(vapply(j, function(x)
+          identical(x$sampling$thinking, "off") && identical(x$sampling$top_p, 0.8) &&
+          identical(as.integer(x$max_tokens), 8192L), logical(1))))
+}
+j <- by_pass("sponsor_D_consolidate")
+check("D_consolidate leaves thinking to the conf (no sampling, max_tokens floor)",
+      length(j) > 0 && all(vapply(j, function(x)
+        is.null(x$sampling) && x$max_tokens >= 16384, logical(1))))
 cat("\n"); if (fails) { cat(fails, "check(s) failed\n"); quit(status = 1L) }
 cat("round trip OK\n")
 EOF

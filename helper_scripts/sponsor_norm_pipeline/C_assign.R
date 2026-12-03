@@ -60,6 +60,7 @@ source(pp("helper_scripts", "llm_norm", "retrieve.R"))
 source(pp("helper_scripts", "llm_norm", "registry.R"))
 source(pp("helper_scripts", "llm_norm", "hpc.R"))
 source(pp("helper_scripts", "llm_norm", "consensus.R"))
+source(pp("helper_scripts", "sponsor_norm_pipeline", "adjudicate_apply.R"))
 
 args <- commandArgs(trailingOnly = TRUE)
 arg_value <- function(flag, default = NA_character_) {
@@ -187,6 +188,9 @@ if ("prompt_version" %in% names(clusters) && nrow(clusters)) {
     clusters <- clusters |> filter(prompt_version == newest)
   }
 }
+# Disputed mint names settled by B2_adjudicate.R replace the mint's plurality
+# name, before the re-join, so a chosen name already in use joins its entity.
+clusters <- sponsor_adjudicate_apply(clusters, sponsor_adjudicate_read(sponsor_adjudicate_path(V2)))
 # Spelling variants of one brand minted in different blocks or batches join one
 # entity here rather than waiting for D_consolidate (registry.R).
 clusters <- sponsor_rejoin_canonicals(clusters, registry_read(REG_PATH))

@@ -41,7 +41,7 @@ for f in \
   "curation_app/rsconnect/acct/app.dcf" \
   "server.pem" "id_rsa.key" "cert.p12" \
   "id_ed25519" "id_rsa" "vsc_norm_ed25519" "nightly_update/id_ed25519" \
-  "nightly_update/vsc_hpc_rsa" "HPC/config.sh" "HPC/jobs/t/requests.jsonl" \
+  "nightly_update/vsc_hpc_rsa" "HPC/config.sh" "HPC/hpcllm.conf" "HPC/jobs/t/requests.jsonl" \
   "hpc_norm/cycle_state" ; do
     if git check-ignore -q "$f"; then ok "$f"; else bad "$f is NOT ignored"; fi
 done

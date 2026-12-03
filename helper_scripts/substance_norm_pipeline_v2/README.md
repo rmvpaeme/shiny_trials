@@ -52,7 +52,7 @@ Rscript $U/B_assign.R --candidates-only
 Rscript $U/C_mint.R --blocks-only
 Rscript $U/D_consolidate.R --rollup
 
-# model passes on the HPC (export -> HPC/push_and_submit.sh -> fetch -> import)
+# model passes on the HPC (export -> hpcllm submit -> hpcllm fetch -> import)
 Rscript $U/B_assign.R --hpc-export=<tag>     ;  Rscript $U/B_assign.R --hpc-import=<tag>
 Rscript $U/B_assign.R --rebuild-lists
 Rscript $U/C_mint.R --hpc-export=<tag>       ;  Rscript $U/C_mint.R --hpc-import=<tag>

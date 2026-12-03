@@ -68,7 +68,24 @@ if (!file.exists(REG_PATH)) stop("No registry — run B_mint.R and C_assign.R fi
 
 reg <- registry_read(REG_PATH)
 asg <- assignments_read(ASG_PATH)
+# HPC mint votes re-counted by entity: runs that named one organisation
+# differently ("GSK" / "GlaxoSmithKline") agree once the registry knows they are
+# one entity, so the string leaves the review queue (registry.R).
+VOTES_PATH <- file.path(V2, "B_mint_votes.csv")
+if (file.exists(VOTES_PATH)) {
+  rs <- rescore_by_entity(asg, reg, readr::read_csv(VOTES_PATH, show_col_types = FALSE,
+                                                    col_types = readr::cols(.default = "c")),
+                          raw_col = "raw_sponsor", fold = sponsor_fold_key)
+  asg <- rs$assignments
+  cat(sprintf("entity-level re-count: %d of %d voted string(s) agree on their entity -> confidence raised\n",
+              rs$raised, rs$considered))
+}
 raw <- read_csv(RAW_PATH, show_col_types = FALSE, progress = FALSE)
+# A trial whose string S_split.R split has one row per sponsor; raw_sponsor is
+# the part and raw_sponsor_full the original. Older exports have no
+# raw_sponsor_full: every row is then its own full string.
+if (!"raw_sponsor_full" %in% names(raw)) raw$raw_sponsor_full <- raw$raw_sponsor
+raw$raw_sponsor_full <- coalesce(raw$raw_sponsor_full, raw$raw_sponsor)
 
 # Freezing is EXPLICIT. It used to happen automatically from whatever labels
 # existed, which is a footgun with a long fuse.
@@ -110,7 +127,7 @@ if (is.null(baseline)) {
 labelled <- registry_resolve_labels(reg, asg)
 
 per_trial <- raw |>
-  select(`_id`, raw_sponsor, is_commercial) |>
+  select(`_id`, raw_sponsor, raw_sponsor_full, is_commercial) |>
   left_join(labelled |> select(raw_sponsor, entity_id, sponsor_clean, sponsor_parent,
                                sponsor_type, confidence, decided_by),
             by = "raw_sponsor") |>
@@ -136,9 +153,30 @@ per_trial <- raw |>
       is_commercial %in% FALSE & sponsor_type %in% "industry" ~ "academic",
       TRUE ~ sponsor_type
     )
-  )
+  ) |>
+  # Two parts of one split string that resolve to the same sponsor (two
+  # subsidiaries of one company) are ONE sponsor row for that trial.
+  distinct(`_id`, sponsor_clean, .keep_all = TRUE)
 
-cat(sprintf("\ntrial rows      : %d\n", nrow(per_trial)))
+# One row per trial, for the regression diff against the one-row-per-trial
+# baseline: sponsors joined with "; " in string order (the app shows the same).
+# A trial is "unknown" if ANY of its sponsors is, so a split part that fails to
+# resolve is a regression the gate sees, not one hidden behind its sibling.
+trial_level <- per_trial |>
+  group_by(`_id`) |>
+  summarise(
+    raw_sponsor   = first(raw_sponsor_full),
+    sponsor_clean = paste(sponsor_clean, collapse = "; "),
+    n_sponsors    = n(),
+    match_status  = case_when(
+      any(match_status == "unknown")          ~ "unknown",
+      any(match_status == "human_unassigned") ~ "human_unassigned",
+      TRUE                                    ~ "accepted"),
+    .groups = "drop")
+
+cat(sprintf("\ntrials          : %d (%d with 2+ sponsors)\n", nrow(trial_level),
+            sum(trial_level$n_sponsors > 1L)))
+cat(sprintf("trial rows      : %d\n", nrow(per_trial)))
 cat(sprintf("  accepted      : %d\n", sum(per_trial$match_status == "accepted")))
 cat(sprintf("  human unassign: %d\n", sum(per_trial$match_status == "human_unassigned")))
 cat(sprintf("  unknown       : %d\n", sum(per_trial$match_status == "unknown")))
@@ -155,8 +193,7 @@ if (!is.null(baseline) && all(c("_id", "sponsor_clean") %in% names(baseline))) {
     distinct(`_id`, .keep_all = TRUE)
   if (!"old_status" %in% names(old)) old$old_status <- NA_character_
 
-  d <- per_trial |>
-    distinct(`_id`, .keep_all = TRUE) |>
+  d <- trial_level |>
     inner_join(old, by = "_id") |>
     # ORDER MATTERS: human_unassigned must be tested BEFORE the unknown branch.
     # A reviewer rejecting a proposal sets entity_id = NA, which lands here with
@@ -240,8 +277,12 @@ if (diff_only) { cat("\n--diff-only: nothing written.\n"); quit(save = "no", sta
 
 # ── Write ─────────────────────────────────────────────────────────────────────
 
+# One row per (trial, sponsor). raw_sponsor is the part the label belongs to
+# (the app applies human curation to it); raw_sponsor_full is the trial's whole
+# string, equal to raw_sponsor unless the string was split.
 out <- per_trial |>
-  select(`_id`, raw_sponsor, sponsor_clean, sponsor_parent, sponsor_type, match_status)
+  select(`_id`, raw_sponsor, sponsor_clean, sponsor_parent, sponsor_type, match_status,
+         raw_sponsor_full)
 write_csv(out, OUT_PATH, na = "", eol = "\n")
 cat(sprintf("\nwrote %s (%d rows)\n", basename(OUT_PATH), nrow(out)))
 

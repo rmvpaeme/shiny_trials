@@ -36,7 +36,7 @@
 #
 # HPC (Qwen, 5 runs + consensus; see helper_scripts/llm_norm/hpc.R)
 #   Rscript .../B_mint.R --head-only --hpc-export=<tag>      # same selection flags as above
-#   Rscript .../B_mint.R --hpc-import=<tag>                  # after HPC/fetch_results.sh <tag>
+#   Rscript .../B_mint.R --hpc-import=<tag>                  # after hpcllm -C HPC fetch <tag>
 
 suppressPackageStartupMessages({
   library(dplyr); library(readr); library(tibble); library(purrr); library(jsonlite)
@@ -107,11 +107,17 @@ if (!dry_run && !do_sync && !do_batch && is.na(poll_batch) && !hpc$any) {
 #
 # Bumping the version invalidates every v1 cache key, which is the point: the
 # two granularities must not mix in one registry.
-PROMPT_VERSION <- "sponsor-mint-v2"
+# v3 (2026-12-02, from the sp-head-v2 disputes): rule 2 names the US company
+# 'MSD' (the registry's largest entity) and keeps 'Merck KGaA'; rule 5 maps a
+# renamed organisation to its current name; rule 6 gives a string with no
+# organisation the canonical 'missing'. Ships with the full Qwen rebuild
+# (hpc_fresh_state.R), NOT as a patch: C_assign keeps only the newest mint
+# version, so importing v3 into the live config would drop every v2 cluster.
+PROMPT_VERSION <- "sponsor-mint-v3"
 HEAD_MODEL     <- "claude-opus-5"
 TAIL_MODEL     <- "claude-sonnet-5"
 HEAD_BLOCKS    <- 500L    # by trial impact; ~63% of all trial rows
-MAX_TOKENS     <- 8192L   # covers thinking plus the JSON for a 40-member block
+MAX_TOKENS     <- 8192L   # the JSON for a 40-member block; on the HPC mint runs with thinking off (see LLM_HPC_SAMPLING)
 
 # See C_assign.R for why SPONSOR_V2_DIR and --blocks exist. Defaults unchanged.
 V2_DIR        <- Sys.getenv("SPONSOR_V2_DIR", unset = pp("config", "sponsor_norm_v2"))
@@ -172,8 +178,12 @@ SYSTEM_PROMPT <- paste(
   "   'Universitat Basel' and 'Universitatsspital Basel' are two clusters.",
   "   The same holds for a faculty and its teaching hospital.",
   "",
-  "2. MSD / Merck Sharp & Dohme (US) and Merck KGaA (Darmstadt) are DIFFERENT companies.",
-  "   Never merge them. 'Merck & Co.' is the US one; 'Merck KGaA' and 'Merck Serono' are German.",
+  "2. MSD / Merck Sharp & Dohme / Merck & Co. (US) and Merck KGaA (Darmstadt) are DIFFERENT",
+  "   companies. Never merge them. The US company's canonical is always 'MSD' (also for",
+  "   'Merck & Co.' and 'Merck Sharp & Dohme'), never plain 'Merck'. The German company's",
+  "   canonical is 'Merck KGaA' (also for 'Merck Serono'); it keeps 'KGaA' so the two can",
+  "   never be confused. A bare 'Merck' string with no other clue: use the country or",
+  "   address if there is one; otherwise canonical 'MSD' with confidence below 0.7.",
   "",
   "3. A department, clinic, ward or laboratory resolves to its PARENT institution.",
   "   'Abteilung fur Augenheilkunde, AKH Linz' has canonical 'Kepler Universitatsklinikum',",
@@ -182,6 +192,17 @@ SYSTEM_PROMPT <- paste(
   "4. A named person is not an organisation. If a string is a person and an institution",
   "   ('Prof. Dr. Milos Opravil, Universitatsspital Zurich'), cluster it with the institution.",
   "   If a string is ONLY a person, give it its own cluster with entity_type 'individual'.",
+  "",
+  "5. A renamed or merged organisation is ONE organisation under its CURRENT name.",
+  "   'Ospedali Riuniti di Bergamo' is now 'ASST Papa Giovanni XXIII'; 'Seconda Universita",
+  "   degli Studi di Napoli' is now 'Universita degli Studi della Campania Luigi Vanvitelli'.",
+  "   Old and new names go in one cluster, and the canonical is the current name.",
+  "",
+  "6. A string that names NO organisation at all ('Department of Nephrology',",
+  "   'Department of Anaesthesia', 'Unknown') gets canonical 'missing' and",
+  "   entity_type 'unknown'. Do not guess an institution, and do not invent one",
+  "   such as 'Unknown Institution'. Only use 'missing' when the string itself",
+  "   gives no organisation; a department WITH its institution follows rule 3.",
   "",
   "CANONICAL NAME — THE BRAND, NOT THE LEGAL ENTITY",
   "",
@@ -204,8 +225,8 @@ SYSTEM_PROMPT <- paste(
   "ONE cluster with ONE canonical. Do not split them.",
   "",
   "- Drop legal suffixes (AG, GmbH, Ltd, S.A., S.p.A., S.r.l., S.A.S., A/S, NV, BV,",
-  "  Inc, PLC, AoR, KGaA) from the canonical. ALWAYS. The suffix belongs in",
-  "  legal_entity, never in canonical.",
+  "  Inc, PLC, AoR) from the canonical. ALWAYS. The suffix belongs in",
+  "  legal_entity, never in canonical. The one exception is 'Merck KGaA' (rule 2).",
   "- Drop addresses, postcodes, countries, and department names.",
   "- Do NOT invent an English translation. 'Hospices Civils de Lyon' stays as it is.",
   "",
@@ -436,7 +457,7 @@ save_rows <- function(rows) {
 if (!is.na(hpc$export)) {
   llm_hpc_export(llm_spec(LLM_HPC_MODEL_ID, PROMPT_VERSION, SYSTEM_PROMPT, MINT_SCHEMA,
                           max_tokens = MAX_TOKENS),
-                 work, hpc$export, pass = "sponsor_B_mint")
+                 work, hpc$export, pass = "sponsor_B_mint", thinking = "off")
   quit(save = "no", status = 0L)
 }
 if (!is.na(hpc$import)) {
@@ -447,6 +468,9 @@ if (!is.na(hpc$import)) {
       type_field = "entity_type", fold = sponsor_fold_key),
     parse = function(o, it, bid) parse_clusters(o, it, bid, members = it$members[[1L]]))
   if (nrow(rows)) save_rows(rows)
+  # Every run's name per string: E_emit re-counts them by ENTITY once the
+  # registry is consolidated (rescore_by_entity, registry.R).
+  hpc_save_votes(rows, file.path(V2_DIR, "B_mint_votes.csv"), "raw_sponsor")
   message("Run C_assign.R (any mode) or the nightly to materialise these clusters.")
   quit(save = "no", status = 0L)
 }

@@ -490,3 +490,85 @@ sponsor_rejoin_canonicals <- function(clusters, reg, verbose = TRUE) {
   clusters$canonical <- resolved
   clusters
 }
+
+# ── Re-count mint votes by ENTITY ─────────────────────────────────────────────
+# The HPC mint vote (consensus_clusters) counts NAMES: five runs answering
+# "GSK", "GSK", "GlaxoSmithKline", "GlaxoSmithKline", "GSK plc" are a 3/5 split
+# at best, so the string gets a low confidence and lands in the review queue.
+# Measured on the first 20 sponsor blocks: 21.5% of strings, almost all of them
+# disagreements about a NAME for one organisation (GSK / GlaxoSmithKline, MSD /
+# Merck Sharp & Dohme, UZ Leuven / University Hospitals Leuven), not about
+# WHICH organisation.
+#
+# Once the registry knows those names are one entity (exact canonical, a merge
+# by D_consolidate, or the same unique fold key), the runs agree. This re-counts
+# each mint-assigned string's run votes (B_mint_votes.csv / C_mint_votes.csv,
+# written at HPC import) by the entity each name resolves to, and RAISES the
+# assignment's confidence when:
+#   - the votes are from the same model and prompt version as the assignment;
+#   - at least min_votes runs resolve to one entity, with no tie;
+#   - that entity is the one the string is assigned to (resolved through merges).
+# Confidence = mean confidence of those runs x votes / n_runs, the consensus
+# formula. It never lowers a confidence, never touches a human decision, and
+# never changes which entity a string is assigned to.
+rescore_by_entity <- function(asg, reg, votes, raw_col = "raw_sponsor",
+                              fold = function(x) gsub("[^a-z0-9]", "", tolower(
+                                stringi::stri_trans_general(as.character(x), "Latin-ASCII"))),
+                              n_runs = as.integer(Sys.getenv("LLM_HPC_RUNS", "5")),
+                              min_votes = as.integer(Sys.getenv("LLM_HPC_MIN_VOTES", "3"))) {
+  none <- list(assignments = asg, raised = 0L, considered = 0L)
+  if (is.null(votes) || !nrow(votes) || !nrow(asg)) return(none)
+  votes <- votes |>
+    dplyr::mutate(run = as.integer(run), confidence = suppressWarnings(as.numeric(confidence))) |>
+    dplyr::filter(!is.na(name), nzchar(name))
+
+  # name -> terminal entity: exact canonical over every row (live wins), else
+  # a fold key held by exactly one live entity.
+  term <- tibble::tibble(canonical = reg$canonical,
+                         entity_id = resolve_entity(reg, reg$entity_id),
+                         is_live = is.na(reg$merged_into)) |>
+    dplyr::filter(!is.na(canonical), nzchar(canonical), !is.na(entity_id)) |>
+    dplyr::arrange(dplyr::desc(is_live)) |>
+    dplyr::distinct(canonical, .keep_all = TRUE)
+  exact <- stats::setNames(term$entity_id, term$canonical)
+  live <- registry_live(reg)
+  live <- live[!is.na(live$canonical) & nzchar(live$canonical), , drop = FALSE]
+  lk <- fold(live$canonical)
+  n_per <- table(lk)
+  by_fold <- stats::setNames(live$entity_id, lk)[names(n_per)[n_per == 1L]]
+  votes$ent <- unname(exact[votes$name])
+  miss <- is.na(votes$ent)
+  votes$ent[miss] <- unname(by_fold[fold(votes$name[miss])])
+  still <- is.na(votes$ent)
+  votes$ent[still] <- paste0("unmapped:", fold(votes$name[still]))
+
+  a <- asg |>
+    dplyr::mutate(.row = dplyr::row_number()) |>
+    dplyr::filter(channel %in% "mint", !decided_by %in% "human", !is.na(entity_id))
+  if (!nrow(a)) return(none)
+  a$cur <- resolve_entity(reg, a$entity_id)
+  v <- votes |>
+    dplyr::inner_join(a |> dplyr::select(dplyr::all_of(raw_col), model_id, prompt_version, .row, cur),
+                      by = c(raw_col, "model_id", "prompt_version"))
+  if (!nrow(v)) return(none)
+  tally <- v |>
+    dplyr::distinct(.row, run, ent, .keep_all = TRUE) |>
+    dplyr::group_by(.row, cur, ent) |>
+    dplyr::summarise(n = dplyr::n_distinct(run), conf = mean(confidence, na.rm = TRUE), .groups = "drop") |>
+    dplyr::group_by(.row) |>
+    dplyr::arrange(dplyr::desc(n), .by_group = TRUE) |>
+    dplyr::mutate(tied = sum(n == max(n)) > 1L) |>
+    dplyr::slice(1L) |>
+    dplyr::ungroup() |>
+    dplyr::filter(!tied, n >= min_votes, ent == cur) |>
+    dplyr::mutate(new_conf = round(ifelse(is.nan(conf) | is.na(conf), 1, conf) * n / n_runs, 3))
+  old <- suppressWarnings(as.numeric(asg$confidence[tally$.row]))
+  up <- is.na(old) | tally$new_conf > old
+  rows <- tally$.row[up]
+  if (length(rows)) {
+    asg$confidence[rows] <- tally$new_conf[up]
+    asg$reason[rows] <- paste0(sprintf("[entity %d/%d] ", tally$n[up], n_runs),
+                               dplyr::coalesce(as.character(asg$reason[rows]), ""))
+  }
+  list(assignments = asg, raised = length(rows), considered = dplyr::n_distinct(v$.row))
+}

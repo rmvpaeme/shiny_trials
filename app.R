@@ -928,44 +928,113 @@ read_human_sponsor_decisions <- function(path = REVIEW_LEDGER_PATH) {
 attach_sponsor_labels <- function(d, data_dir) {
   d <- dplyr::select(d, -dplyr::any_of(c("sponsor_clean", "sponsor_label",
                                          "sponsor_parent", "sponsor_type",
-                                         "sponsor_label_source")))
+                                         "sponsor_label_source", "sponsor_raw_parts",
+                                         "human_label", "human_action")))
+  human <-tryCatch(read_human_sponsor_decisions(), error = function(e) NULL)
+  if (is.null(human) || !nrow(human)) {
+    human <- tibble::tibble(sponsor_name_raw = character(), human_label = character(),
+                            human_action = character())
+  }
+  if (!"sponsor_name_raw" %in% names(d)) d$sponsor_name_raw <- NA_character_
+
+  # The labels file has one row per (trial, sponsor): a string naming two
+  # sponsors is split upstream, and each part has its own label. The human
+  # ledger is keyed on the raw string, so it is applied PER PART (raw_sponsor in
+  # the labels file); for a trial that was not split, the part IS the trial's
+  # raw string, which is what the ledger has always been keyed on.
+  slabels <- NULL
   labels_path <- file.path(data_dir, "trial_sponsor_labels.csv")
   if (file.exists(labels_path)) {
-    tryCatch({
-      slabels <- readr::read_csv(
-        labels_path, show_col_types = FALSE,
-        col_types = readr::cols(.default = readr::col_character()))
-      keep <- intersect(c("_id", "sponsor_clean", "sponsor_parent", "sponsor_type"),
-                        names(slabels))
-      d <- dplyr::left_join(d, dplyr::select(slabels, dplyr::all_of(keep)), by = "_id")
-      message(sprintf("Attached sponsor labels: %d / %d trials matched",
-                      sum(!is.na(d$sponsor_clean)), nrow(d)))
-    }, error = function(e) message("Could not attach sponsor labels: ", e$message))
-  }
-  if (!"sponsor_clean" %in% names(d)) d$sponsor_clean <- NA_character_
-
-  human <- tryCatch(read_human_sponsor_decisions(), error = function(e) NULL)
-  d$human_label <- NA_character_
-  d$human_action <- NA_character_
-  if (!is.null(human) && nrow(human) && "sponsor_name_raw" %in% names(d)) {
-    d <- d |>
-      dplyr::select(-dplyr::any_of(c("human_label", "human_action"))) |>
-      dplyr::left_join(human, by = "sponsor_name_raw")
-    message(sprintf("Applied human curation: %d decision(s), %d trial row(s)",
-                    nrow(human), sum(!is.na(d$human_action))))
+    slabels <- tryCatch({
+      x <- readr::read_csv(labels_path, show_col_types = FALSE,
+                           col_types = readr::cols(.default = readr::col_character()))
+      for (cl in c("raw_sponsor", "sponsor_clean", "sponsor_parent", "sponsor_type"))
+        if (!cl %in% names(x)) x[[cl]] <- NA_character_
+      x
+    }, error = function(e) { message("Could not attach sponsor labels: ", e$message); NULL })
   }
 
-  # Precedence lives in these two lines and nowhere else.
-  curated <- !is.na(d$human_action)
-  d$sponsor_label <- dplyr::coalesce(d$human_label,
-                                     dplyr::if_else(curated, NA_character_, d$sponsor_clean),
-                                     d$sponsor_name)
-  d$sponsor_label_source <- dplyr::case_when(
-    !is.na(d$human_label)            ~ "human",
-    curated                          ~ "human_reject",
-    !is.na(d$sponsor_clean)          ~ "pipeline",
-    TRUE                             ~ "raw"
-  )
+  if (!is.null(slabels) && nrow(slabels)) {
+    # Precedence, per part: human label > pipeline label > the part itself.
+    parts <- slabels |>
+      dplyr::filter(`_id` %in% d$`_id`) |>
+      dplyr::mutate(.ord = dplyr::row_number()) |>
+      dplyr::left_join(dplyr::rename(human, raw_sponsor = sponsor_name_raw), by = "raw_sponsor") |>
+      dplyr::mutate(
+        .curated = !is.na(human_action),
+        .label = dplyr::coalesce(human_label,
+                                 dplyr::if_else(.curated, NA_character_, sponsor_clean),
+                                 raw_sponsor),
+        # The separator must stay unambiguous inside one sponsor's name.
+        .label = str_replace_all(.label, fixed(SPONSOR_SEP), ", "),
+        .source = dplyr::case_when(
+          !is.na(human_label)   ~ "human",
+          .curated              ~ "human_reject",
+          !is.na(sponsor_clean) ~ "pipeline",
+          TRUE                  ~ "raw")
+      ) |>
+      # Two parts that resolve to the same sponsor are one sponsor.
+      dplyr::distinct(`_id`, .label, .keep_all = TRUE) |>
+      dplyr::arrange(.ord)
+    rank_src <- c(human = 1L, human_reject = 2L, pipeline = 3L, raw = 4L)
+    per_trial <- parts |>
+      dplyr::group_by(`_id`) |>
+      dplyr::summarise(
+        sponsor_label     = paste(.label, collapse = SPONSOR_SEP),
+        sponsor_raw_parts = paste(str_replace_all(raw_sponsor, fixed(SPONSOR_SEP), ", "),
+                                  collapse = SPONSOR_SEP),
+        sponsor_clean     = paste(stats::na.omit(sponsor_clean), collapse = SPONSOR_SEP),
+        # Per-trial charts by type and parent take the FIRST listed sponsor.
+        sponsor_parent    = dplyr::first(sponsor_parent),
+        sponsor_type      = dplyr::first(sponsor_type),
+        sponsor_label_source = .source[which.min(rank_src[.source])],
+        human_label       = dplyr::first(stats::na.omit(human_label)),
+        human_action      = dplyr::first(stats::na.omit(human_action)),
+        .groups = "drop") |>
+      dplyr::mutate(sponsor_clean = dplyr::na_if(sponsor_clean, ""))
+    d <- dplyr::left_join(d, per_trial, by = "_id")
+    # A reviewer's decision on the WHOLE string of a trial that was later split
+    # (made before the split existed) still wins over the parts: nothing
+    # downstream may override a human decision. It applies only when no part has
+    # a decision of its own. A reject there leaves the parts' labels standing.
+    hw <- human[match(d$sponsor_name_raw, human$sponsor_name_raw), ]
+    whole <- !is.na(hw$human_label) & is.na(d$human_action) &
+      !is.na(d$sponsor_raw_parts) & d$sponsor_raw_parts != d$sponsor_name_raw
+    if (any(whole)) {
+      d$sponsor_label[whole] <- hw$human_label[whole]
+      d$sponsor_raw_parts[whole] <- d$sponsor_name_raw[whole]
+      d$human_label[whole] <- hw$human_label[whole]
+      d$human_action[whole] <- hw$human_action[whole]
+      d$sponsor_label_source[whole] <- "human"
+    }
+    message(sprintf("Attached sponsor labels: %d / %d trials matched (%d with 2+ sponsors)",
+                    sum(!is.na(d$sponsor_label)), nrow(d),
+                    sum(grepl(SPONSOR_SEP, d$sponsor_label, fixed = TRUE))))
+  } else {
+    d$sponsor_label <- NA_character_; d$sponsor_raw_parts <- NA_character_
+    d$sponsor_clean <- NA_character_; d$sponsor_parent <- NA_character_
+    d$sponsor_type <- NA_character_; d$sponsor_label_source <- NA_character_
+    d$human_label <- NA_character_; d$human_action <- NA_character_
+  }
+
+  # A trial with no row in the labels file: human label on its raw string, else
+  # the raw name, exactly as before.
+  miss <- is.na(d$sponsor_label)
+  if (any(miss)) {
+    h <- human[match(d$sponsor_name_raw[miss], human$sponsor_name_raw), ]
+    curated <- !is.na(h$human_action)
+    d$human_label[miss]  <- h$human_label
+    d$human_action[miss] <- h$human_action
+    d$sponsor_label[miss] <- dplyr::coalesce(h$human_label,
+                                             dplyr::if_else(curated, NA_character_, d$sponsor_name[miss]))
+    d$sponsor_label_source[miss] <- dplyr::case_when(
+      !is.na(h$human_label) ~ "human",
+      curated               ~ "human_reject",
+      TRUE                  ~ "raw")
+    d$sponsor_label[miss] <- dplyr::coalesce(d$sponsor_label[miss], d$sponsor_name[miss])
+  }
+  message(sprintf("Applied human curation: %d decision(s), %d trial row(s)",
+                  nrow(human), sum(!is.na(d$human_action))))
   d
 }
 
@@ -1004,7 +1073,7 @@ attach_sponsor_labels <- function(d, data_dir) {
 trial_override_deny <- function(d) {
   c("_id", "register", "data_processing_version",
     "sponsor_label", "sponsor_clean", "sponsor_parent", "sponsor_type",
-    "sponsor_name", "sponsor_name_raw", "sponsor_label_source",
+    "sponsor_name", "sponsor_name_raw", "sponsor_label_source", "sponsor_raw_parts",
     "human_label", "human_action", "substance_label",
     grep("_raw$", names(d), value = TRUE))
 }
@@ -2408,6 +2477,27 @@ matches_substance_label <- function(substance_label, selected, sep = " / ") {
   }, logical(1))
 }
 
+# A trial can have more than one sponsor ("University of Edinburgh / NHS
+# Lothian" is split into two by the sponsor pipeline). sponsor_label then holds
+# both, joined by SPONSOR_SEP, so tables show one cell per trial. Anything that
+# counts or compares BY SPONSOR goes through sponsor_long(), which gives one row
+# per (trial, sponsor): the trial counts once for each of its sponsors, while
+# filt() itself still has one row per trial, so trial totals do not change.
+SPONSOR_SEP <- "; "
+
+sponsor_long <- function(df) {
+  if (is.null(df) || !nrow(df) || !"sponsor_label" %in% names(df)) return(df)
+  multi <- !is.na(df$sponsor_label) & grepl(SPONSOR_SEP, df$sponsor_label, fixed = TRUE)
+  if (!any(multi)) return(df)
+  df %>%
+    tidyr::separate_rows(sponsor_label, sep = stringr::fixed(SPONSOR_SEP)) %>%
+    mutate(sponsor_label = str_trim(sponsor_label)) %>%
+    filter(sponsor_label != "")
+}
+
+matches_sponsor_label <- function(sponsor_label, selected)
+  matches_substance_label(sponsor_label, selected, sep = SPONSOR_SEP)
+
 # ══════════════════════════════════════════════════════════════════════════════
 # HIDDEN SEARCH ALIASES — type the raw string, find the normalised entry
 # ══════════════════════════════════════════════════════════════════════════════
@@ -2482,7 +2572,17 @@ build_substance_alias_lookup <- function(data_dir = dirname(DB_PATH)) {
 build_sponsor_alias_lookup <- function(d) {
   if (is.null(d) || !all(c("sponsor_label", "sponsor_name_raw") %in% names(d)))
     return(build_alias_lookup(NULL, NULL))
-  build_alias_lookup(d$sponsor_label, d$sponsor_name_raw)
+  # One pair per (sponsor, raw part) on a multi-sponsor trial, so typing "NHS
+  # Lothian" finds NHS Lothian and not the university it was listed with.
+  # sponsor_raw_parts runs parallel to sponsor_label (attach_sponsor_labels).
+  raw_parts <- if ("sponsor_raw_parts" %in% names(d)) dplyr::coalesce(d$sponsor_raw_parts, d$sponsor_name_raw) else d$sponsor_name_raw
+  lab <- str_split(coalesce(d$sponsor_label, ""), fixed(SPONSOR_SEP))
+  raw <- str_split(coalesce(raw_parts, ""), fixed(SPONSOR_SEP))
+  # Lengths differ when a human label replaced a split trial or two parts share
+  # one label: pair every label with the trial's whole raw string then.
+  same <- lengths(lab) == lengths(raw)
+  raw[!same] <- lapply(which(!same), function(i) rep(d$sponsor_name_raw[[i]], length(lab[[i]])))
+  build_alias_lookup(str_trim(unlist(lab)), unlist(raw))
 }
 
 SUBSTANCE_ALIASES <- tryCatch(build_substance_alias_lookup(),
@@ -2514,7 +2614,7 @@ choices_with_aliases <- function(labels, lookup) {
 }
 
 sponsor_filter_choices <- function(d, lookup = SPONSOR_ALIASES)
-  choices_with_aliases(d$sponsor_label, lookup)
+  choices_with_aliases(extract_choices(d$sponsor_label, sep = SPONSOR_SEP), lookup)
 
 substance_filter_choices <- function(d, lookup = SUBSTANCE_ALIASES)
   choices_with_aliases(extract_choices(d$substance_label), lookup)
@@ -3719,7 +3819,7 @@ server <- function(input, output, session) {
     if (isTRUE(s$mononational_filter) && "n_countries" %in% names(df))
       df <- df %>% filter(n_countries == 1)
     if (has_filter_values(s$sponsor_filter))
-      df <- df %>% filter(sponsor_label %in% s$sponsor_filter)
+      df <- df %>% filter(matches_sponsor_label(sponsor_label, s$sponsor_filter))
 
     search_txt <- first_filter_value(s$text_search)
     if (nzchar(search_txt)) {
@@ -5203,7 +5303,7 @@ server <- function(input, output, session) {
   })
 
   output$plot_top_sponsors <- renderPlotly({
-    df <- filt() %>% filter(!is.na(sponsor_label))
+    df <- sponsor_long(filt()) %>% filter(!is.na(sponsor_label))
     if(nrow(df)==0) return(plotly_empty()%>%layout(title=list(text="No data for current filters",font=list(size=14,color="#888")),annotations=list(text="Adjust the sidebar filters to see data here.",showarrow=FALSE,font=list(size=12,color="#aaa"))))
     t <- tc()
     sp <- df %>%
@@ -5274,7 +5374,7 @@ server <- function(input, output, session) {
   sponsor_portfolio_data <- reactive({
     req(input$tabs == "analytics_sponsors")
     req(length(input$sponsor_filter) == 1)
-    d <- filt() %>%
+    d <- sponsor_long(filt()) %>%
       filter(!is.na(sponsor_label), sponsor_label %in% input$sponsor_filter)
 
     empty_chr <- rep(NA_character_, nrow(d))
@@ -5530,7 +5630,7 @@ server <- function(input, output, session) {
   output$plot_compare_phase <- renderPlotly({
     req(length(input$sponsor_filter) >= 2)
     use_pct <- isTRUE(input$compare_pct == "pct")
-    df <- filt() %>%
+    df <- sponsor_long(filt()) %>%
       filter(!is.na(phase), nzchar(str_trim(phase)),
              sponsor_label %in% input$sponsor_filter) %>%
       separate_rows(phase, sep = " / ") %>%
@@ -5563,7 +5663,7 @@ server <- function(input, output, session) {
   output$plot_compare_status <- renderPlotly({
     req(length(input$sponsor_filter) >= 2)
     use_pct <- isTRUE(input$compare_pct == "pct")
-    df <- filt() %>%
+    df <- sponsor_long(filt()) %>%
       filter(!is.na(status), sponsor_label %in% input$sponsor_filter) %>%
       count(sponsor_label, status) %>%
       group_by(sponsor_label) %>%
@@ -5591,7 +5691,7 @@ server <- function(input, output, session) {
   output$plot_compare_organ <- renderPlotly({
     req(length(input$sponsor_filter) >= 2)
     use_pct <- isTRUE(input$compare_pct == "pct")
-    df <- filt() %>%
+    df <- sponsor_long(filt()) %>%
       filter(!is.na(MEDDRA_organ_class),
              sponsor_label %in% input$sponsor_filter) %>%
       separate_rows(MEDDRA_organ_class, sep = " / ") %>%
@@ -5626,7 +5726,7 @@ server <- function(input, output, session) {
   output$plot_compare_country <- renderPlotly({
     req(length(input$sponsor_filter) >= 2)
     use_pct <- isTRUE(input$compare_pct == "pct")
-    df <- filt() %>%
+    df <- sponsor_long(filt()) %>%
       filter(!is.na(Member_state), sponsor_label %in% input$sponsor_filter) %>%
       separate_rows(Member_state, sep = " / ") %>%
       mutate(Member_state = str_trim(Member_state)) %>%
@@ -5660,7 +5760,7 @@ server <- function(input, output, session) {
   output$plot_compare_pip <- renderPlotly({
     req(length(input$sponsor_filter) >= 2)
     use_pct <- isTRUE(input$compare_pct == "pct")
-    df <- filt() %>%
+    df <- sponsor_long(filt()) %>%
       filter(!is.na(has_PIP), sponsor_label %in% input$sponsor_filter) %>%
       count(sponsor_label, has_PIP) %>%
       group_by(sponsor_label) %>%
@@ -5686,7 +5786,7 @@ server <- function(input, output, session) {
     req(length(input$sponsor_filter) >= 2)
     use_pct <- isTRUE(input$compare_pct == "pct")
     levels_part <- c("1-9", "10-99", "100-999", "1,000-9,999", "10,000+")
-    df <- filt() %>%
+    df <- sponsor_long(filt()) %>%
       filter(sponsor_label %in% input$sponsor_filter,
              !is.na(participants_n), is.finite(participants_n), participants_n > 0) %>%
       mutate(participant_size = case_when(
@@ -5716,7 +5816,7 @@ server <- function(input, output, session) {
 
   output$plot_compare_duration <- renderPlotly({
     req(length(input$sponsor_filter) >= 2)
-    df <- filt() %>%
+    df <- sponsor_long(filt()) %>%
       filter(sponsor_label %in% input$sponsor_filter,
              status == "Completed",
              !is.na(trial_duration_days), is.finite(trial_duration_days),
@@ -5737,7 +5837,7 @@ server <- function(input, output, session) {
   output$plot_compare_orphan <- renderPlotly({
     req(length(input$sponsor_filter) >= 2)
     use_pct <- isTRUE(input$compare_pct == "pct")
-    df <- filt() %>%
+    df <- sponsor_long(filt()) %>%
       filter(sponsor_label %in% input$sponsor_filter) %>%
       mutate(orphan_status = coalesce(is_orphan, "Unknown")) %>%
       count(sponsor_label, orphan_status) %>%
@@ -5761,7 +5861,7 @@ server <- function(input, output, session) {
     req(length(input$sponsor_filter) >= 2)
     use_pct <- isTRUE(input$compare_pct == "pct")
     levels_scope <- c("1", "2", "3-5", "6-9", "10+")
-    df <- filt() %>%
+    df <- sponsor_long(filt()) %>%
       filter(sponsor_label %in% input$sponsor_filter,
              !is.na(n_countries), is.finite(n_countries)) %>%
       mutate(trial_scope = case_when(
@@ -5793,7 +5893,7 @@ server <- function(input, output, session) {
 
   output$plot_compare_year <- renderPlotly({
     req(length(input$sponsor_filter) >= 2)
-    df <- filt() %>%
+    df <- sponsor_long(filt()) %>%
       filter(!is.na(submission_date_parsed),
              sponsor_label %in% input$sponsor_filter) %>%
       mutate(year = year(submission_date_parsed)) %>%
@@ -5814,7 +5914,7 @@ server <- function(input, output, session) {
   output$plot_compare_results <- renderPlotly({
     req(length(input$sponsor_filter) >= 2)
     use_pct <- isTRUE(input$compare_pct == "pct")
-    df <- filt() %>%
+    df <- sponsor_long(filt()) %>%
       filter(status == "Completed", !is.na(decision_date),
              sponsor_label %in% input$sponsor_filter) %>%
       { if ("has_results" %in% names(.))

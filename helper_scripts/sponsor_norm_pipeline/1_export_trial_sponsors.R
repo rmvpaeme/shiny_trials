@@ -95,10 +95,24 @@ extract_sponsor <- function(df) {
 out <- extract_sponsor(cache) %>%
   dplyr::distinct(`_id`, .keep_all = TRUE)
 
+# Joint sponsors: a string S_split.R decided names several sponsors becomes one
+# row per sponsor ("University of Edinburgh / NHS Lothian" -> two rows), with
+# the original kept in raw_sponsor_full. No decision file = no change.
+source(file.path(script_dir, "split_apply.R"))
+v2_dir <- Sys.getenv("SPONSOR_V2_DIR", unset = project_path("config", "sponsor_norm_v2"))
+splits <- sponsor_split_read(sponsor_split_path(v2_dir))
+n_trials <- nrow(out)
+out <- sponsor_split_apply(out, splits)
+if (!is.null(splits)) {
+  n_split <- dplyr::n_distinct(out$`_id`[out$raw_sponsor != out$raw_sponsor_full])
+  message(sprintf("Applied %d joint-sponsor split(s): %d trial(s) now have 2+ sponsor rows",
+                  nrow(splits), n_split))
+}
+
 readr::write_csv(out, out_path)
 message(sprintf(
-  "Wrote %d trial sponsor rows (%d unique sponsors, %d with commercial flag) to %s",
-  nrow(out),
+  "Wrote %d trial sponsor rows for %d trials (%d unique sponsors, %d with commercial flag) to %s",
+  nrow(out), n_trials,
   dplyr::n_distinct(out$raw_sponsor),
   sum(!is.na(out$is_commercial)),
   out_path

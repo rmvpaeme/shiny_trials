@@ -227,8 +227,8 @@ Pipeline-specific variables are listed in each pipeline's README.
 └── www/                     favicon, rendered preprocessing report
 ```
 
-Not in git: `data/` outputs, `HPC/` (HPC job scripts and job files; the repo
-is public), and the local notes in `AGENTS/`, `PLANS/` and `LEGACY/` (retired
+Not in git: `data/` outputs, `HPC/` (`hpcllm.conf` and the job files for the
+ugent-hpc-llm package; the repo is public), and the local notes in `AGENTS/`, `PLANS/` and `LEGACY/` (retired
 scripts).
 
 ---

@@ -33,8 +33,11 @@
 # Environment (host)
 #   HPC_CYCLE_ENABLED=1        required, else this script exits 0 immediately
 #   HPC_SSH_HOST               ssh_config alias for the VSC login node (required)
-#   HPC_REMOTE_DIR             folder holding run_norm.pbs on the HPC
-#                              (default: $VSC_DATA_VO_USER/rshiny_norm, resolved remotely)
+#   HPCLLM_BIN                 the ugent-hpc-llm CLI (default: hpcllm on PATH). All HPC
+#                              traffic (copy, qsub, status, fetch) goes through it, with
+#                              $HOST_DIR/hpcllm.conf as the project config.
+#   HPC_REMOTE_DIR             project folder on the HPC
+#                              (default: $VSC_DATA_VO_USER/<PROJECT from hpcllm.conf>)
 #   HPC_CLUSTER                default litleo
 #   HPC_CYCLE_WEEKDAY          1-7 (Mon-Sun) a new cycle may start; default 1
 #   HPC_INSTANCE               docker container name (default rstudio-rstudio-1)
@@ -83,43 +86,40 @@ case "$PERM" in
     *) fail "the HPC key must be mode 600/400 and owned by $(id -un) (is: $PERM)" ;;
 esac
 
-SSH_OPTS=(-o BatchMode=yes -o ConnectTimeout=30 -o ServerAliveInterval=30)
-remote() { ssh "${SSH_OPTS[@]}" "$HPC_SSH_HOST" "bash -lc $(printf '%q' "$1")"; }
-export RSYNC_RSH="ssh ${SSH_OPTS[*]}"
 in_container() {
     docker exec -e LLM_HPC_DIR="$CONTAINER_DIR" -e LLM_BACKEND=hpc "$HPC_INSTANCE" \
         Rscript "$CONTAINER_REPO/helper_scripts/llm_norm/hpc_cycle.R" "$@"
 }
 
-remote true || fail "cannot reach $HPC_SSH_HOST (VSC firewall whitelist for this server's IP?)"
-if [ -z "${HPC_REMOTE_DIR:-}" ]; then
-    VO="$(remote 'echo "${VSC_DATA_VO_USER:-${VSC_DATA:-}}"' | tail -1)"
-    [ -n "$VO" ] || fail "cannot resolve the VO data folder on the HPC; set HPC_REMOTE_DIR"
-    HPC_REMOTE_DIR="$VO/rshiny_norm"
-fi
-[[ "$HPC_REMOTE_DIR" =~ ^/[A-Za-z0-9._/-]+$ ]] || fail "HPC_REMOTE_DIR is not a plain absolute path"
-case "$HPC_REMOTE_DIR" in */sparc_llm|*/sparc_llm/*) fail "HPC_REMOTE_DIR must not be inside sparc_llm" ;; esac
-remote "test -f '$HPC_REMOTE_DIR/run_norm.pbs'" ||
-    fail "no run_norm.pbs in $HPC_REMOTE_DIR — run HPC/push_and_submit.sh --push-only from the Mac once"
+# ── The HPC side: ugent-hpc-llm ───────────────────────────────────────────────
+# hpcllm copies jobs (never results/ or items.rds: PUSH_EXCLUDES in the conf),
+# submits on the cluster, checks completion and fetches results. It writes on
+# the HPC only inside the project folder and never deletes. It connects with
+# the same alias, in batch mode (no password prompt, no ssh multiplexing).
+HPCLLM_BIN="${HPCLLM_BIN:-hpcllm}"
+command -v "$HPCLLM_BIN" >/dev/null || fail "hpcllm not found (install ugent-hpc-llm, or set HPCLLM_BIN)"
+[ -f "$HOST_DIR/hpcllm.conf" ] || fail "no $HOST_DIR/hpcllm.conf — copy the project's HPC/hpcllm.conf there"
+export HPC_HOST="$HPC_SSH_HOST" CLUSTER="$HPC_CLUSTER" HPCLLM_NO_CONTROLMASTER=1 \
+       HPCLLM_SSH_OPTS="-o BatchMode=yes -o ConnectTimeout=30 -o ServerAliveInterval=30"
+[ -n "${HPC_REMOTE_DIR:-}" ] && export REMOTE_DIR="$HPC_REMOTE_DIR"
+hpcllm() { "$HPCLLM_BIN" -C "$HOST_DIR" "$@"; }
+
+ssh -o BatchMode=yes -o ConnectTimeout=30 "$HPC_SSH_HOST" true ||
+    fail "cannot reach $HPC_SSH_HOST (VSC firewall whitelist for this server's IP?)"
 
 # Push the job list of a cycle's current stage and submit ONE job for all of it.
 # Sets JID (empty when the stage has nothing to run). Not called in $(...): a
-# fail() inside a subshell would not stop this script.
-submit_stage() {   # $1 = cycle
+# fail() inside a subshell would not stop this script. $2 = 1 when resubmitting
+# a stage whose job is known to be gone (FORCE past the lock it left behind).
+submit_stage() {   # $1 = cycle, $2 = force
     local jobs_file="$HOST_DIR/cycles/$1.jobs" tags=() t out
     JID=""
     while read -r t; do [ -n "$t" ] && tags+=("$t"); done < "$jobs_file"
     [ ${#tags[@]} -eq 0 ] && return 0
-    for t in "${tags[@]}"; do
-        rsync -a --exclude 'results/' --exclude 'items.rds' \
-            "$HOST_DIR/jobs/$t/" "$HPC_SSH_HOST:$HPC_REMOTE_DIR/jobs/$t/" ||
-            fail "rsync of job $t failed"
-    done
-    local joined; joined="$(IFS=:; echo "${tags[*]}")"
-    out="$(remote "cd '$HPC_REMOTE_DIR' && module swap cluster/$HPC_CLUSTER >/dev/null 2>&1 && qsub -v TAGS=$joined run_norm.pbs")" ||
-        fail "qsub failed: $out"
+    if [ "${2:-0}" = 1 ]; then out="$(FORCE=1 hpcllm submit "${tags[@]}" 2>&1)"
+    else out="$(hpcllm submit "${tags[@]}" 2>&1)"; fi || fail "hpcllm submit failed: $out"
     JID="$(printf '%s\n' "$out" | tail -1 | tr -d '[:space:]')"
-    [ -n "$JID" ] || fail "qsub returned no job id"
+    [[ "$JID" =~ ^[0-9]+ ]] || fail "hpcllm submit returned no job id: $out"
 }
 r_stage() { grep -o '"stage": *"[a-z]*"' "$HOST_DIR/cycles/$1.json" 2>/dev/null | sed 's/.*"\([a-z]*\)"$/\1/'; }
 # Advance through stages that have nothing to run, then submit the first that does.
@@ -136,22 +136,22 @@ stage_complete() {   # $1 = cycle
     local t
     while read -r t; do
         [ -n "$t" ] || continue
-        remote "ls '$HPC_REMOTE_DIR/jobs/$t/results/'complete*.json >/dev/null 2>&1" || return 1
+        hpcllm complete "$t" >/dev/null 2>&1 || return 1
     done < "$HOST_DIR/cycles/$1.jobs"
     return 0
 }
 fetch_stage() {      # $1 = cycle
-    local t
-    while read -r t; do
-        [ -n "$t" ] || continue
-        mkdir -p "$HOST_DIR/jobs/$t/results"
-        rsync -a "$HPC_SSH_HOST:$HPC_REMOTE_DIR/jobs/$t/results/" "$HOST_DIR/jobs/$t/results/" ||
-            fail "fetching results of $t failed"
-    done < "$HOST_DIR/cycles/$1.jobs"
+    local tags=() t
+    while read -r t; do [ -n "$t" ] && tags+=("$t"); done < "$HOST_DIR/cycles/$1.jobs"
+    [ ${#tags[@]} -eq 0 ] && return 0
+    hpcllm fetch "${tags[@]}" || fail "fetching results of ${tags[*]} failed"
+    for t in "${tags[@]}"; do
+        ls "$HOST_DIR/jobs/$t/results/"complete*.json >/dev/null 2>&1 || fail "results of $t did not arrive"
+    done
 }
 job_running() {      # $1 = qsub job id
-    [ -n "$1" ] || return 1
-    remote "module swap cluster/$HPC_CLUSTER >/dev/null 2>&1; qstat '$1' 2>/dev/null | grep -q '$1'"
+    [ -n "$1" ] && [ "$1" != "-" ] || return 1
+    hpcllm running "$1" >/dev/null 2>&1
 }
 save_state() { echo "$1 $2 ${3:--} $(date +%s)" > "$STATE"; }
 
@@ -182,7 +182,9 @@ if ! stage_complete "$CYCLE"; then
     TRIES="$(cat "$HOST_DIR/cycles/$CYCLE.tries" 2>/dev/null || echo 0)"
     [ "$TRIES" -ge 3 ] && fail "cycle $CYCLE: stage incomplete after $TRIES resubmissions"
     echo $((TRIES + 1)) > "$HOST_DIR/cycles/$CYCLE.tries"
-    submit_stage "$CYCLE"
+    # The scheduler no longer lists the job, so a RUNNING lock it left behind
+    # (walltime kill) is stale: FORCE past it.
+    submit_stage "$CYCLE" 1
     save_state "$CYCLE" running "$JID"
     say "cycle $CYCLE: stage incomplete, resubmitted as $JID"; exit 0
 fi
