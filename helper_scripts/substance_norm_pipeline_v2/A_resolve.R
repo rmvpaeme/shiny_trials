@@ -51,6 +51,10 @@ source(pp("helper_scripts", "substance_norm_pipeline_v2", "substance_common.R"),
 args <- commandArgs(trailingOnly = TRUE)
 refresh_chembl <- "--refresh-chembl" %in% args
 refresh_epar   <- "--refresh-epar"   %in% args
+# Fetches ChEMBL's INN synonyms (syn_type "INN") into chembl_inn_cache.csv, the
+# source of the EU-name renames (see eu_name_map). Needs network; nothing else
+# is fetched or rebuilt, and the run then continues as usual.
+refresh_inn    <- "--refresh-chembl-inn" %in% args
 # Applies manual_overrides.csv to the EXISTING registry and exits. The full
 # rebuild below is destructive once B and C have run, so overrides need a way in
 # that does not go through it.
@@ -70,6 +74,7 @@ DATA_DIR <- Sys.getenv("DATA_DIR",         unset = pp("data"))
 
 RAW_PATH      <- file.path(DATA_DIR, "trial_substances_raw.csv")
 CHEMBL_CACHE  <- file.path(V2_DIR, "chembl_cache.csv")
+INN_CACHE     <- file.path(V2_DIR, "chembl_inn_cache.csv")
 EPAR_CACHE    <- file.path(V2_DIR, "epar_cache.csv")
 REG_PATH      <- file.path(V2_DIR, "registry.csv")
 ASG_PATH      <- file.path(V2_DIR, "assignments.csv")
@@ -95,33 +100,63 @@ INN_PATH <- pp("helper_scripts", "substance_norm_pipeline_v2", "inn_names.csv")
 
 # EU NAMES WIN (user decision 2026-12-05: Paracetamol, not Acetaminophen).
 # Two sources, the hand-made file last so it has the final word:
-#   1. ChEMBL's BAN where the canonical is a USAN and the substance has exactly
-#      one BAN. British Approved Names are harmonised with the INN, so this is
-#      the EU name: Rifampin -> Rifampicin, Thioguanine -> Tioguanine,
-#      Tromethamine -> Trometamol, Phytonadione -> Phytomenadione. Measured on
-#      the live registry: 152 entities. Only USAN canonicals are touched, so a
-#      salt pref_name whose BAN is the base is left to the salt rollup.
-#   2. inn_names.csv (ChEMBL pref_name -> INN), for what the BAN does not cover.
+#   1. ChEMBL's INN synonym (chembl_inn_cache.csv, --refresh-chembl-inn) where
+#      the canonical is a USAN and the molecule has exactly one INN: Rifampin ->
+#      Rifampicin, Albuterol -> Salbutamol, Thioguanine -> Tioguanine.
+#      NOT the BAN: tried first and rejected 2026-12-05, because older BANs are
+#      not the INN (Ribavirin -> Tribavirin, Deferoxamine -> Desferrioxamine,
+#      Asparaginase -> Colaspase, Mitoxantrone -> Mitozantrone).
+#   2. inn_names.csv (ChEMBL pref_name -> INN), for what ChEMBL does not cover.
 # Components of a combination are renamed too ("betamethasone|calcipotriene" ->
 # "betamethasone|calcipotriol") and re-sorted. The USAN stays in the alias
 # table, so a minted "Rifampin" still snaps onto the renamed entity.
 eu_name_map <- function() {
   m <- character()
-  if (file.exists(CHEMBL_CACHE)) {
+  if (file.exists(INN_CACHE) && file.exists(CHEMBL_CACHE)) {
     ch <- read_csv(CHEMBL_CACHE, show_col_types = FALSE, progress = FALSE,
                    col_types = cols(.default = "c"))
     usan <- unique(ch$alias_clean[ch$alias_type %in% "usan"])
-    ban <- ch |> filter(alias_type %in% "ban", substance_clean %in% usan) |>
-      group_by(substance_clean) |> filter(n_distinct(alias_clean) == 1L) |> ungroup() |>
-      distinct(substance_clean, alias_clean) |> filter(alias_clean != substance_clean)
-    m <- setNames(display_substance(ban$alias_clean), fold1(ban$substance_clean))
+    inn <- read_csv(INN_CACHE, show_col_types = FALSE, progress = FALSE,
+                    col_types = cols(.default = "c")) |>
+      filter(substance_clean %in% usan) |>
+      group_by(substance_clean) |> filter(n_distinct(inn_clean) == 1L) |> ungroup() |>
+      distinct(substance_clean, inn_clean) |> filter(inn_clean != substance_clean)
+    m <- setNames(display_substance(inn$inn_clean), fold1(inn$substance_clean))
+  } else if (!file.exists(INN_CACHE)) {
+    message("NOTE: no chembl_inn_cache.csv (fetch with --refresh-chembl-inn): EU names from inn_names.csv only")
   }
   if (file.exists(INN_PATH)) {
-    inn <- read_csv(INN_PATH, show_col_types = FALSE, progress = FALSE) |>
+    x <- read_csv(INN_PATH, show_col_types = FALSE, progress = FALSE) |>
       filter(!is.na(chembl_pref_name), !is.na(inn), nzchar(trimws(inn)))
-    m[fold1(inn$chembl_pref_name)] <- inn$inn
+    m[fold1(x$chembl_pref_name)] <- x$inn
   }
   m
+}
+
+fetch_chembl_inn <- function() {
+  suppressPackageStartupMessages(library(httr2))
+  url <- "https://www.ebi.ac.uk/chembl/api/data/molecule"
+  page <- function(offset) {
+    httr2::request(url) |>
+      httr2::req_url_query(format = "json", limit = 1000, offset = offset, max_phase__gte = 1,
+                           only = "pref_name,molecule_synonyms") |>
+      httr2::req_timeout(120) |> httr2::req_retry(max_tries = 3) |>
+      httr2::req_perform() |> httr2::resp_body_json()
+  }
+  first <- page(0); total <- first$page_meta$total_count
+  offsets <- seq(0, total - 1, by = 1000)
+  message(sprintf("ChEMBL INN synonyms: %d molecules, %d pages", total, length(offsets)))
+  rows <- lapply(offsets, function(o) {
+    mols <- if (o == 0) first$molecules else { Sys.sleep(0.1); page(o)$molecules }
+    purrr::map_dfr(mols, function(m) {
+      if (is.null(m$pref_name) || !length(m$molecule_synonyms)) return(NULL)
+      inn <- unlist(lapply(m$molecule_synonyms, function(s)
+        if (identical(s$syn_type, "INN")) s$molecule_synonym else NULL))
+      if (!length(inn)) return(NULL)
+      tibble(substance_clean = clean_substance(m$pref_name), inn_clean = clean_substance(inn))
+    })
+  })
+  bind_rows(rows) |> distinct()
 }
 
 apply_inn_names <- function(reg) {
@@ -130,7 +165,14 @@ apply_inn_names <- function(reg) {
   eu_of <- function(canon) {
     k <- fold1(canon)
     if (!is.na(map[k])) return(unname(map[k]))
-    if (!grepl("|", k, fixed = TRUE)) return(NA_character_)
+    if (!grepl("|", k, fixed = TRUE)) {
+      # A salt of a renamed base follows its base ("Albuterol sulfate" ->
+      # "Salbutamol sulfate"), so the salt rollup still finds the base.
+      m <- str_match(k, salt_pattern)
+      b <- str_squish(m[, 2])
+      if (!is.na(b) && !is.na(map[b])) return(display_substance(paste(tolower(map[[b]]), m[, 3])))
+      return(NA_character_)
+    }
     parts <- strsplit(k, "|", fixed = TRUE)[[1L]]
     hit <- !is.na(map[parts])
     if (!any(hit)) return(NA_character_)
@@ -434,6 +476,11 @@ load_or_fetch <- function(path, refresh, fetcher, label) {
   }
 }
 
+if (refresh_inn) {
+  x <- fetch_chembl_inn()
+  write_csv(x, INN_CACHE, na = "", eol = "\n")
+  message(sprintf("ChEMBL INN: cached %d pref_name -> INN rows to %s", nrow(x), basename(INN_CACHE)))
+}
 chembl <- load_or_fetch(CHEMBL_CACHE, refresh_chembl, fetch_chembl, "ChEMBL")
 epar   <- load_or_fetch(EPAR_CACHE,   refresh_epar,   fetch_epar,   "EPAR")
 

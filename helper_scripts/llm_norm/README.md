@@ -255,8 +255,9 @@ beats both; `check_priority.R` proves it after every import, against a snapshot
 taken right after A_resolve:
 
 ```bash
-Rscript $U/A_resolve.R                                      # EU names: USAN -> BAN/INN
+Rscript $U/A_resolve.R --refresh-chembl-inn                 # EU names: USAN -> ChEMBL INN (network once)
 Rscript helper_scripts/llm_norm/hpc_fresh_state.R --domain=substance --restore-human --to=$SUBSTANCE_V2_DIR
+Rscript $U/D_consolidate.R --rollup --apply                 # deterministic: before any model sees a slate
 Rscript $U/check_priority.R --snapshot=$SUBSTANCE_V2_DIR/A_snapshot.csv   # read human_pin_conflicts.csv
 CHK="Rscript $U/check_priority.R --against=$SUBSTANCE_V2_DIR/A_snapshot.csv"
 Rscript $U/audit_synonyms.R   # on $REF/substance first: the Claude baseline to beat

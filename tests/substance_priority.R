@@ -143,27 +143,34 @@ check(is.na(dd$registry$merged_into[dd$registry$entity_id == e_met]) &&
 check(!is.na(dd$registry$merged_into[dd$registry$entity_id == e_mod2]),
       "model 'Acetaminophen' is merged into registry Paracetamol by the snap")
 
-cat("\n== EU names (BAN for a USAN canonical, inn_names.csv last) ==\n")
-CHEMBL_CACHE <- file.path(tmp, "chembl_cache.csv")
+cat("\n== EU names (ChEMBL INN for a USAN canonical, inn_names.csv last) ==\n")
+CHEMBL_CACHE <- file.path(tmp, "chembl_cache.csv"); INN_CACHE <- file.path(tmp, "chembl_inn_cache.csv")
 write_csv(tribble(
   ~alias_clean, ~substance_clean, ~alias_type, ~source,
-  "rifampin", "rifampin", "usan", "chembl",        "rifampicin", "rifampin", "ban", "chembl",
-  "calcipotriene", "calcipotriene", "usan", "chembl", "calcipotriol", "calcipotriene", "ban", "chembl",
-  "cyclosporine", "cyclosporine", "usan", "chembl", "ciclosporin", "cyclosporine", "ban", "chembl",
+  "rifampin", "rifampin", "usan", "chembl",          "rifampicin", "rifampin", "ban", "chembl",
+  "calcipotriene", "calcipotriene", "usan", "chembl", "cyclosporine", "cyclosporine", "usan", "chembl",
+  "ribavirin", "ribavirin", "usan", "chembl",        "tribavirin", "ribavirin", "ban", "chembl",
+  "asparaginase", "asparaginase", "usan", "chembl",  "colaspase", "asparaginase", "ban", "chembl",
   "megestrol", "megestrol acetate", "ban", "chembl"), CHEMBL_CACHE)
+write_csv(tribble(
+  ~substance_clean, ~inn_clean,
+  "rifampin", "rifampicin", "calcipotriene", "calcipotriol", "cyclosporine", "ciclosporin",
+  "ribavirin", "ribavirin", "megestrol acetate", "megestrol"), INN_CACHE)
 script_fun(pp("helper_scripts", "substance_norm_pipeline_v2", "A_resolve.R"), "eu_name_map")
 script_fun(pp("helper_scripts", "substance_norm_pipeline_v2", "A_resolve.R"), "apply_inn_names")
 r4 <- registry_empty()
 for (cn in c("Rifampin", "Betamethasone|calcipotriene", "Cyclosporine", "Ciclosporin",
-             "Megestrol acetate", "Acetaminophen"))
+             "Megestrol acetate", "Acetaminophen", "Ribavirin", "Asparaginase", "Rifampin sodium"))
   r4 <- registry_add(r4, canonical = cn, decided_by = "registry", confidence = 1)$registry
 r4 <- suppressMessages(apply_inn_names(r4))
 lv <- registry_live(r4)$canonical
-check("Rifampicin" %in% lv && !"Rifampin" %in% lv, "USAN canonical renamed to its BAN: Rifampin -> Rifampicin")
+check("Rifampicin" %in% lv && !"Rifampin" %in% lv, "USAN canonical renamed to its INN: Rifampin -> Rifampicin")
 check("Betamethasone|calcipotriol" %in% lv, "combination component renamed: calcipotriene -> calcipotriol")
 check(!"Cyclosporine" %in% lv && sum(lv == "Ciclosporin") == 1L, "rename onto an existing INN entity merges")
-check("Megestrol acetate" %in% lv, "a non-USAN salt pref_name is left to the salt rollup")
+check("Megestrol acetate" %in% lv, "a non-USAN pref_name is left alone (salt rollup's job)")
+check("Ribavirin" %in% lv && "Asparaginase" %in% lv, "an old BAN is never used (no Tribavirin, no Colaspase)")
 check("Paracetamol" %in% lv, "inn_names.csv still applies (Acetaminophen -> Paracetamol)")
+check("Rifampicin sodium" %in% lv, "a salt follows its renamed base (Rifampin sodium -> Rifampicin sodium)")
 
 cat("\n== L2: the snap ladder ==\n")
 sn <- snap_names(c("Acetaminophen", "Metformin HCl", "Paracetamol 500 mg film-coated tablets",

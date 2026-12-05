@@ -60,10 +60,13 @@ otherwise become a second entity. Four layers stop that:
 `check_priority.R` fails if a model entity is still a deterministic synonym.
 
 **EU names.** This is an EU corpus: the canonical is the INN as used in the EU.
-A_resolve renames a ChEMBL USAN canonical to its BAN, which is harmonised with
-the INN (Rifampin → Rifampicin, Tromethamine → Trometamol), including the
-components of combinations. `inn_names.csv` has the last word. The USAN stays
-an alias, so a minted "Rifampin" still snaps.
+A_resolve renames a ChEMBL USAN canonical to ChEMBL's INN synonym
+(`chembl_inn_cache.csv`, fetched with `--refresh-chembl-inn`): Rifampin →
+Rifampicin, Albuterol → Salbutamol. Salts follow their base (Albuterol sulfate →
+Salbutamol sulfate), and combination components are renamed too.
+`inn_names.csv` has the last word. Not the BAN: older BANs are not the INN
+(Ribavirin → Tribavirin, Deferoxamine → Desferrioxamine). The USAN stays an
+alias, so a minted "Rifampin" still snaps.
 
 ## Outputs
 
@@ -125,8 +128,8 @@ weekly HPC cycle then runs `B_assign` → `C_mint` → `--materialise` on them. 
 - `manual_overrides.csv` — strings a model cannot process (the Anthropic API's
   bio-safety classifier refuses some vaccine, toxin and poliovirus names), and
   drug-class names that name no substance.
-- `inn_names.csv` — ChEMBL pref_name → INN renames the BAN rule does not cover
-  (and overrides it).
+- `inn_names.csv` — ChEMBL pref_name → INN renames the ChEMBL INN rule does not
+  cover, or gets wrong (it overrides it; e.g. ChEMBL's former INN "tomoxetine").
 
 Both are meant to stay short. If either grows past a few dozen rows, something
 systematic is missing.

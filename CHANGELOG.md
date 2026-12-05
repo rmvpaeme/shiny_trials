@@ -99,9 +99,9 @@
   strength/form stripped, salt stripped, USAN → INN, and punctuation/spacing
   only. Combinations are snapped per component. There is no edit-distance rule:
   on the Claude state even one edit joined different drugs (linolenic /
-  linoleic acid, Pertactin / Periactin). On the current Claude state, ~150
-  model entities (~245 strings) were synonyms of registry entities by these
-  rules.
+  linoleic acid, Pertactin / Periactin). On the current Claude state, 40
+  model entities (54 strings) were synonyms of registry entities by these
+  rules, and 109 combinations differed only in component names.
 - **C_mint prompt v4** (`substance-mint-v4`) shows each block a numbered list
   of reference substances, and a cluster that is one of them answers
   `ref_index`. The registry name then votes exactly.
@@ -112,11 +112,16 @@
   `C_mint --materialise` applies the choices before the snap.
 - **D_consolidate (substances)** also pairs a model entity with a registry
   entity's aliases ("Dafalgan" → Paracetamol).
-- **EU names win.** A_resolve renames a ChEMBL USAN canonical to its BAN
-  (harmonised with the INN): Rifampin → Rifampicin, Tromethamine →
-  Trometamol, Phytonadione → Phytomenadione; 152 entities. This also covers
-  combination components. `inn_names.csv` keeps the last word. The mint and
-  adjudication prompts ask for the EU INN.
+- **EU names win.** A_resolve renames a ChEMBL USAN canonical to ChEMBL's INN
+  synonym (new `chembl_inn_cache.csv`, `--refresh-chembl-inn`): Rifampin →
+  Rifampicin, Albuterol → Salbutamol, Thioguanine → Tioguanine; 348 entities on
+  the rebuild corpus. Salts follow their base, and combination components are
+  renamed too. The BAN was tried first and dropped, because older BANs are not
+  the INN (Ribavirin → Tribavirin). `inn_names.csv` keeps the last word (new
+  row: Atomoxetine hydrochloride → Atomoxetine). The mint and adjudication
+  prompts ask for the EU INN.
+- The substance rebuild recipe applies the deterministic salt rollup right
+  after A_resolve, so model slates show the INN base.
 - New read-only tools: `check_priority.R` (snapshot after A_resolve; fails
   if a deterministic or human string moved, a rejected string got assigned, or
   a model entity is a registry synonym) and `audit_synonyms.R` (model entities

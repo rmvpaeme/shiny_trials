@@ -122,7 +122,7 @@ to <- normalizePath(to)
 if (identical(from, to)) stop("--from and --to are the same directory", call. = FALSE)
 
 # Reference data and the spend log carry over; every model cache does not.
-carry <- c("llm_spend.csv", "chembl_cache.csv", "epar_cache.csv")
+carry <- c("llm_spend.csv", "chembl_cache.csv", "epar_cache.csv", "chembl_inn_cache.csv")
 for (f in carry) if (file.exists(file.path(from, f))) file.copy(file.path(from, f), file.path(to, f))
 
 raw_col <- if (domain == "sponsor") "raw_sponsor" else "raw_substance"
