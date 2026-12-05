@@ -47,7 +47,8 @@
   GlaxoSmithKline, MSD / Merck Sharp & Dohme, …), as input for fixed canonicals
   in the next mint prompt.
 - **Thinking is set per HPC pass** (`llm_hpc_export(thinking = )`, written to
-  job.json `sampling`): on for the split, off for both mints, and left to
+  job.json `sampling`): on for the split, off for both mints and the
+  adjudication, and left to
   `HPC/hpcllm.conf` (on) for the other passes. On the same 20 sponsor mint
   blocks, thinking took 13× longer, cut off 62 of 144 answers and left the 3
   hardest blocks (MSD, London, the Italian cancer institutes) without an
@@ -76,7 +77,7 @@
   `tests/sponsor_joint_split.R`.
 - **Disputed mint names are adjudicated by the model.** New pass
   `B2_adjudicate.R` (HPC) takes the strings whose mint name had fewer than 3 of
-  5 votes or a tie and asks the model to choose, with thinking on, among the
+  5 votes or a tie and asks the model to choose, with thinking off, among the
   names the runs proposed and the nearest names already in use (or 0 to keep
   the mint's answer). Strings the runs named identically are one question: the
   15 disputed strings of the 20 largest blocks are 9 questions, the 366 of the

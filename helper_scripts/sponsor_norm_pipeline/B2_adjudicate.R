@@ -17,7 +17,7 @@
 #      clusters of the same prompt version, plus the live registry), found by
 #      C_assign's retrieval, each shown with an example string,
 # and the answer is a candidate number, or 0 for none of them. Five runs with
-# thinking on (the requests are short), and the usual vote: a choice needs 3 of
+# thinking off (see THINKING below), and the usual vote: a choice needs 3 of
 # 5 and no tie; otherwise the mint's answer stands and the string stays in the
 # review queue. Confidence is AGREEMENT ONLY (user decision 2026-12-03): the
 # agreeing runs over the runs that answered, so a cut-off run does not count
@@ -33,7 +33,7 @@
 #
 # Usage
 #   Rscript .../B2_adjudicate.R --dry-run [--limit=N]       # list groups and candidates
-#   Rscript .../B2_adjudicate.R --hpc-export=<tag> [--limit=N] [--thinking=off]
+#   Rscript .../B2_adjudicate.R --hpc-export=<tag> [--limit=N] [--thinking=on]
 #   Rscript .../B2_adjudicate.R --hpc-import=<tag>
 #   then: Rscript .../C_assign.R --materialise             # applies the decisions
 #   --blocks=<csv> as in B_mint (trial counts per string; optional here)
@@ -70,9 +70,13 @@ arg_value <- function(flag, default = NA_character_) {
 }
 dry_run <- "--dry-run" %in% args
 limit   <- suppressWarnings(as.integer(arg_value("--limit")))
-# Thinking on by default; --thinking=off exists to compare (2026-12-03: on took
-# 6.4 h for 162 requests and cut off 8% of the answers).
-THINKING <- arg_value("--thinking", "on")
+# Thinking OFF by default (user decision 2026-12-05). Measured on the same 171
+# questions: on took 6.4 h for 162 of them and cut off 8% of the answers; off
+# took 16 min with none cut off and chose the same name on 110 of 171. Where they
+# differed, on won a few university-vs-hospital and rename cases and off won the
+# cases on abstained on or broke a rule ('Unknown Institution'). --thinking=on
+# stays for comparisons.
+THINKING <- arg_value("--thinking", "off")
 if (!THINKING %in% c("on", "off")) stop("--thinking must be on or off", call. = FALSE)
 hpc     <- llm_hpc_flags(args)
 
@@ -82,7 +86,7 @@ if (!dry_run && !hpc$any) {
 
 MODEL_ID       <- LLM_HPC_MODEL_ID
 PROMPT_VERSION <- "sponsor-adjudicate-v1"
-MAX_TOKENS     <- 2048L    # the JSON; the HPC floor adds room for thinking
+MAX_TOKENS     <- 2048L    # the JSON; with --thinking=on the HPC floor (16384) applies
 MAX_STRINGS    <- 15L      # strings shown per request (a group can be larger)
 MAX_RUN_NAMES  <- 6L
 MAX_ESTABLISHED <- 6L
