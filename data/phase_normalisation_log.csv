@@ -1,0 +1,29 @@
+"register","raw","normalised","n_trials","changed"
+"CTIS","Therapeutic exploratory (Phase II)","Phase II",3795,TRUE
+"CTIS","Therapeutic confirmatory  (Phase III)","Phase III",3612,TRUE
+"CTIS","Therapeutic use (Phase IV)","Phase IV",1302,TRUE
+"CTIS","Human Pharmacology (Phase I)-  Other","Phase I",1174,TRUE
+"CTIS","Human Pharmacology (Phase I)- First administration to humans","Phase I",886,TRUE
+"CTIS","Phase I and Phase II (Integrated)- Other","Phase I / Phase II",674,TRUE
+"CTIS","Phase I and Phase II (Integrated)- First administration to humans","Phase I / Phase II",496,TRUE
+"CTIS","Phase II and Phase III (Integrated)","Phase II / Phase III",430,TRUE
+"CTIS","Human Pharmacology (Phase I)- Bioequivalence Study","Phase I",334,TRUE
+"CTIS","Phase III and phase IV (Integrated)","Phase III / Phase IV",230,TRUE
+"CTIS","Phase I and Phase II (Integrated)- Bioequivalence Study","Phase I / Phase II",13,TRUE
+"CTIS",NA,NA,2,FALSE
+"EUCTR","Phase II","Phase II",15228,FALSE
+"EUCTR","Phase III","Phase III",11967,FALSE
+"EUCTR","Phase IV","Phase IV",9027,FALSE
+"EUCTR","Phase I / Phase II","Phase I / Phase II",1587,FALSE
+"EUCTR","Phase II / Phase III","Phase II / Phase III",546,FALSE
+"EUCTR","Phase I","Phase I",384,FALSE
+"EUCTR","Phase III / Phase IV","Phase III / Phase IV",133,FALSE
+"EUCTR",NA,NA,75,FALSE
+"EUCTR","Phase I / Phase IV","Phase I / Phase IV",54,FALSE
+"EUCTR","Phase I / Phase III","Phase I / Phase III",33,FALSE
+"EUCTR","Phase II / Phase IV","Phase II / Phase IV",27,FALSE
+"EUCTR","Phase I / Phase II / Phase III","Phase I / Phase II / Phase III",18,FALSE
+"EUCTR","Phase II / Phase III / Phase IV","Phase II / Phase III / Phase IV",4,FALSE
+"EUCTR","Phase I / Phase II / Phase IV","Phase I / Phase II / Phase IV",2,FALSE
+"EUCTR","Phase I / Phase III / Phase IV","Phase I / Phase III / Phase IV",2,FALSE
+"EUCTR","Phase I / Phase II / Phase III / Phase IV","Phase I / Phase II / Phase III / Phase IV",1,FALSE

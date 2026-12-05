@@ -1,0 +1,86 @@
+"register","raw","normalised","n_trials","changed"
+"CTIS","Ended","Completed",4303,TRUE
+"CTIS","Ongoing, recruiting","Ongoing",3976,TRUE
+"CTIS","Ongoing, recruitment ended","Ongoing",2239,TRUE
+"CTIS","Authorised, recruitment pending","Ongoing",1344,TRUE
+"CTIS","Authorised, recruiting","Ongoing",825,TRUE
+"CTIS","Not authorised","Not Authorised",123,TRUE
+"CTIS","Temporarily halted","Ongoing",118,TRUE
+"CTIS","Expired","Not Authorised",10,TRUE
+"CTIS","Under evaluation","Unknown",3,TRUE
+"CTIS","Cancelled","Not Authorised",2,TRUE
+"CTIS","Suspended","Ongoing",2,TRUE
+"CTIS","Authorised / Authorised / Authorised / Authorised / Authorised","Ongoing",1,TRUE
+"CTIS","Authorised / Authorised / Authorised / Authorised / Authorised / Authorised / Authorised / Authorised / Authorised / Authorised / Authorised / Authorised / Authorised / Authorised / Authorised / Authorised / Authorised / Authorised / Authorised / Authorised / Authorised / Authorised / Authorised / Authorised / Authorised / Authorised / Authorised / Authorised / Authorised / Authorised / Authorised / Authorised","Ongoing",1,TRUE
+"CTIS","Revoked","Not Authorised",1,TRUE
+"EUCTR","Completed","Completed",23665,FALSE
+"EUCTR","Prematurely Ended","Completed",4917,TRUE
+"EUCTR","Ongoing","Unknown",4197,TRUE
+"EUCTR","Completed / Prematurely Ended","Completed",2702,TRUE
+"EUCTR","GB - no longer in EU/EEA","Administrative",864,TRUE
+"EUCTR","Completed / GB - no longer in EU/EEA","Completed",649,TRUE
+"EUCTR","Completed / Ongoing","Completed",626,TRUE
+"EUCTR","Completed / GB - no longer in EU/EEA / Ongoing","Completed",302,TRUE
+"EUCTR","Completed / GB - no longer in EU/EEA / Prematurely Ended","Completed",253,TRUE
+"EUCTR","Completed / Ongoing / Prematurely Ended","Completed",163,TRUE
+"EUCTR",NA,"Unknown",120,FALSE
+"EUCTR","Completed / GB - no longer in EU/EEA / Ongoing / Prematurely Ended","Completed",82,TRUE
+"EUCTR","Ongoing / Prematurely Ended","Completed",81,TRUE
+"EUCTR","GB - no longer in EU/EEA / Prematurely Ended","Completed",71,TRUE
+"EUCTR","Completed / Prematurely Ended / Temporarily Halted","Completed",43,TRUE
+"EUCTR","Temporarily Halted","Unknown",42,TRUE
+"EUCTR","Completed / Temporarily Halted","Completed",38,TRUE
+"EUCTR","Completed / Not Authorised","Completed",24,TRUE
+"EUCTR","Completed / Restarted","Completed",18,TRUE
+"EUCTR","GB - no longer in EU/EEA / Ongoing","Unknown",17,TRUE
+"EUCTR","Restarted","Unknown",16,TRUE
+"EUCTR","Prematurely Ended / Temporarily Halted","Completed",15,TRUE
+"EUCTR","Trial now transitioned","Administrative",15,TRUE
+"EUCTR","Not Authorised","Not Authorised",13,FALSE
+"EUCTR","Completed / GB - no longer in EU/EEA / Prematurely Ended / Temporarily Halted","Completed",12,TRUE
+"EUCTR","Prohibited by CA","Not Authorised",11,TRUE
+"EUCTR","Completed / GB - no longer in EU/EEA / Restarted","Completed",10,TRUE
+"EUCTR","GB - no longer in EU/EEA / Ongoing / Prematurely Ended","Completed",10,TRUE
+"EUCTR","Completed / Not Authorised / Prematurely Ended","Completed",9,TRUE
+"EUCTR","Completed / GB - no longer in EU/EEA / Temporarily Halted","Completed",8,TRUE
+"EUCTR","Completed / Prematurely Ended / Prohibited by CA","Completed",8,TRUE
+"EUCTR","Completed / Prohibited by CA","Completed",8,TRUE
+"EUCTR","Completed / GB - no longer in EU/EEA / Not Authorised / Prematurely Ended","Completed",5,TRUE
+"EUCTR","Completed / GB - no longer in EU/EEA / Ongoing / Temporarily Halted","Completed",5,TRUE
+"EUCTR","Completed / GB - no longer in EU/EEA / Ongoing / Restarted","Completed",4,TRUE
+"EUCTR","Completed / GB - no longer in EU/EEA / Prematurely Ended / Restarted","Completed",4,TRUE
+"EUCTR","Completed / Prematurely Ended / Suspended by CA","Completed",4,TRUE
+"EUCTR","Completed / Suspended by CA","Completed",4,TRUE
+"EUCTR","Ongoing / Trial now transitioned","Unknown",4,TRUE
+"EUCTR","Completed / GB - no longer in EU/EEA / Not Authorised","Completed",3,TRUE
+"EUCTR","Completed / Ongoing / Prohibited by CA","Completed",3,TRUE
+"EUCTR","Completed / Ongoing / Restarted","Completed",3,TRUE
+"EUCTR","Completed / Prematurely Ended / Restarted","Completed",3,TRUE
+"EUCTR","Completed / Trial now transitioned","Completed",3,TRUE
+"EUCTR","Suspended by CA","Unknown",3,TRUE
+"EUCTR","Completed / GB - no longer in EU/EEA / Ongoing / Prematurely Ended / Temporarily Halted","Completed",2,TRUE
+"EUCTR","Completed / Ongoing / Restarted / Temporarily Halted","Completed",2,TRUE
+"EUCTR","Completed / Ongoing / Temporarily Halted","Completed",2,TRUE
+"EUCTR","Prematurely Ended / Prohibited by CA","Completed",2,TRUE
+"EUCTR","Prematurely Ended / Suspended by CA","Completed",2,TRUE
+"EUCTR","Completed / GB - no longer in EU/EEA / Not Authorised / Ongoing","Completed",1,TRUE
+"EUCTR","Completed / GB - no longer in EU/EEA / Ongoing / Prematurely Ended / Restarted","Completed",1,TRUE
+"EUCTR","Completed / GB - no longer in EU/EEA / Ongoing / Prematurely Ended / Suspended by CA","Completed",1,TRUE
+"EUCTR","Completed / GB - no longer in EU/EEA / Prohibited by CA","Completed",1,TRUE
+"EUCTR","Completed / Not Authorised / Ongoing","Completed",1,TRUE
+"EUCTR","Completed / Not Authorised / Prematurely Ended / Temporarily Halted","Completed",1,TRUE
+"EUCTR","Completed / Ongoing / Prematurely Ended / Prohibited by CA","Completed",1,TRUE
+"EUCTR","Completed / Ongoing / Prematurely Ended / Temporarily Halted","Completed",1,TRUE
+"EUCTR","Completed / Ongoing / Trial now transitioned","Completed",1,TRUE
+"EUCTR","Completed / Prematurely Ended / Prohibited by CA / Suspended by CA","Completed",1,TRUE
+"EUCTR","Completed / Prematurely Ended / Prohibited by CA / Temporarily Halted","Completed",1,TRUE
+"EUCTR","Completed / Prohibited by CA / Restarted / Suspended by CA / Temporarily Halted","Completed",1,TRUE
+"EUCTR","Completed / Prohibited by CA / Temporarily Halted","Completed",1,TRUE
+"EUCTR","GB - no longer in EU/EEA / Ongoing / Prematurely Ended / Prohibited by CA / Suspended by CA","Completed",1,TRUE
+"EUCTR","GB - no longer in EU/EEA / Ongoing / Prohibited by CA","Unknown",1,TRUE
+"EUCTR","GB - no longer in EU/EEA / Ongoing / Trial now transitioned","Unknown",1,TRUE
+"EUCTR","GB - no longer in EU/EEA / Temporarily Halted","Unknown",1,TRUE
+"EUCTR","Not Authorised / Prematurely Ended","Completed",1,TRUE
+"EUCTR","Ongoing / Prematurely Ended / Temporarily Halted","Completed",1,TRUE
+"EUCTR","Ongoing / Restarted","Unknown",1,TRUE
+"EUCTR","Ongoing / Temporarily Halted","Unknown",1,TRUE
