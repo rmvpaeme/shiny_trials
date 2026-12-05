@@ -611,7 +611,7 @@ spec <- llm_spec(model = MODEL_ID, prompt_version = PROMPT_VERSION,
                  effort = "low", max_tokens = MAX_TOKENS)
 
 if (!is.na(hpc$export)) {
-  llm_hpc_export(spec, work, hpc$export, pass = "substance_D_consolidate",
+  llm_hpc_export(spec, work, hpc$export, pass = "substance_D_consolidate", thinking = "off",
                  context = list(live = live))
   quit(save = "no", status = 0L)
 }

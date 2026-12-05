@@ -47,9 +47,9 @@
   GlaxoSmithKline, MSD / Merck Sharp & Dohme, …), as input for fixed canonicals
   in the next mint prompt.
 - **Thinking is set per HPC pass** (`llm_hpc_export(thinking = )`, written to
-  job.json `sampling`): on for the split, off for both mints and the
-  adjudication, and left to
-  `HPC/hpcllm.conf` (on) for the other passes. On the same 20 sponsor mint
+  job.json `sampling`): on for the split only; off for both mints, the
+  adjudication, both assign passes and both consolidations, each set in the
+  pass itself so no conf copy can turn it back on. On the same 20 sponsor mint
   blocks, thinking took 13× longer, cut off 62 of 144 answers and left the 3
   hardest blocks (MSD, London, the Italian cancer institutes) without an
   answer, with no better agreement. The split was right on all 21 test strings

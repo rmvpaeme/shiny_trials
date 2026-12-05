@@ -206,28 +206,31 @@ Re-runs every model pass on Qwen, keeping all human decisions. Work in scratch
 directories and promote only after reading the regression diff.
 
 ```bash
-NEW=/path/to/rebuild; mkdir -p $NEW/data
-cp data/trial_sponsors_raw.csv data/trial_substances_raw.csv data/substance_rejected.csv \
-   data/trial_*_labels_baseline.csv $NEW/data/
+NEW=/path/to/rebuild; mkdir -p $NEW/data      # e.g. HPC/rebuild/<date> (gitignored)
+cp data/substance_rejected.csv $NEW/data/
 Rscript helper_scripts/llm_norm/hpc_fresh_state.R --domain=sponsor   --from=config/sponsor_norm_v2   --to=$NEW/sponsor
 Rscript helper_scripts/llm_norm/hpc_fresh_state.R --domain=substance --from=config/substance_norm_v2 --to=$NEW/substance
 export SPONSOR_V2_DIR=$NEW/sponsor SUBSTANCE_V2_DIR=$NEW/substance DATA_DIR=$NEW/data
 S=helper_scripts/sponsor_norm_pipeline; U=helper_scripts/substance_norm_pipeline_v2
+# Fresh raw exports from trials_cache.rds (data/*_raw.csv can lag the cache).
+Rscript $S/1_export_trial_sponsors.R
+Rscript $U/1_export_trial_substances.R
+
+# A reference built from the CURRENT (Claude) state with THIS branch's code and
+# the same raw files, so the final diffs show only what the rebuild changed and
+# not code differences between branches. E_emit writes a review queue into its
+# state dir, so it gets COPIES of config/.
+REF=$NEW/reference; mkdir -p $REF/data
+cp -a config/sponsor_norm_v2 $REF/sponsor; cp -a config/substance_norm_v2 $REF/substance
+cp $DATA_DIR/trial_sponsors_raw.csv $DATA_DIR/trial_substances_raw.csv $DATA_DIR/substance_rejected.csv $REF/data/
+SPONSOR_V2_DIR=$REF/sponsor     DATA_DIR=$REF/data Rscript $S/E_emit.R   # -> $REF/data/trial_sponsor_labels.csv
+SUBSTANCE_V2_DIR=$REF/substance DATA_DIR=$REF/data Rscript $U/E_emit.R   # -> $REF/data/trial_substance_labels.csv
 ```
 
 Sponsors — each `export` is followed by `hpcllm -C HPC submit`, `hpcllm -C HPC fetch`
 and the matching `--hpc-import`:
 
 ```bash
-# Before anything else: a reference built from the CURRENT (Claude) state with
-# THIS branch's code, so the final diff shows only what the rebuild changed and
-# not code differences between branches.
-# E_emit writes a review queue into its state dir, so it gets a COPY of config/.
-REF=$NEW/reference; mkdir -p $REF/data
-cp -a config/sponsor_norm_v2 $REF/sponsor
-cp data/trial_sponsors_raw.csv $REF/data/
-SPONSOR_V2_DIR=$REF/sponsor DATA_DIR=$REF/data Rscript $S/E_emit.R   # -> $REF/data/trial_sponsor_labels.csv
-
 Rscript $S/S_split.R --hpc-export=sp-split                  # joint sponsors (thinking on)
 Rscript $S/1_export_trial_sponsors.R                        # applies the splits to $DATA_DIR
 Rscript $S/A_block.R
@@ -258,7 +261,7 @@ Rscript $U/C_mint.R --materialise
 Rscript $U/D_consolidate.R --rollup --apply
 Rscript $U/D_consolidate.R --hpc-export=su-merge            # read the merges, then:
 Rscript $U/D_consolidate.R --apply
-Rscript $U/E_emit.R --diff-only
+Rscript $U/E_emit.R --diff-only --baseline=$REF/data/trial_substance_labels.csv
 ```
 
 `hpc_fresh_state.R` keeps sponsor entities that a human decided or a human

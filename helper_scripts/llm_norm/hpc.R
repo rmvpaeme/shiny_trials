@@ -38,7 +38,7 @@ LLM_HPC_MODEL_ID  <- Sys.getenv("LLM_HPC_MODEL_ID", "qwen3.8-flash-next-iq4nl-x5
 LLM_HPC_RUNS      <- as.integer(Sys.getenv("LLM_HPC_RUNS", "5"))
 LLM_HPC_MIN_VOTES <- as.integer(Sys.getenv("LLM_HPC_MIN_VOTES", "3"))
 # Floor for max_tokens in an HPC export that may think (thinking "on", or left
-# to HPC/hpcllm.conf, which has it on). The passes' own limits (2048 for an
+# to HPC/hpcllm.conf; every pass now sets it explicitly). The passes' own limits (2048 for an
 # assign) were sized for Claude at low effort: a reasoning trace would be cut
 # off, and a cut-off answer is a lost run. The runner clips this to the room
 # left in the slot (CTX / SLOTS minus the prompt), so it cannot overflow the
@@ -51,7 +51,8 @@ LLM_HPC_MIN_MAX_TOKENS <- as.integer(Sys.getenv("LLM_HPC_MIN_MAX_TOKENS", "16384
 # blocks: thinking on took 13x longer, cut off 62 of 144 answers and left the 3
 # hardest blocks with no answer, without better agreement, so mint runs with
 # thinking off. Split answers are short (median ~200 tokens) and were all
-# right with thinking on.
+# right with thinking on. The adjudication (2026-12-05) and the assign /
+# consolidate passes run with thinking off too: only S_split thinks.
 LLM_HPC_SAMPLING <- list(
   on  = list(thinking = "on",  top_p = 0.95),
   off = list(thinking = "off", top_p = 0.8)

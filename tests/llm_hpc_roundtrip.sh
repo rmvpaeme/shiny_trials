@@ -142,7 +142,7 @@ pins <- readLines(file.path(s, "human_pins.txt"))
 check(sprintf("all %d substance human pins survive unchanged", length(pins)), all(pins %in% now))
 check("snapshot dirs were left for inspection", dir.exists(file.path(sp, ".snapshot_hpc")))
 
-# Thinking per pass: mint off (own max_tokens), other passes left to the conf.
+# Thinking per pass: everything off (own max_tokens) except S_split.
 jobs <- lapply(Sys.glob(file.path(Sys.getenv("LLM_HPC_DIR"), "jobs", "*", "job.json")),
                jsonlite::fromJSON)
 by_pass <- function(p) Filter(function(j) identical(j$pass, p), jobs)
@@ -153,10 +153,13 @@ for (p in c("sponsor_B_mint", "substance_C_mint")) {
           identical(x$sampling$thinking, "off") && identical(x$sampling$top_p, 0.8) &&
           identical(as.integer(x$max_tokens), 8192L), logical(1))))
 }
-j <- by_pass("sponsor_D_consolidate")
-check("D_consolidate leaves thinking to the conf (no sampling, max_tokens floor)",
-      length(j) > 0 && all(vapply(j, function(x)
-        is.null(x$sampling) && x$max_tokens >= 16384, logical(1))))
+for (p in c("sponsor_C_assign", "substance_B_assign", "sponsor_D_consolidate",
+            "sponsor_D_translate", "substance_D_consolidate")) {
+  j <- by_pass(p)
+  check(sprintf("%s job(s) have thinking off and their own max_tokens", p),
+        length(j) > 0 && all(vapply(j, function(x)
+          identical(x$sampling$thinking, "off") && x$max_tokens < 16384, logical(1))))
+}
 cat("\n"); if (fails) { cat(fails, "check(s) failed\n"); quit(status = 1L) }
 cat("round trip OK\n")
 EOF

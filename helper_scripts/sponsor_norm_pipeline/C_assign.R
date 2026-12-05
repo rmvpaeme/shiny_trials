@@ -380,7 +380,7 @@ spec <- llm_spec(model = MODEL_ID, prompt_version = PROMPT_VERSION,
                  effort = "low", max_tokens = MAX_TOKENS)
 
 if (!is.na(hpc$export)) {
-  llm_hpc_export(spec, work, hpc$export, pass = "sponsor_C_assign",
+  llm_hpc_export(spec, work, hpc$export, pass = "sponsor_C_assign", thinking = "off",
                  context = list(no_cands = no_cands |> select(raw_sponsor)))
   quit(save = "no", status = 0L)
 }

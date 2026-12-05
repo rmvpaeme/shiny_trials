@@ -366,7 +366,7 @@ if (do_translate) {
   tr_spec <- llm_spec(TR_MODEL, TR_VERSION, TRANSLATE_PROMPT, TRANSLATE_SCHEMA,
                       effort = "low", max_tokens = 512L)
   if (!is.na(hpc$export)) {
-    llm_hpc_export(tr_spec, tw, hpc$export, pass = "sponsor_D_translate")
+    llm_hpc_export(tr_spec, tw, hpc$export, pass = "sponsor_D_translate", thinking = "off")
     quit(save = "no", status = 0L)
   }
   if (!is.na(hpc$import)) {
@@ -797,7 +797,7 @@ spec <- llm_spec(MODEL_ID, PROMPT_VERSION, SYSTEM_PROMPT, MERGE_SCHEMA,
                  effort = "low", max_tokens = MAX_TOKENS)
 
 if (!is.na(hpc$export)) {
-  llm_hpc_export(spec, work, hpc$export, pass = "sponsor_D_consolidate")
+  llm_hpc_export(spec, work, hpc$export, pass = "sponsor_D_consolidate", thinking = "off")
   quit(save = "no", status = 0L)
 }
 if (!is.na(hpc$import)) {
