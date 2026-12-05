@@ -335,6 +335,28 @@ queue <- route_for_review(asg, impact, raw_col = "raw_substance") |>
   left_join(reg |> select(entity_id, canonical), by = "entity_id") |>
   transmute(raw_substance, proposed = canonical, confidence, n_trials,
             review_reason, reason, channel, model_id)
+# Strings on a MODEL entity that audit_synonyms.R found to resemble a registry
+# (ChEMBL/EPAR) entity: possibly two entities for one substance. Read from the
+# audit's file rather than recomputed, so the nightly pays nothing for it.
+SYN_PATH <- file.path(V2, "audit_synonyms.csv")
+if (file.exists(SYN_PATH)) {
+  syn <- read_csv(SYN_PATH, show_col_types = FALSE, progress = FALSE, col_types = cols(.default = "c"))
+  if (nrow(syn)) {
+    extra <- asg |>
+      filter(!decided_by %in% "human", !is.na(entity_id), !raw_substance %in% queue$raw_substance) |>
+      mutate(e = resolve_entity(reg, entity_id)) |>
+      inner_join(syn |> distinct(entity_id, .keep_all = TRUE) |> select(e = entity_id, target, rule), by = "e") |>
+      left_join(impact, by = "raw_substance") |>
+      left_join(reg |> select(e = entity_id, canonical), by = "e") |>
+      transmute(raw_substance, proposed = canonical, confidence, n_trials,
+                review_reason = paste0("possible registry synonym of '", target, "' (", rule, ")"),
+                reason, channel, model_id)
+    if (nrow(extra)) {
+      queue <- bind_rows(queue, extra) |> arrange(desc(coalesce(n_trials, 0L)))
+      cat(sprintf("added %d string(s) on a possible registry synonym (audit_synonyms.csv)\n", nrow(extra)))
+    }
+  }
+}
 write_csv(queue, QUEUE, na = "", eol = "\n")
 cat(sprintf("wrote %s (%d rows for review)\n", basename(QUEUE), nrow(queue)))
 cat(sprintf("  that is %.1f%% of assignments, carrying %d trial pairs\n",

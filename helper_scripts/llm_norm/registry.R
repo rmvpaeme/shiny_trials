@@ -18,6 +18,13 @@
 # HUMAN DECISIONS OUTRANK MODEL DECISIONS AND ARE NEVER OVERWRITTEN. A row with
 # decided_by = "human" is pinned: re-running a pass leaves it alone. That is the
 # property that makes review cumulative instead of Sisyphean.
+#
+# DETERMINISTIC DECISIONS OUTRANK MODEL DECISIONS TOO. decided_by = "registry"
+# (substances: an exact ChEMBL/EPAR match, the identity rule, the placebo rule)
+# is an external fact, not an opinion, so a model answer never replaces it and a
+# registry entity never loses a merge to a model-minted one. Order:
+# human > registry > model. Sponsors have no "registry" rows, so for them this
+# is the human rule alone.
 
 suppressPackageStartupMessages({
   library(dplyr)
@@ -113,6 +120,33 @@ write_table_atomic <- function(x, path, cols, sort_by) {
 registry_write    <- function(x, path) write_table_atomic(x, path, REGISTRY_COLS, "entity_id")
 assignments_write <- function(x, path, raw_col = "raw_sponsor") {
   write_table_atomic(x, path, assignment_cols(raw_col), raw_col)
+}
+
+# ── Protected rows ────────────────────────────────────────────────────────────
+# Rows no model pass may replace. Every pass that writes model assignments goes
+# through assignments_protect(), so the rule lives in one place.
+
+PROTECTED_DECIDERS <- c("human", "registry")
+
+# Merge `new` (model rows) into `cur`: a new row replaces an unprotected row for
+# the same raw string, never a protected one. The protected rows a pass tried to
+# replace are counted and reported, not dropped in silence: an import whose work
+# list was frozen before A_resolve placed a string is exactly that case.
+assignments_protect <- function(cur, new, raw_col = "raw_sponsor", verbose = TRUE,
+                                label = "assignments") {
+  prot <- cur |> dplyr::filter(decided_by %in% PROTECTED_DECIDERS)
+  hit  <- new[[raw_col]] %in% prot[[raw_col]]
+  if (verbose && any(hit)) {
+    by <- table(prot$decided_by[match(new[[raw_col]][hit], prot[[raw_col]])])
+    message(sprintf("  %s: kept %d protected row(s) a model answer tried to replace (%s)",
+                    label, sum(hit), paste(names(by), by, sep = " ", collapse = ", ")))
+  }
+  new  <- new[!hit, , drop = FALSE]
+  keep <- cur |> dplyr::filter(!decided_by %in% PROTECTED_DECIDERS,
+                               !.data[[raw_col]] %in% new[[raw_col]])
+  out <- dplyr::bind_rows(prot, keep, new)
+  attr(out, "skipped_protected") <- sum(hit)
+  out
 }
 
 # ── Minting ───────────────────────────────────────────────────────────────────
@@ -268,14 +302,10 @@ registry_from_clusters <- function(clusters, reg = registry_empty(),
     dplyr::filter(!is.na(entity_id)) |>
     dplyr::distinct(.data[[raw_col]], .keep_all = TRUE)
 
-  # Human assignments are never overwritten by a re-run.
-  pinned <- assignments |> dplyr::filter(decided_by %in% "human")
-  keep   <- assignments |> dplyr::filter(!decided_by %in% "human",
-                                         !.data[[raw_col]] %in% new_assign[[raw_col]])
-  new_assign <- new_assign |> dplyr::filter(!.data[[raw_col]] %in% pinned[[raw_col]])
-
+  # Human and registry (deterministic) assignments are never overwritten.
   list(registry = reg,
-       assignments = dplyr::bind_rows(pinned, keep, new_assign))
+       assignments = assignments_protect(assignments, new_assign, raw_col,
+                                         label = "materialise"))
 }
 
 # ── Merge resolution ──────────────────────────────────────────────────────────
@@ -313,6 +343,17 @@ registry_apply_merges <- function(reg, assignments, merges, model_id = NA_charac
   if (any(blocked)) {
     message(sprintf("  refusing %d merge(s) of human-decided entities", sum(blocked)))
   }
+  # A deterministic (registry) entity never loses to a model-minted one: that
+  # would relabel every string ChEMBL/EPAR placed with a name a model chose.
+  # Registry -> registry (salt rollup) and registry -> human stay allowed.
+  dec <- setNames(reg$decided_by, reg$entity_id)
+  win_dec <- unname(dec[resolve_entity(reg, merges$winner_id)])
+  det <- !blocked & unname(dec[merges$loser_id]) %in% "registry" &
+    !win_dec %in% c("registry", "human")
+  if (any(det)) {
+    message(sprintf("  refusing %d merge(s) of a registry entity into a model entity", sum(det)))
+  }
+  blocked <- blocked | det
   m <- merges[!blocked, , drop = FALSE]
   m <- m[m$loser_id != m$winner_id, , drop = FALSE]
   if (!nrow(m)) return(list(registry = reg, assignments = assignments, applied = 0L,

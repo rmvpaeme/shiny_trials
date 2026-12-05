@@ -176,7 +176,7 @@ if (file.exists(CH)) {
 
 # ── 4. The live registry, if present ──────────────────────────────────────────
 if (all(file.exists(REG, ASG, CL))) {
-  cat("\nlive registry: full re-materialisation changes nothing\n")
+  cat("\nlive registry: re-materialisation is idempotent\n")
   reg <- registry_read(REG)
   asg <- assignments_read(ASG, raw_col = "raw_substance")
   cl  <- read_csv(CL, show_col_types = FALSE, progress = FALSE)
@@ -191,20 +191,35 @@ if (all(file.exists(REG, ASG, CL))) {
   # existing entities BEFORE materialising, and that step is what makes the pass
   # idempotent. Testing registry_from_clusters() alone tested a path the
   # pipeline never runs, and reported 159 phantom new entities because of it.
-  cl <- rejoin_minted_canonicals(cl, reg, file.path(V2, "registry_aliases.csv"),
-                                 verbose = FALSE)
-
-  built <- registry_from_clusters(cl, reg, asg, raw_col = "raw_substance")
-  ok(nrow(built$registry) == nrow(reg), "registry row count unchanged",
-     sprintf("%d -> %d", nrow(reg), nrow(built$registry)))
-  ok(nrow(registry_live(built$registry)) == nrow(registry_live(reg)),
-     "live entity count unchanged")
-  moved <- asg |> select(raw_substance, old = entity_id) |>
-    inner_join(built$assignments |> select(raw_substance, new = entity_id),
-               by = "raw_substance") |>
+  materialise <- function(reg, asg) {
+    c2 <- snap_to_registry(cl, reg, file.path(V2, "registry_aliases.csv"),
+                           pp("helper_scripts", "substance_norm_pipeline_v2", "inn_names.csv"),
+                           verbose = FALSE)
+    suppressMessages(registry_from_clusters(c2, reg, asg, raw_col = "raw_substance"))
+  }
+  # Pass 1 may move strings: a state built before the snap ladder holds model
+  # synonyms of registry entities, and moving them is the point. Reported only.
+  b1 <- materialise(reg, asg)
+  mv1 <- asg |> select(raw_substance, old = entity_id) |>
+    inner_join(b1$assignments |> select(raw_substance, new = entity_id), by = "raw_substance") |>
     filter(old != new)
-  ok(nrow(moved) == 0L, "no existing assignment re-pointed",
-     sprintf("%d re-pointed", nrow(moved)))
+  cat(sprintf("  info  first materialise with the snap: %d new entities, %d string(s) moved\n",
+              nrow(b1$registry) - nrow(reg), nrow(mv1)))
+  det1 <- asg |> filter(decided_by %in% c("registry", "human")) |> select(raw_substance, e0 = entity_id) |>
+    inner_join(b1$assignments |> select(raw_substance, e1 = entity_id), by = "raw_substance") |>
+    filter(e0 != e1)
+  ok(nrow(det1) == 0L, "no registry or human assignment moved", sprintf("%d moved", nrow(det1)))
+
+  # Pass 2 must change nothing: that is idempotence.
+  b2 <- materialise(b1$registry, b1$assignments)
+  ok(nrow(b2$registry) == nrow(b1$registry), "registry row count unchanged on re-run",
+     sprintf("%d -> %d", nrow(b1$registry), nrow(b2$registry)))
+  ok(nrow(registry_live(b2$registry)) == nrow(registry_live(b1$registry)),
+     "live entity count unchanged on re-run")
+  moved <- b1$assignments |> select(raw_substance, old = entity_id) |>
+    inner_join(b2$assignments |> select(raw_substance, new = entity_id), by = "raw_substance") |>
+    filter(old != new)
+  ok(nrow(moved) == 0L, "no assignment re-pointed on re-run", sprintf("%d re-pointed", nrow(moved)))
 } else {
   cat("\nno mint clusters yet — live re-materialisation check skipped\n")
 }

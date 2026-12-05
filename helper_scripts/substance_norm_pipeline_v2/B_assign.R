@@ -472,13 +472,13 @@ save_rows <- function(rows) {
     new_asg <- ok |>
       transmute(raw_substance, entity_id, confidence, channel, reason,
                 decided_by = "model", decided_at_utc, model_id, prompt_version)
+    # Human pins AND deterministic (ChEMBL/EPAR) rows win over a model answer.
+    # The work list is frozen at export, so a string A_resolve placed after the
+    # export can come back here with a model answer; it must not replace it.
     cur <- assignments_read(ASG_PATH, raw_col = "raw_substance")
-    pinned <- cur |> filter(decided_by %in% "human")
-    keep   <- cur |> filter(!decided_by %in% "human",
-                            !raw_substance %in% new_asg$raw_substance)
-    new_asg <- new_asg |> filter(!raw_substance %in% pinned$raw_substance)
-    assignments_write(bind_rows(pinned, keep, new_asg), ASG_PATH, raw_col = "raw_substance")
-    message(sprintf("  assignments now %d", nrow(pinned) + nrow(keep) + nrow(new_asg)))
+    out <- assignments_protect(cur, new_asg, raw_col = "raw_substance", label = "B_assign")
+    assignments_write(out, ASG_PATH, raw_col = "raw_substance")
+    message(sprintf("  assignments now %d", nrow(out)))
   }
 
   # Abstentions feed C_mint. Not-a-substance answers must NOT: minting a

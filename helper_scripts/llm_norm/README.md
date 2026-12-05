@@ -156,8 +156,10 @@ twice. Five layers stop that, cheapest first:
    their most used spelling. A key matching several entities is left alone. A
    canonical the registry already holds — live or merged away — is never
    touched, so merge chains keep resolving to their survivor. Substances have
-   the equivalent `rejoin_minted_canonicals()`, which also uses the ChEMBL/EPAR
-   aliases.
+   `snap_to_registry()`, which resolves a minted name the way A_resolve
+   resolves a raw string (exact, alias, identity, strength/form, salt, USAN →
+   INN, punctuation) and puts it on the registry entity; see the substance
+   README.
 5. **`D_consolidate`** catches the rest (translations, abbreviations). It is
    cheap on the HPC but stays a **reviewed, manual** step: read the proposals,
    then `--apply`.
@@ -248,19 +250,26 @@ Rscript $S/D_consolidate.R --apply
 Rscript $S/E_emit.R --diff-only --baseline=$REF/data/trial_sponsor_labels.csv   # vs the reference, not main's baseline
 ```
 
-Substances:
+Substances. The deterministic answer (ChEMBL/EPAR) beats the model, and a human
+beats both; `check_priority.R` proves it after every import, against a snapshot
+taken right after A_resolve:
 
 ```bash
-Rscript $U/A_resolve.R
+Rscript $U/A_resolve.R                                      # EU names: USAN -> BAN/INN
 Rscript helper_scripts/llm_norm/hpc_fresh_state.R --domain=substance --restore-human --to=$SUBSTANCE_V2_DIR
-Rscript $U/B_assign.R --hpc-export=su-assign
+Rscript $U/check_priority.R --snapshot=$SUBSTANCE_V2_DIR/A_snapshot.csv   # read human_pin_conflicts.csv
+CHK="Rscript $U/check_priority.R --against=$SUBSTANCE_V2_DIR/A_snapshot.csv"
+Rscript $U/audit_synonyms.R   # on $REF/substance first: the Claude baseline to beat
+Rscript $U/B_assign.R --hpc-export=su-assign                ; $CHK
 Rscript $U/B_assign.R --rebuild-lists
-Rscript $U/C_mint.R --hpc-export=su-mint
-Rscript $U/C_mint.R --singletons --hpc-export=su-single
-Rscript $U/C_mint.R --materialise
-Rscript $U/D_consolidate.R --rollup --apply
+Rscript $U/C_mint.R --hpc-export=su-mint                    ; $CHK   # v4: reference list + ref_index
+Rscript $U/C_mint.R --singletons --hpc-export=su-single     ; $CHK
+Rscript $U/C2_adjudicate.R --hpc-export=su-adj              ; $CHK   # disputes + suspected synonyms
+Rscript $U/C_mint.R --materialise                           ; $CHK   # C2 choices, then the snap
+Rscript $U/D_consolidate.R --rollup --apply                 ; $CHK
 Rscript $U/D_consolidate.R --hpc-export=su-merge            # read the merges, then:
-Rscript $U/D_consolidate.R --apply
+Rscript $U/D_consolidate.R --apply                          ; $CHK
+Rscript $U/audit_synonyms.R
 Rscript $U/E_emit.R --diff-only --baseline=$REF/data/trial_substance_labels.csv
 ```
 

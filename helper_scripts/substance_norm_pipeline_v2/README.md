@@ -23,10 +23,47 @@ on the UGent HPC; see [`../llm_norm/README.md`](../llm_norm/README.md).
 | 1 | `1_export_trial_substances.R` | — | `DIMP_inn_name` (else product name), split on ` / ` → `data/trial_substances_raw.csv` |
 | A | `A_resolve.R` | — | ChEMBL + EPAR exact match, placebo rule, junk filter, `manual_overrides.csv`, `inn_names.csv`. Writes the registry, `data/substance_residue.csv` (for the model) and `data/substance_rejected.csv` (not a substance). |
 | B | `B_assign.R` | yes | Pick-from-list over retrieved candidates: an index, `0` = none, `-1` = not a substance |
-| C | `C_mint.R` | yes | Names what B could not place, block by block; `--materialise` folds the clusters into the registry (re-joining to existing entities by name and alias first) |
-| D | `D_consolidate.R` | partly | `--rollup`: deterministic salt rollup. Then a model partition of look-alike groups; `--apply` behind a guard that never merges two ChEMBL/EPAR preferred names |
+| C | `C_mint.R` | yes | Names what B could not place, block by block, with a numbered list of reference substances per block (`ref_index`); `--materialise` applies C2's choices, snaps every minted name to the registry (`snap_to_registry()`), then folds the clusters into the registry |
+| C2 | `C2_adjudicate.R` | yes (HPC) | Disputed mint names, and minted names that are new but resemble a registry entity: the model chooses a reference substance or 0, never invents |
+| D | `D_consolidate.R` | partly | `--rollup`: deterministic salt rollup. Then a model partition of look-alike groups (including a model entity next to a registry entity's aliases); `--apply` behind a guard that never merges two ChEMBL/EPAR preferred names, and a registry entity always survives |
 | E | `E_emit.R` | — | Per-trial labels (`" / "`-joined), review queue, per-string log, regression gate |
 | N | `N_nightly_resolve.R` | — / yes | `A_resolve --incremental`, then new strings are queued for the weekly HPC cycle |
+
+Read-only checks: `check_priority.R` (`--snapshot` after A_resolve, `--against`
+after every import) and `audit_synonyms.R` (model entities with a registry
+counterpart; E_emit queues them for review).
+
+## The registry comes first
+
+**Human > deterministic > model.** A string A_resolve placed from ChEMBL/EPAR
+(or the placebo rule, `manual_overrides.csv`) is `decided_by = "registry"`:
+
+- no model pass replaces it (`assignments_protect()` in `llm_norm/registry.R`);
+- its entity never loses a merge to a model-minted entity;
+- a human pin still wins over it, and `hpc_fresh_state.R --restore-human`
+  lists every pin that contradicts a ChEMBL/EPAR match.
+
+**One substance, one name.** A model name for a substance the registry already
+knows ("Acetaminophen", "Metformin HCl", "Paracetamol 500 mg", "BI-894999") would
+otherwise become a second entity. Four layers stop that:
+
+1. C_mint shows the registry candidates and accepts `ref_index`.
+2. `snap_to_registry()` (`substance_common.R`) resolves every minted name at
+   materialise, trying in order: exact name, alias, identity rule,
+   strength/form stripped, salt stripped, USAN → INN, punctuation and spacing.
+   It snaps only on an unambiguous hit, and never by edit distance, because
+   INN stems differ by one letter by design.
+3. C2 asks the model about what is left (a spelling slip, a brand missing from
+   the alias table).
+4. D_consolidate pairs model entities with registry aliases.
+
+`check_priority.R` fails if a model entity is still a deterministic synonym.
+
+**EU names.** This is an EU corpus: the canonical is the INN as used in the EU.
+A_resolve renames a ChEMBL USAN canonical to its BAN, which is harmonised with
+the INN (Rifampin → Rifampicin, Tromethamine → Trometamol), including the
+components of combinations. `inn_names.csv` has the last word. The USAN stays
+an alias, so a minted "Rifampin" still snaps.
 
 ## Outputs
 
@@ -57,6 +94,7 @@ Rscript $U/B_assign.R --hpc-export=<tag>     ;  Rscript $U/B_assign.R --hpc-impo
 Rscript $U/B_assign.R --rebuild-lists
 Rscript $U/C_mint.R --hpc-export=<tag>       ;  Rscript $U/C_mint.R --hpc-import=<tag>
 Rscript $U/C_mint.R --singletons --hpc-export=<tag2>   # and import
+Rscript $U/C2_adjudicate.R --hpc-export=<tag3>         # and import
 Rscript $U/C_mint.R --materialise
 Rscript $U/D_consolidate.R --rollup --apply
 Rscript $U/D_consolidate.R --hpc-export=<tag>   # import, READ the merges, then --apply
@@ -87,14 +125,18 @@ weekly HPC cycle then runs `B_assign` → `C_mint` → `--materialise` on them. 
 - `manual_overrides.csv` — strings a model cannot process (the Anthropic API's
   bio-safety classifier refuses some vaccine, toxin and poliovirus names), and
   drug-class names that name no substance.
-- `inn_names.csv` — ChEMBL USAN → INN renames.
+- `inn_names.csv` — ChEMBL pref_name → INN renames the BAN rule does not cover
+  (and overrides it).
 
 Both are meant to stay short. If either grows past a few dozen rows, something
 systematic is missing.
 
 ## Rules the prompts encode
 
-- The INN base is the canonical; salts, strengths and forms join it.
+- The INN base is the canonical; salts, strengths and forms join it. EU INN,
+  not USAN (Paracetamol, not Acetaminophen).
+- A reference substance offered in the request wins over the model's own
+  spelling of the same substance (`ref_index`).
 - A development code with a published INN uses the INN (JNJ-54767414 →
   daratumumab); the code goes in `brand`.
 - Combinations are written `a|b`, alphabetically.

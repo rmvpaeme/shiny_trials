@@ -93,14 +93,52 @@ OVERRIDE_PATH <- pp("helper_scripts", "substance_norm_pipeline_v2", "manual_over
 # a different standard from the one this app displays.
 INN_PATH <- pp("helper_scripts", "substance_norm_pipeline_v2", "inn_names.csv")
 
+# EU NAMES WIN (user decision 2026-12-05: Paracetamol, not Acetaminophen).
+# Two sources, the hand-made file last so it has the final word:
+#   1. ChEMBL's BAN where the canonical is a USAN and the substance has exactly
+#      one BAN. British Approved Names are harmonised with the INN, so this is
+#      the EU name: Rifampin -> Rifampicin, Thioguanine -> Tioguanine,
+#      Tromethamine -> Trometamol, Phytonadione -> Phytomenadione. Measured on
+#      the live registry: 152 entities. Only USAN canonicals are touched, so a
+#      salt pref_name whose BAN is the base is left to the salt rollup.
+#   2. inn_names.csv (ChEMBL pref_name -> INN), for what the BAN does not cover.
+# Components of a combination are renamed too ("betamethasone|calcipotriene" ->
+# "betamethasone|calcipotriol") and re-sorted. The USAN stays in the alias
+# table, so a minted "Rifampin" still snaps onto the renamed entity.
+eu_name_map <- function() {
+  m <- character()
+  if (file.exists(CHEMBL_CACHE)) {
+    ch <- read_csv(CHEMBL_CACHE, show_col_types = FALSE, progress = FALSE,
+                   col_types = cols(.default = "c"))
+    usan <- unique(ch$alias_clean[ch$alias_type %in% "usan"])
+    ban <- ch |> filter(alias_type %in% "ban", substance_clean %in% usan) |>
+      group_by(substance_clean) |> filter(n_distinct(alias_clean) == 1L) |> ungroup() |>
+      distinct(substance_clean, alias_clean) |> filter(alias_clean != substance_clean)
+    m <- setNames(display_substance(ban$alias_clean), fold1(ban$substance_clean))
+  }
+  if (file.exists(INN_PATH)) {
+    inn <- read_csv(INN_PATH, show_col_types = FALSE, progress = FALSE) |>
+      filter(!is.na(chembl_pref_name), !is.na(inn), nzchar(trimws(inn)))
+    m[fold1(inn$chembl_pref_name)] <- inn$inn
+  }
+  m
+}
+
 apply_inn_names <- function(reg) {
-  if (!file.exists(INN_PATH)) return(reg)
-  inn <- read_csv(INN_PATH, show_col_types = FALSE, progress = FALSE) |>
-    filter(!is.na(chembl_pref_name), !is.na(inn), nzchar(trimws(inn)))
-  if (!nrow(inn)) return(reg)
-  k <- fold1(reg$canonical)
-  m <- match(k, fold1(inn$chembl_pref_name))
-  hit <- which(!is.na(m) & is.na(reg$merged_into))
+  map <- eu_name_map()
+  if (!length(map)) return(reg)
+  eu_of <- function(canon) {
+    k <- fold1(canon)
+    if (!is.na(map[k])) return(unname(map[k]))
+    if (!grepl("|", k, fixed = TRUE)) return(NA_character_)
+    parts <- strsplit(k, "|", fixed = TRUE)[[1L]]
+    hit <- !is.na(map[parts])
+    if (!any(hit)) return(NA_character_)
+    parts[hit] <- tolower(unname(map[parts[hit]]))
+    display_substance(paste(sort(unique(parts)), collapse = "|"))
+  }
+  target_of <- vapply(reg$canonical, eu_of, character(1), USE.NAMES = FALSE)
+  hit <- which(!is.na(target_of) & is.na(reg$merged_into) & fold1(target_of) != fold1(reg$canonical))
   if (!length(hit)) return(reg)
 
   # RENAMING CAN COLLIDE. The registry may already hold the INN name as its own
@@ -111,23 +149,22 @@ apply_inn_names <- function(reg) {
   live_k <- ifelse(is.na(reg$merged_into), fold1(reg$canonical), NA_character_)
   renamed <- 0L; merged <- 0L
   for (i in hit) {
-    target <- inn$inn[[m[[i]]]]
+    target <- target_of[[i]]
     j <- which(live_k == fold1(target) & seq_along(live_k) != i)
     if (length(j)) {
       reg$merged_into[[i]] <- reg$entity_id[[j[[1L]]]]
       reg$note[[i]] <- paste0("merged into the INN-named entity '", target, "'")
       live_k[[i]] <- NA_character_
       merged <- merged + 1L
-      message(sprintf("  INN merge : %-24s -> %s (already present)", reg$canonical[[i]], target))
+      if (merged <= 10L) message(sprintf("  INN merge : %-24s -> %s (already present)", reg$canonical[[i]], target))
     } else {
-      message(sprintf("  INN rename: %-24s -> %s", reg$canonical[[i]], target))
+      if (renamed < 10L) message(sprintf("  INN rename: %-24s -> %s", reg$canonical[[i]], target))
       reg$canonical[[i]] <- target
       live_k[[i]] <- fold1(target)
       renamed <- renamed + 1L
     }
   }
-  message(sprintf("INN names: %d renamed, %d merged into an existing INN entity",
-                  renamed, merged))
+  message(sprintf("EU names: %d renamed, %d merged into an existing INN entity", renamed, merged))
   reg
 }
 fold1 <- function(x) tolower(str_squish(stringi::stri_trans_general(x, "Latin-ASCII")))
@@ -192,7 +229,7 @@ apply_overrides <- function(reg, resolved) {
 #      merged away afterwards by D_consolidate.
 #
 # Rule 2 only ever merges a MODEL-MINTED entity away, never a registry-derived
-# one, and only on an alias that names exactly one substance.
+# one, and only on an unambiguous snap (see snap_to_registry()).
 dedup_registry <- function(reg, asg) {
   merges <- tibble(loser_id = character(), winner_id = character(), reason = character())
   live <- registry_live(reg)
@@ -200,27 +237,33 @@ dedup_registry <- function(reg, asg) {
   imp <- asg |> mutate(entity_id = resolve_entity(reg, entity_id)) |> count(entity_id, name = "n")
   live <- live |> left_join(imp, by = "entity_id") |> mutate(n = coalesce(n, 0L))
 
-  d1 <- live |> mutate(k = fold1(canonical)) |> group_by(k) |> filter(dplyr::n() > 1L) |>
-    arrange(desc(n), entity_id) |> mutate(win = first(entity_id)) |> ungroup() |>
+  # Provenance before impact: a human entity, then a registry one, survives a
+  # same-name duplicate; a model entity never absorbs a registry one (which
+  # registry_apply_merges would refuse anyway, leaving the duplicate in place).
+  d1 <- live |> mutate(k = fold1(canonical),
+                       rank = match(decided_by, c("human", "registry"), nomatch = 3L)) |>
+    group_by(k) |> filter(dplyr::n() > 1L) |>
+    arrange(rank, desc(n), entity_id) |> mutate(win = first(entity_id)) |> ungroup() |>
     filter(entity_id != win)
   if (nrow(d1)) {
     merges <- bind_rows(merges, d1 |> transmute(loser_id = entity_id, winner_id = win,
       reason = paste0("duplicate canonical '", canonical, "'")))
   }
 
+  # Rule 2 runs the snap ladder (substance_common.R) over every MODEL entity
+  # against the registry/human entities alone: a model name the deterministic
+  # step would have resolved to a registry entity is merged into it. A combination
+  # that only gets its components renamed has no single target and is left alone.
   if (file.exists(ALIAS_PATH)) {
-    au <- read_csv(ALIAS_PATH, show_col_types = FALSE, progress = FALSE) |>
-      mutate(entity_id = resolve_entity(reg, entity_id)) |>
-      filter(entity_id %in% live$entity_id) |>
-      mutate(k = fold1(alias)) |> group_by(k) |>
-      filter(n_distinct(entity_id) == 1L) |> slice(1) |> ungroup()
-    amap <- setNames(au$entity_id, au$k)
-    d2 <- live |> filter(decided_by == "model", !entity_id %in% merges$loser_id) |>
-      mutate(tgt = unname(amap[fold1(canonical)])) |>
-      filter(!is.na(tgt), tgt != entity_id)
+    ix  <- snap_index(reg, ALIAS_PATH, INN_PATH, only_protected = TRUE)
+    mod <- live |> filter(decided_by == "model", !entity_id %in% merges$loser_id)
+    sn  <- snap_names(mod$canonical, ix) |> filter(!is.na(entity_id))
+    d2  <- mod |> select(loser_id = entity_id, canonical) |>
+      inner_join(sn |> select(canonical = name, tgt = entity_id, rule), by = "canonical") |>
+      filter(tgt != loser_id)
     if (nrow(d2)) {
-      merges <- bind_rows(merges, d2 |> transmute(loser_id = entity_id, winner_id = tgt,
-        reason = paste0("'", canonical, "' is a reference alias of the winning entity")))
+      merges <- bind_rows(merges, d2 |> transmute(loser_id, winner_id = tgt,
+        reason = paste0("'", canonical, "' resolves to the registry entity (snap rule: ", rule, ")")))
     }
   }
 

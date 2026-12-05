@@ -59,8 +59,22 @@ if (restore) {
   asg <- assignments_read(file.path(to, "assignments.csv"), "raw_substance")
   live <- registry_live(reg)
   n_new <- 0L
+  # Human > deterministic: the pin wins, but every pin that contradicts what
+  # A_resolve decided from ChEMBL/EPAR is listed for review before promotion.
+  canon_of <- setNames(reg$canonical, reg$entity_id)
+  conflicts <- list()
   for (i in seq_len(nrow(pins))) {
     p <- pins[i, ]
+    det <- asg |> filter(raw_substance == p$raw_substance, decided_by %in% "registry")
+    if (nrow(det)) {
+      det_canon <- unname(canon_of[resolve_entity(reg, det$entity_id[[1]])])
+      if (is.na(p$canonical) || !identical(fold(det_canon), fold(p$canonical))) {
+        conflicts[[length(conflicts) + 1L]] <- tibble(
+          raw_substance = p$raw_substance, pin_canonical = p$canonical,
+          registry_canonical = det_canon, registry_channel = det$channel[[1]],
+          registry_reason = det$reason[[1]])
+      }
+    }
     ent <- NA_character_
     if (!is.na(p$canonical) && nzchar(p$canonical)) {
       hit <- which(fold(live$canonical) == fold(p$canonical))
@@ -80,6 +94,12 @@ if (restore) {
   }
   registry_write(reg, file.path(to, "registry.csv"))
   assignments_write(asg, file.path(to, "assignments.csv"), "raw_substance")
+  conflicts <- bind_rows(conflicts, tibble(raw_substance = character(), pin_canonical = character(),
+                                           registry_canonical = character(),
+                                           registry_channel = character(), registry_reason = character()))
+  write_csv(conflicts, file.path(to, "human_pin_conflicts.csv"), na = "", eol = "\n")
+  message(sprintf("%d human pin(s) contradict a ChEMBL/EPAR match (the pin wins) -> human_pin_conflicts.csv",
+                  nrow(conflicts)))
   rj <- file.path(to, "human_rejected.csv")
   if (file.exists(rj)) {
     keep <- read_csv(rj, show_col_types = FALSE, col_types = cols(.default = "c"))

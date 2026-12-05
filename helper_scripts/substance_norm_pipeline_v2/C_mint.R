@@ -54,6 +54,7 @@ source(pp("helper_scripts", "llm_norm", "client.R"))
 source(pp("helper_scripts", "llm_norm", "retrieve.R"))
 source(pp("helper_scripts", "llm_norm", "registry.R"))
 source(pp("helper_scripts", "substance_norm_pipeline_v2", "substance_common.R"))
+source(pp("helper_scripts", "substance_norm_pipeline_v2", "adjudicate_apply.R"))
 source(pp("helper_scripts", "llm_norm", "hpc.R"))
 source(pp("helper_scripts", "llm_norm", "consensus.R"))
 
@@ -90,17 +91,25 @@ if (!is.na(model_override) && !(retry_failed || singletons || !is.na(limit))) {
        "  Combine it with --retry-failed, --singletons or --limit.", call. = FALSE)
 }
 
-PROMPT_VERSION <- "substance-mint-v3"    # v1: told the model flu strain names are
+PROMPT_VERSION <- "substance-mint-v4"    # v1: told the model flu strain names are
                                         #     not substances; no registry framing.
                                         # v3: canonicals must be NAMES. v2 minted 18
                                         #     raw amino-acid sequences and echoed
                                         #     development codes that have a published
                                         #     INN (JNJ-54767414 = daratumumab).
+                                        # v4: each block carries numbered REFERENCE
+                                        #     substances (ChEMBL/EMA names and names
+                                        #     in use); a cluster that is one of them
+                                        #     answers ref_index instead of writing
+                                        #     its own spelling, so the registry name
+                                        #     wins and votes count exactly.
 HEAD_MODEL     <- "claude-opus-5"
 TAIL_MODEL     <- "claude-sonnet-5"
 HEAD_BLOCKS    <- 200L
 MAX_TOKENS     <- 8192L
 NGRAM_N        <- 3L
+REF_PER_MEMBER <- 5L    # registry candidates kept per member string
+REF_PER_BLOCK  <- 15L   # and per block, best score first
 
 V2       <- Sys.getenv("SUBSTANCE_V2_DIR", unset = pp("config", "substance_norm_v2"))
 DATA_DIR <- Sys.getenv("DATA_DIR",         unset = pp("data"))
@@ -113,6 +122,8 @@ BLOCK_PATH <- file.path(V2, "C_blocks.csv")
 # Written by A_resolve: alias -> entity_id over the whole ChEMBL/EPAR reference
 # table. --materialise uses it to re-join minted canonicals to existing entities.
 ALIAS_PATH <- file.path(V2, "registry_aliases.csv")
+INN_PATH   <- pp("helper_scripts", "substance_norm_pipeline_v2", "inn_names.csv")
+SNAP_PATH  <- file.path(V2, "C_snaps.csv")
 WORK_PATH  <- arg_value("--only", file.path(V2, "B_abstained.csv"))
 
 # ── Schema: ONE grammar for the whole pass ────────────────────────────────────
@@ -129,8 +140,9 @@ MINT_SCHEMA <- list(
       items = list(
         type = "object",
         additionalProperties = FALSE,
-        required = list("canonical", "member_indices", "substance_type", "confidence"),
+        required = list("ref_index", "canonical", "member_indices", "substance_type", "confidence"),
         properties = list(
+          ref_index      = list(type = "integer"),
           canonical      = list(type = "string"),
           salt_form      = list(type = "string"),
           brand          = list(type = "string"),
@@ -171,6 +183,11 @@ SYSTEM_PROMPT <- paste(
   "  'Metoject 50 mg/ml'            -> canonical 'Methotrexate', brand 'Metoject'",
   "  'methotrexate sodium'          -> canonical 'Methotrexate', salt_form 'sodium'",
   "  'Seloken ZOK 50 mg'            -> canonical 'Metoprolol',   brand 'Seloken ZOK'",
+  "",
+  "USE THE EU NAME. This is an EU corpus: write the INN as used in the EU, never the US",
+  "adopted name: 'Paracetamol' not 'Acetaminophen', 'Rifampicin' not 'Rifampin',",
+  "'Ciclosporin' not 'Cyclosporine', 'Adrenaline' not 'Epinephrine', 'Salbutamol' not",
+  "'Albuterol', 'Tioguanine' not 'Thioguanine'.",
   "",
   "Strip strength, dosage form, pack size, route and manufacturer from the canonical.",
   "Put the trade name in 'brand' and the salt, ester or hydrate in 'salt_form'. Leave",
@@ -236,6 +253,15 @@ SYSTEM_PROMPT <- paste(
   "and do NOT use this type for anything biological. A wrong not_a_substance deletes",
   "a real substance from the dataset with nothing downstream to catch it.",
   "",
+  "REFERENCE SUBSTANCES. Below the strings is a numbered list of reference substances:",
+  "names from ChEMBL and the EMA medicines report, and names already used in this",
+  "dataset. If a cluster IS one of them, set ref_index to that number and copy its name",
+  "exactly as the canonical. A reference name ALWAYS wins over your own spelling,",
+  "translation, salt, brand or code for the same substance ('metotrexato' with",
+  "reference 'Methotrexate' -> ref_index of Methotrexate). Set ref_index to 0 only",
+  "when no reference is that substance, and then write the canonical yourself. Rule 1",
+  "still applies: a reference with a similar name is not the same drug.",
+  "",
   "IMPORTANT: some strings have had accented characters DELETED by the source registry,",
   "so 'Infusionslosung' may appear as 'Infusionslsung'. Treat those as the intact",
   "spelling, and give the canonical its correct spelling.",
@@ -248,10 +274,18 @@ SYSTEM_PROMPT <- paste(
   sep = "\n"
 )
 
-block_content <- function(members) {
+block_content <- function(members, refs = NULL) {
   lines <- sprintf("%d. %s  [%d trial%s]",
                    seq_len(nrow(members)), members$raw_substance,
                    members$n_trials, ifelse(members$n_trials == 1L, "", "s"))
+  ref_txt <- if (is.null(refs) || !nrow(refs)) {
+    "\n\nReference substances: none. Use ref_index 0 for every cluster."
+  } else {
+    extra <- ifelse(is.na(refs$matched) | tolower(refs$matched) == tolower(refs$label), "",
+                    sprintf("  (also known as: %s)", refs$matched))
+    paste0("\n\nReference substances:\n",
+           paste(sprintf("%d. %s%s", seq_len(nrow(refs)), refs$label, extra), collapse = "\n"))
+  }
   head_line <- if (nrow(members) == 1L) {
     paste0("Name the substance behind this string.\n",
            "It is the only string in its group, so return exactly one cluster ",
@@ -259,7 +293,35 @@ block_content <- function(members) {
   } else {
     paste0("Group these ", nrow(members), " substance strings.\n\n")
   }
-  list(list(type = "text", text = paste0(head_line, paste(lines, collapse = "\n"))))
+  list(list(type = "text", text = paste0(head_line, paste(lines, collapse = "\n"), ref_txt)))
+}
+
+# The registry candidates shown to the mint for one block: each member's top
+# REF_PER_MEMBER retrieval hits, best score first, at most REF_PER_BLOCK.
+block_refs <- function(members, ri) {
+  if (is.null(ri)) return(NULL)
+  hits <- purrr::map_dfr(members$raw_substance, function(r) head(substance_candidates(r, ri), REF_PER_MEMBER))
+  if (!nrow(hits)) return(hits)
+  hits |> dplyr::arrange(dplyr::desc(score)) |> dplyr::distinct(entity_id, .keep_all = TRUE) |>
+    head(REF_PER_BLOCK)
+}
+
+# A ref_index answer becomes the reference's exact registry name, so it votes
+# exactly and the snap at --materialise maps it onto the existing entity.
+# Out of range: that cluster's name is dropped (a no-vote for its members).
+apply_refs <- function(value, refs) {
+  cl <- value$clusters
+  if (is.null(cl) || !length(cl)) return(value)
+  if (is.data.frame(cl)) cl <- purrr::transpose(as.list(cl))
+  n_ref <- if (is.null(refs)) 0L else nrow(refs)
+  value$clusters <- lapply(cl, function(c1) {
+    ri <- suppressWarnings(as.integer(unlist(c1$ref_index %||% 0L))[1L])
+    if (is.na(ri) || ri == 0L) return(c1)
+    if (ri < 0L || ri > n_ref) { c1$canonical <- NA_character_; return(c1) }
+    c1$canonical <- refs$label[[ri]]
+    c1
+  })
+  value
 }
 
 # ── Materialise mode ──────────────────────────────────────────────────────────
@@ -293,6 +355,12 @@ if (materialise) {
   }
   clusters <- clusters |> filter(!substance_type %in% "not_a_substance")
 
+  # Disputed names and suspected registry synonyms settled by C2_adjudicate.R.
+  # Applied BEFORE the snap, so a chosen reference name is snapped onto its
+  # registry entity like any other exact name.
+  clusters <- substance_adjudicate_apply(clusters,
+                                         substance_adjudicate_read(substance_adjudicate_path(V2)))
+
   # entity_type is the shared registry column; substance_type is this pass's name
   # for it. Rename rather than adding a column, so one registry schema serves both
   # pipelines and registry_from_clusters needs no domain knowledge.
@@ -300,9 +368,15 @@ if (materialise) {
     clusters <- clusters |> rename(entity_type = substance_type)
   }
 
-  # Re-join minted canonicals onto existing entities before materialising.
-  # Implementation is shared with the idempotence test — see substance_common.R.
-  clusters <- rejoin_minted_canonicals(clusters, registry_read(REG_PATH), ALIAS_PATH)
+  # Snap minted names to the registry before materialising: the ChEMBL/EPAR name
+  # wins over the model's spelling of the same substance (see snap_to_registry()
+  # in substance_common.R, shared with the idempotence test and the audits).
+  clusters <- snap_to_registry(clusters, registry_read(REG_PATH), ALIAS_PATH, INN_PATH)
+  snaps <- attr(clusters, "snaps")
+  if (!is.null(snaps) && nrow(snaps)) {
+    write_csv(snaps |> mutate(snapped_at_utc = utc_now()), SNAP_PATH, na = "", eol = "\n")
+    message(sprintf("  %d snap(s) / ambiguous name(s) -> %s", nrow(snaps), basename(SNAP_PATH)))
+  }
 
   built <- registry_from_clusters(clusters,
                                   registry_read(REG_PATH),
@@ -439,9 +513,16 @@ if (!is.na(limit) && limit > 0L) work <- head(work, limit)
 message(sprintf("blocks to mint: %d (%d already cached)", nrow(work), length(done)))
 if (!nrow(work)) { message("Nothing to mint."); quit(save = "no", status = 0L) }
 
+message("building the registry index for the reference lists...")
+ri <- substance_retrieval_index(registry_read(REG_PATH),
+                                assignments_read(ASG_PATH, raw_col = "raw_substance"), ALIAS_PATH)
 work <- work |>
   mutate(members = purrr::map(block_id, ~ blocks |> filter(block_id == .x) |> arrange(desc(n_trials))),
-         content = purrr::map(members, block_content))
+         refs    = purrr::map(members, block_refs, ri = ri),
+         content = purrr::map2(members, refs, block_content))
+message(sprintf("  reference lists: median %d, %d block(s) with none",
+                as.integer(stats::median(purrr::map_int(work$refs, nrow))),
+                sum(purrr::map_int(work$refs, nrow) == 0L)))
 
 }  # end of the work-list branch
 
@@ -460,6 +541,15 @@ parse_clusters <- function(outcome, item, batch_id = NA_character_, members = NU
   )
   if (!outcome$ok) return(fail(outcome$error))
 
+  refs <- if ("refs" %in% names(item)) item$refs[[1L]] else NULL
+  raw_ri <- suppressWarnings(as.integer(unlist(purrr::map(
+    if (is.data.frame(outcome$value$clusters)) purrr::transpose(as.list(outcome$value$clusters))
+    else outcome$value$clusters, ~ .x$ref_index %||% 0L))))
+  n_ref <- if (is.null(refs)) 0L else nrow(refs)
+  if (length(raw_ri) && any(!is.na(raw_ri) & (raw_ri < 0L | raw_ri > n_ref))) {
+    return(fail(sprintf("ref_index out of range 0..%d", n_ref)))
+  }
+  outcome$value <- apply_refs(outcome$value, refs)
   cl <- outcome$value$clusters
   if (is.null(cl) || (is.data.frame(cl) && !nrow(cl)) || (!is.data.frame(cl) && !length(cl))) {
     return(fail("no clusters returned"))
@@ -557,7 +647,9 @@ if (!is.na(hpc$import)) {
   rows <- llm_hpc_import(
     job,
     consensus = function(a, it) consensus_clusters(
-      a, it, n_members = nrow(it$members[[1L]]), attrs = c("salt_form", "brand"),
+      lapply(a, function(v) if (is.null(v)) v else
+        apply_refs(v, if ("refs" %in% names(it)) it$refs[[1L]] else NULL)),
+      it, n_members = nrow(it$members[[1L]]), attrs = c("salt_form", "brand"),
       type_field = "substance_type", fold = fold_name),
     parse = function(o, it, bid) parse_clusters(o, it, bid, members = it$members[[1L]]))
   if (nrow(rows)) save_rows(rows)

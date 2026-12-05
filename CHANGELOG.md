@@ -85,6 +85,45 @@
   registry, and a decision is tied to the mint answer it was asked about. A
   choice needs 3 of 5 votes; only a clear majority lifts a string out of the
   review queue. Test: `tests/sponsor_adjudicate.R`.
+- **Substances: the ChEMBL/EPAR answer always beats the model.** Order is
+  human > deterministic (`decided_by = "registry"`) > model. No model pass may
+  replace a registry row (`assignments_protect()`, used by B_assign's import
+  and by materialise), and a registry entity never loses a merge to a
+  model-minted one (`registry_apply_merges()`, D_consolidate's survivor
+  rule, A_resolve's dedup). `hpc_fresh_state.R --restore-human` lists every
+  human pin that contradicts a ChEMBL/EPAR match (`human_pin_conflicts.csv`);
+  the pin still wins.
+- **A minted substance name snaps to the registry name** at `C_mint
+  --materialise` (`snap_to_registry()`, replacing `rejoin_minted_canonicals()`).
+  It tries, in order: exact name, ChEMBL/EPAR alias, the identity rule,
+  strength/form stripped, salt stripped, USAN → INN, and punctuation/spacing
+  only. Combinations are snapped per component. There is no edit-distance rule:
+  on the Claude state even one edit joined different drugs (linolenic /
+  linoleic acid, Pertactin / Periactin). On the current Claude state, ~150
+  model entities (~245 strings) were synonyms of registry entities by these
+  rules.
+- **C_mint prompt v4** (`substance-mint-v4`) shows each block a numbered list
+  of reference substances, and a cluster that is one of them answers
+  `ref_index`. The registry name then votes exactly.
+- **New pass `C2_adjudicate.R`** (HPC, thinking off). It asks about disputed
+  mint names, and about minted names that are still new but resemble a
+  registry entity. The model chooses among reference substances (and the run
+  names), never invents; a choice whose code digits differ is refused.
+  `C_mint --materialise` applies the choices before the snap.
+- **D_consolidate (substances)** also pairs a model entity with a registry
+  entity's aliases ("Dafalgan" → Paracetamol).
+- **EU names win.** A_resolve renames a ChEMBL USAN canonical to its BAN
+  (harmonised with the INN): Rifampin → Rifampicin, Tromethamine →
+  Trometamol, Phytonadione → Phytomenadione; 152 entities. This also covers
+  combination components. `inn_names.csv` keeps the last word. The mint and
+  adjudication prompts ask for the EU INN.
+- New read-only tools: `check_priority.R` (snapshot after A_resolve; fails
+  if a deterministic or human string moved, a rejected string got assigned, or
+  a model entity is a registry synonym) and `audit_synonyms.R` (model entities
+  with a registry counterpart; E_emit adds them to the review queue as
+  "possible registry synonym"). Tests: `tests/substance_priority.R`,
+  `tests/substance_rebuild_roundtrip.sh`. `tests/substance_v2_idempotence.R`
+  now checks that a second materialise changes nothing.
 
 ## v0.22.3 — 2026-11-04 (curation app)
 

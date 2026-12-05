@@ -139,6 +139,10 @@ assert_safe <- function(v2, raw_col, reg0, asg0) {
   new <- asg1 |> transmute(r = .data[[raw_col]], e1 = resolve_entity(reg1, entity_id))
   moved <- old |> inner_join(new, by = "r") |> filter(is.na(e1) | e0 != e1)
   if (nrow(moved)) bad <- c(bad, sprintf("%d existing assignment(s) re-pointed", nrow(moved)))
+  # Deterministic (ChEMBL/EPAR) rows are never replaced by a model answer.
+  det <- function(a) sort(a[[raw_col]][a$decided_by %in% "registry"])
+  lost <- setdiff(det(asg0), det(asg1))
+  if (length(lost)) bad <- c(bad, sprintf("%d registry (deterministic) assignment(s) lost", length(lost)))
   bad
 }
 guarded <- function(v2, raw_col, expr) {

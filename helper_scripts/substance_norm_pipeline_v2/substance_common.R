@@ -8,6 +8,8 @@
 #
 # The junk filter is NOT ported. See below — v1's is a measured defect.
 
+`%||%` <- function(a, b) if (!is.null(a)) a else b
+
 suppressPackageStartupMessages({
   library(dplyr)
   library(stringr)
@@ -188,62 +190,369 @@ junk_reason <- function(x) {
 is_junk_string <- function(x) !is.na(junk_reason(x))
 
 
-# ── Re-join minted canonicals to the registry ─────────────────────────────────
-# Shared by C_mint --materialise and tests/substance_v2_idempotence.R.
+# ── Snap minted names to the registry ─────────────────────────────────────────
+# Shared by C_mint --materialise, A_resolve's dedup, audit_synonyms.R,
+# check_priority.R and the tests, so every one of them runs the same rule.
 #
-# A minted canonical is frequently a substance the reference registry already
-# knows under a different name (Paracetamol / Acetaminophen), or one whose entity
-# has since been merged away by D_consolidate (Calcium folinate -> Leucovorin
-# calcium -> Leucovorin). Mapping it onto the surviving canonical BEFORE
-# materialising is what makes the pass idempotent; without it a re-run mints
-# duplicates. It lives here rather than inline in C_mint so the idempotence test
-# exercises the same code the pipeline runs.
+# THE REGISTRY VOCABULARY COMES FIRST. A model mints free text, and free text
+# for a substance the registry already knows is a synonym waiting to become a
+# second entity: "Acetaminophen", "Metformin HCl", "Paracetamol 500 mg",
+# "Pembrolizumabb". Before a minted name is accepted, it is resolved the way
+# A_resolve resolves a raw string, and the registry name wins on the first
+# UNAMBIGUOUS hit:
+#
+#   1 canonical       exact fold of a live canonical (resolved through merges)
+#   2 alias           exact ChEMBL/EPAR alias naming one entity
+#   3 alias_identity  an alias naming several entities, one of which IS it
+#   4 ladder          dose / form text stripped (A_resolve's ladder, without the
+#                     first-token rung: a minted "Insulin degludec" must not
+#                     become "Insulin"); the result must be a registry CANONICAL
+#   5 salt            a salt/hydrate suffix stripped; the base must be a
+#                     registry canonical
+#   6 inn             inn_names.csv (USAN -> INN)
+#   7 punct           identical once punctuation and spacing are dropped
+#                     ("BI 894999" / "BI-894999", "[18F]MK-6240"), one entity only
+#
+# NO EDIT-DISTANCE RULE. Measured on the Claude state: even one edit joins
+# different drugs (Linolenic / Linoleic acid, Pertactin / Periactin =
+# cyproheptadine, onabotulinumtoxin / prabotulinumtoxin). INN stems differ by a
+# letter by design. Spelling slips ("Paracalcitol") go to the model's
+# pick-from-list instead (C2_adjudicate), where a human-readable choice is made.
+#
+# Combinations ("a|b") are snapped per component and re-sorted. Rules 2-7 only
+# ever point at registry or human entities. A hit that names several entities is
+# NOT snapped: it is reported as ambiguous and left for the adjudication pass.
+
+SALT_SUFFIX <- c(
+  "sodium", "potassium", "calcium", "magnesium", "hydrochloride", "hcl",
+  "sulfate", "sulphate", "phosphate", "acetate", "maleate", "tartrate",
+  "bitartrate", "succinate", "fumarate", "citrate", "mesylate", "mesilate",
+  "besylate", "besilate", "tosylate", "malate", "lactate", "gluconate",
+  "bromide", "chloride", "nitrate", "oxalate", "stearate", "palmitate",
+  "valerate", "propionate", "dipropionate", "furoate", "xinafoate",
+  "dihydrate", "trihydrate", "monohydrate", "hydrate", "anhydrous",
+  "hemihydrate", "hydrobromide", "dipotassium", "disodium", "carbonate",
+  "pamoate", "embonate", "decanoate", "enantate", "enanthate", "undecanoate"
+)
+
+# A base that is an element or simple ion is NOT a drug that its salt rolls up
+# to. Without this, "sodium chloride" rolls into "sodium" and "calcium
+# carbonate" into "calcium" — both of which are real ChEMBL pref_names, so the
+# registry check alone does not catch it. This is the whole collision class.
+ELEMENTAL_BASE <- c(
+  "sodium", "potassium", "calcium", "magnesium", "zinc", "iron", "lithium",
+  "ammonium", "aluminium", "aluminum", "copper", "manganese", "selenium",
+  "chromium", "iodine", "fluoride", "phosphorus", "silver", "gold", "barium",
+  "strontium", "water", "oxygen", "nitrogen", "carbon", "hydrogen"
+)
+
+salt_pattern <- paste0("^(.*?)[ -]+(", paste(SALT_SUFFIX, collapse = "|"), ")$")
+
 substance_fold <- function(x) {
   tolower(stringr::str_squish(stringi::stri_trans_general(as.character(x), "Latin-ASCII")))
 }
+.snap_key <- function(x) {
+  gsub("[^a-z0-9]", "", tolower(stringi::stri_trans_general(as.character(x), "Latin-ASCII")))
+}
+.snap_digits <- function(k) gsub("[^0-9]", "", k)
 
-rejoin_minted_canonicals <- function(clusters, reg, alias_path = NULL, verbose = TRUE) {
+SNAP_RULES <- c("canonical", "alias", "alias_identity", "ladder", "salt", "inn", "punct", "combo")
+
+# Build the lookup tables once per run.
+#
+# only_protected = TRUE indexes registry/human entities alone: the audit asks
+# "would this MODEL entity snap to a registry one?", which an index that holds
+# the model entity itself would always answer with itself.
+snap_index <- function(reg, alias_path = NULL, inn_path = NULL, only_protected = FALSE) {
   live <- reg |> dplyr::filter(is.na(merged_into))
-  if (!nrow(live) || !nrow(clusters)) return(clusters)
-
-  # Resolve through merge chains over EVERY registry row, live rows winning ties
-  # — the same rule registry_from_clusters() uses.
+  if (only_protected) live <- live |> dplyr::filter(decided_by %in% c("registry", "human"))
   term <- tibble::tibble(
     canonical = reg$canonical,
     entity_id = resolve_entity(reg, reg$entity_id),
     is_live   = is.na(reg$merged_into)
   ) |>
-    dplyr::filter(!is.na(canonical), nzchar(canonical), !is.na(entity_id)) |>
-    dplyr::arrange(dplyr::desc(is_live))
-  surviving <- stats::setNames(live$canonical, live$entity_id)
-  term$survivor <- unname(surviving[term$entity_id])
-  term <- term |> dplyr::filter(!is.na(survivor)) |>
-    dplyr::distinct(canonical, .keep_all = TRUE)
-  by_canon <- stats::setNames(term$survivor, substance_fold(term$canonical))
+    dplyr::filter(!is.na(canonical), nzchar(canonical), entity_id %in% live$entity_id) |>
+    dplyr::mutate(k = substance_fold(canonical)) |>
+    dplyr::arrange(dplyr::desc(is_live)) |>
+    dplyr::distinct(k, .keep_all = TRUE)
+  prot <- live$entity_id[live$decided_by %in% c("registry", "human")]
 
-  by_alias <- character()
+  al <- tibble::tibble(entity_id = character(), k = character())
   if (!is.null(alias_path) && file.exists(alias_path)) {
-    a <- readr::read_csv(alias_path, show_col_types = FALSE, progress = FALSE) |>
+    al <- readr::read_csv(alias_path, show_col_types = FALSE, progress = FALSE,
+                          col_types = readr::cols(.default = "c")) |>
       dplyr::mutate(entity_id = resolve_entity(reg, entity_id)) |>
       dplyr::filter(entity_id %in% live$entity_id) |>
-      dplyr::mutate(k = substance_fold(alias)) |>
-      dplyr::group_by(k) |>
-      dplyr::filter(dplyr::n_distinct(entity_id) == 1L) |>   # unambiguous only
-      dplyr::slice(1) |> dplyr::ungroup() |>
-      dplyr::left_join(live |> dplyr::select(entity_id, canonical), by = "entity_id")
-    by_alias <- stats::setNames(a$canonical, a$k)
+      dplyr::transmute(entity_id, k = substance_fold(alias)) |>
+      dplyr::filter(!is.na(k), nzchar(k)) |>
+      dplyr::distinct()
+  }
+  n_per <- al |> dplyr::count(k, name = "n")
+  one   <- al |> dplyr::semi_join(n_per |> dplyr::filter(n == 1L), by = "k")
+  multi <- al |> dplyr::semi_join(n_per |> dplyr::filter(n > 1L), by = "k")
+
+  inn <- character()
+  if (!is.null(inn_path) && file.exists(inn_path)) {
+    x <- readr::read_csv(inn_path, show_col_types = FALSE, progress = FALSE,
+                         col_types = readr::cols(.default = "c")) |>
+      dplyr::filter(!is.na(chembl_pref_name), !is.na(inn), nzchar(inn))
+    inn <- stats::setNames(substance_fold(x$inn), substance_fold(x$chembl_pref_name))
   }
 
-  k <- substance_fold(clusters$canonical)
-  resolved <- ifelse(clusters$canonical %in% live$canonical, clusters$canonical,
-                     dplyr::coalesce(unname(by_canon[k]), unname(by_alias[k]),
-                                     clusters$canonical))
-  n <- sum(resolved != clusters$canonical, na.rm = TRUE)
-  if (verbose && n) {
-    ex <- which(resolved != clusters$canonical)[seq_len(min(6L, n))]
-    message(sprintf("re-joined %d minted canonical(s) to an existing registry entity:", n))
-    for (i in ex) message(sprintf("    %-38s -> %s", clusters$canonical[[i]], resolved[[i]]))
+  canon_name <- stats::setNames(live$canonical, live$entity_id)
+  # Rule 7: punctuation/spacing-free key -> entity ids (registry/human only).
+  pk <- dplyr::bind_rows(
+    tibble::tibble(entity_id = prot, txt = unname(canon_name[prot])),
+    al |> dplyr::filter(entity_id %in% prot) |> dplyr::transmute(entity_id, txt = k)
+  ) |>
+    dplyr::mutate(key = .snap_key(txt)) |>
+    dplyr::filter(nchar(key) >= 4L) |>
+    dplyr::distinct(entity_id, key)
+  punct <- split(pk$entity_id, pk$key)
+
+  list(
+    canon      = stats::setNames(term$entity_id, term$k),
+    prot       = prot,
+    alias_one  = stats::setNames(one$entity_id, one$k),
+    alias_multi = split(multi$entity_id, multi$k),
+    inn        = inn,
+    canon_name = canon_name,
+    decided    = stats::setNames(live$decided_by, live$entity_id),
+    punct      = punct
+  )
+}
+
+# One key through rules 1-3. Returns list(id, rule, amb) or NULL.
+.snap_lookup <- function(k, ix, any_live = TRUE) {
+  if (is.na(k) || !nzchar(k)) return(NULL)
+  id <- unname(ix$canon[k])
+  if (!is.na(id) && (any_live || id %in% ix$prot)) return(list(id = id, rule = "canonical"))
+  id <- unname(ix$alias_one[k])
+  if (!is.na(id)) return(list(id = id, rule = "alias"))
+  m <- ix$alias_multi[[k]]
+  if (!is.null(m)) {
+    ident <- m[substance_fold(ix$canon_name[m]) == k]
+    if (length(ident) == 1L) return(list(id = ident, rule = "alias_identity"))
+    return(list(id = NA_character_, rule = "ambiguous_alias", amb = m))
   }
-  clusters$canonical <- resolved
+  NULL
+}
+
+.snap_punct <- function(name, ix) {
+  key <- .snap_key(name)
+  if (nchar(key) < 4L) return(NULL)
+  ids <- unique(ix$punct[[key]])
+  if (!length(ids)) return(NULL)
+  if (length(ids) == 1L) return(list(id = ids, rule = "punct"))
+  list(id = NA_character_, rule = "ambiguous_punct", amb = ids)
+}
+
+# Snap one name. Returns list(id, rule, amb, canonical); canonical is set when
+# the name was rewritten without reaching one entity (a combination).
+.snap_one <- function(name, ix, allow_combo = TRUE) {
+  k0 <- substance_fold(name)
+  amb <- NULL
+  # An exact name on a MODEL entity is the last resort: every registry rule
+  # is tried first, so a model "Acetaminophen" never outranks Paracetamol.
+  model_exact <- function(k) {
+    id <- unname(ix$canon[k])
+    if (!is.na(id)) list(id = id, rule = "canonical") else NULL
+  }
+  if (allow_combo && grepl("|", k0, fixed = TRUE)) {
+    whole <- .snap_lookup(k0, ix, any_live = FALSE)
+    if (!is.null(whole) && !is.na(whole$id)) return(whole)
+    parts <- trimws(strsplit(k0, "|", fixed = TRUE)[[1L]])
+    parts <- parts[nzchar(parts)]
+    snapped <- vapply(parts, function(p) {
+      r <- .snap_one(p, ix, allow_combo = FALSE)
+      if (!is.null(r$id) && !is.na(r$id)) substance_fold(ix$canon_name[[r$id]]) else p
+    }, character(1))
+    combo <- paste(sort(unique(snapped)), collapse = "|")
+    r <- .snap_lookup(combo, ix, any_live = FALSE)
+    if (!is.null(r) && !is.na(r$id)) return(list(id = r$id, rule = "combo"))
+    r <- model_exact(combo)
+    if (!is.null(r)) return(if (identical(combo, k0)) r else list(id = r$id, rule = "combo"))
+    if (!identical(combo, k0)) {
+      return(list(id = NA_character_, rule = "combo", canonical = stringr::str_to_sentence(combo)))
+    }
+    return(list(id = NA_character_, rule = NA_character_))
+  }
+  r <- .snap_lookup(k0, ix, any_live = FALSE)
+  if (!is.null(r)) { if (!is.na(r$id)) return(r); amb <- r }
+  # 4: the ladder without its first-token rung.
+  x_no_dose <- stringr::str_squish(stringr::str_remove_all(
+    clean_alias(name), stringr::regex(.dose_pattern, ignore_case = TRUE)))
+  x_no_form <- stringr::str_squish(stringr::str_remove_all(
+    x_no_dose, stringr::regex(.form_pattern, ignore_case = TRUE)))
+  # A STRIPPED form must hit a registry CANONICAL, not an alias: stripping makes
+  # a short key, and short aliases are where the reference tables are loosest
+  # ("ringer's" is an alias of Sodium chloride, so "Ringer's solution" and
+  # "Ringer's lactate" would both have become Sodium chloride).
+  canon_hit <- function(k) {
+    id <- unname(ix$canon[k])
+    if (!is.na(id) && id %in% ix$prot) id else NA_character_
+  }
+  for (k in setdiff(unique(substance_fold(c(x_no_dose, x_no_form))), k0)) {
+    id <- canon_hit(k)
+    if (!is.na(id)) return(list(id = id, rule = "ladder"))
+  }
+  # 5: salt suffix.
+  m <- stringr::str_match(k0, salt_pattern)
+  base <- stringr::str_squish(m[, 2])
+  if (!is.na(base) && nzchar(base) && !base %in% ELEMENTAL_BASE) {
+    id <- canon_hit(base)
+    if (!is.na(id)) return(list(id = id, rule = "salt"))
+  }
+  # 6: USAN -> INN.
+  t <- unname(ix$inn[k0])
+  if (!is.na(t)) {
+    r <- .snap_lookup(t, ix, any_live = FALSE)
+    if (!is.null(r) && !is.na(r$id) && r$id %in% ix$prot) return(list(id = r$id, rule = "inn"))
+  }
+  # 7: punctuation and spacing.
+  r <- .snap_punct(name, ix)
+  if (!is.null(r)) { if (!is.na(r$id)) return(r); if (is.null(amb)) amb <- r }
+  if (!is.null(amb)) return(list(id = NA_character_, rule = amb$rule, amb = amb$amb))
+  r <- model_exact(k0)
+  if (!is.null(r)) return(r)
+  list(id = NA_character_, rule = NA_character_)
+}
+
+# Vectorised: one row per distinct name. `entity_id` / `target` are the hit
+# (target = the live canonical to write); `ambiguous` lists entity ids that tie.
+snap_names <- function(names, ix) {
+  u <- unique(names[!is.na(names) & nzchar(names)])
+  rows <- lapply(u, function(n) {
+    r <- .snap_one(n, ix)
+    id <- r$id %||% NA_character_
+    tibble::tibble(
+      name      = n,
+      entity_id = id,
+      target    = if (!is.na(id)) unname(ix$canon_name[[id]]) else (r$canonical %||% NA_character_),
+      rule      = r$rule %||% NA_character_,
+      ambiguous = if (length(r$amb)) paste(unique(r$amb), collapse = ";") else NA_character_
+    )
+  })
+  dplyr::bind_rows(rows, tibble::tibble(name = character(), entity_id = character(),
+                                        target = character(), rule = character(),
+                                        ambiguous = character()))
+}
+
+# Rewrite each cluster's canonical to the registry name it snaps to. Returns the
+# clusters, with attr "snaps": every name that was rewritten or found ambiguous.
+snap_to_registry <- function(clusters, reg, alias_path = NULL, inn_path = NULL,
+                             verbose = TRUE, ix = NULL) {
+  if (!nrow(clusters)) return(clusters)
+  live <- reg |> dplyr::filter(is.na(merged_into))
+  if (!nrow(live)) return(clusters)
+  ix <- ix %||% snap_index(reg, alias_path, inn_path)
+  sn <- snap_names(clusters$canonical, ix)
+  # A name that is already a live canonical stays as it is, byte for byte.
+  sn <- sn |> dplyr::mutate(
+    target = dplyr::if_else(name %in% live$canonical & rule %in% "canonical", name, target))
+  map <- stats::setNames(sn$target, sn$name)
+  new <- unname(map[clusters$canonical])
+  clusters$canonical <- dplyr::coalesce(new, clusters$canonical)
+  changed <- sn |> dplyr::filter(!is.na(target), target != name)
+  amb <- sn |> dplyr::filter(!is.na(ambiguous))
+  if (verbose) {
+    if (nrow(changed)) {
+      message(sprintf("snapped %d minted name(s) to the registry (%s):", nrow(changed),
+                      paste(names(table(changed$rule)), table(changed$rule), sep = " ", collapse = ", ")))
+      for (i in seq_len(min(8L, nrow(changed)))) {
+        message(sprintf("    %-38s -> %-30s [%s]", substr(changed$name[[i]], 1, 38),
+                        changed$target[[i]], changed$rule[[i]]))
+      }
+    }
+    if (nrow(amb)) message(sprintf("  %d minted name(s) match several registry entities: left for adjudication", nrow(amb)))
+  }
+  attr(clusters, "snaps") <- dplyr::bind_rows(changed, amb) |> dplyr::distinct(name, .keep_all = TRUE)
   clusters
 }
+
+# ── Registry candidates for a raw string (C_mint references, C2 questions) ────
+# The same index B_assign builds: canonicals' observed surface forms plus the
+# whole ChEMBL/EPAR alias table. Placebo contributes nothing (see B_assign.R).
+SUBSTANCE_NGRAM_N         <- 3L
+SUBSTANCE_NGRAM_THRESHOLD <- 0.30
+
+substance_retrieval_index <- function(reg, asg, alias_path = NULL) {
+  live <- reg |> dplyr::filter(is.na(merged_into))
+  surface <- registry_surface_forms(reg, asg |> dplyr::filter(!channel %in% "placebo"),
+                                    raw_col = "raw_substance")
+  aliases <- if (!is.null(alias_path) && file.exists(alias_path)) {
+    readr::read_csv(alias_path, show_col_types = FALSE, progress = FALSE,
+                    col_types = readr::cols(.default = "c")) |>
+      dplyr::mutate(entity_id = resolve_entity(reg, entity_id)) |>
+      dplyr::filter(entity_id %in% live$entity_id) |>
+      dplyr::transmute(entity_id, label = alias)
+  } else tibble::tibble(entity_id = character(), label = character())
+  vocab <- dplyr::bind_rows(surface, aliases) |>
+    dplyr::filter(!is.na(label), nzchar(trimws(label)), entity_id %in% live$entity_id) |>
+    dplyr::distinct(entity_id, label)
+  idx <- build_index(vocab$label, ids = match(vocab$entity_id, live$entity_id),
+                     ngram_n = SUBSTANCE_NGRAM_N, generic = SUBSTANCE_GENERIC_TOKENS,
+                     drop_numeric = TRUE)
+  list(idx = idx, live = live)
+}
+
+substance_candidates <- function(raw, ri, k = 10L) {
+  hits <- retrieve(raw, ri$idx, k = k, use_ngram = TRUE, use_acronym = FALSE,
+                   ngram_threshold = SUBSTANCE_NGRAM_THRESHOLD, interleave = TRUE)
+  if (!nrow(hits)) {
+    return(tibble::tibble(entity_id = character(), label = character(), matched = character(),
+                          salt_form = character(), decided_by = character(),
+                          score = numeric(), channel = character()))
+  }
+  hits |>
+    dplyr::mutate(entity_id = ri$live$entity_id[label_id]) |>
+    dplyr::left_join(ri$live |> dplyr::select(entity_id, canonical, salt_form, decided_by),
+                     by = "entity_id") |>
+    dplyr::transmute(entity_id, label = canonical, matched = label, salt_form, decided_by,
+                     score, channel) |>
+    dplyr::distinct(entity_id, .keep_all = TRUE)
+}
+
+# ── Synonym audit: model entities the registry already knows ──────────────────
+# One row per live MODEL entity with a registry/human counterpart:
+#   rule  a snap rule (deterministic: the snap should have caught it),
+#         "combo_rename" (components have registry names, the whole does not),
+#         "ambiguous_*" (several registry entities match), or
+#         "retrieval" (score >= min_score on the name; only when ri is given).
+# Read-only. Used by audit_synonyms.R and check_priority.R.
+synonym_audit <- function(reg, asg, alias_path = NULL, inn_path = NULL, ri = NULL,
+                          min_score = 0.8) {
+  live <- reg |> dplyr::filter(is.na(merged_into))
+  mod  <- live |> dplyr::filter(decided_by %in% "model")
+  empty <- tibble::tibble(entity_id = character(), canonical = character(), n_strings = integer(),
+                          rule = character(), target_id = character(), target = character())
+  if (!nrow(mod)) return(empty)
+  n_str <- asg |> dplyr::filter(!is.na(entity_id)) |>
+    dplyr::mutate(e = resolve_entity(reg, entity_id)) |> dplyr::count(e, name = "n_strings")
+  ix <- snap_index(reg, alias_path, inn_path, only_protected = TRUE)
+  sn <- snap_names(mod$canonical, ix)
+  out <- mod |> dplyr::select(entity_id, canonical) |>
+    dplyr::inner_join(sn |> dplyr::rename(target_id = entity_id), by = c("canonical" = "name")) |>
+    dplyr::filter(!is.na(rule)) |>
+    dplyr::transmute(entity_id, canonical,
+                     rule = dplyr::if_else(rule == "combo" & is.na(target_id), "combo_rename", rule),
+                     target_id, target = dplyr::coalesce(target, ambiguous))
+  if (!is.null(ri)) {
+    rest <- mod |> dplyr::filter(!entity_id %in% out$entity_id)
+    rt <- purrr::map_dfr(seq_len(nrow(rest)), function(i) {
+      h <- substance_candidates(rest$canonical[[i]], ri, k = 3L) |>
+        dplyr::filter(decided_by %in% c("registry", "human"), score >= min_score)
+      if (!nrow(h)) return(NULL)
+      tibble::tibble(entity_id = rest$entity_id[[i]], canonical = rest$canonical[[i]],
+                     rule = "retrieval", target_id = h$entity_id[[1L]], target = h$label[[1L]])
+    })
+    out <- dplyr::bind_rows(out, rt)
+  }
+  out |> dplyr::left_join(n_str, by = c("entity_id" = "e")) |>
+    dplyr::mutate(n_strings = dplyr::coalesce(n_strings, 0L)) |>
+    dplyr::select(entity_id, canonical, n_strings, rule, target_id, target) |>
+    dplyr::arrange(rule, dplyr::desc(n_strings))
+}
+
+SYNONYM_DETERMINISTIC <- c("canonical", "alias", "alias_identity", "ladder", "salt", "inn",
+                           "punct", "combo")

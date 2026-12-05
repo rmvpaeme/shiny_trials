@@ -94,10 +94,12 @@ ROLLUP_PATH <- file.path(V2, "D_salt_rollups.csv")
 SPEND_PATH  <- file.path(V2, "llm_spend.csv")
 CHEMBL_PATH <- file.path(V2, "chembl_cache.csv")
 EPAR_PATH   <- file.path(V2, "epar_cache.csv")
+ALIAS_PATH  <- file.path(V2, "registry_aliases.csv")
 
 reg  <- registry_read(REG_PATH)
 asg  <- assignments_read(ASG_PATH, raw_col = "raw_substance")
 live <- registry_live(reg)
+decided_of <- setNames(reg$decided_by, reg$entity_id)
 if (!nrow(live)) stop("Registry is empty — run A_resolve.R first.", call. = FALSE)
 
 impact <- asg |>
@@ -110,30 +112,8 @@ message(sprintf("registry: %d live entities, %d assignments", nrow(live), nrow(a
 
 # ── Salt rollup ───────────────────────────────────────────────────────────────
 
-SALT_SUFFIX <- c(
-  "sodium", "potassium", "calcium", "magnesium", "hydrochloride", "hcl",
-  "sulfate", "sulphate", "phosphate", "acetate", "maleate", "tartrate",
-  "bitartrate", "succinate", "fumarate", "citrate", "mesylate", "mesilate",
-  "besylate", "besilate", "tosylate", "malate", "lactate", "gluconate",
-  "bromide", "chloride", "nitrate", "oxalate", "stearate", "palmitate",
-  "valerate", "propionate", "dipropionate", "furoate", "xinafoate",
-  "dihydrate", "trihydrate", "monohydrate", "hydrate", "anhydrous",
-  "hemihydrate", "hydrobromide", "dipotassium", "disodium", "carbonate",
-  "pamoate", "embonate", "decanoate", "enantate", "enanthate", "undecanoate"
-)
-
-# A base that is an element or simple ion is NOT a drug that its salt rolls up
-# to. Without this, "sodium chloride" rolls into "sodium" and "calcium
-# carbonate" into "calcium" — both of which are real ChEMBL pref_names, so the
-# registry check alone does not catch it. This is the whole collision class.
-ELEMENTAL_BASE <- c(
-  "sodium", "potassium", "calcium", "magnesium", "zinc", "iron", "lithium",
-  "ammonium", "aluminium", "aluminum", "copper", "manganese", "selenium",
-  "chromium", "iodine", "fluoride", "phosphorus", "silver", "gold", "barium",
-  "strontium", "water", "oxygen", "nitrogen", "carbon", "hydrogen"
-)
-
-salt_pattern <- paste0("^(.*?)[ -]+(", paste(SALT_SUFFIX, collapse = "|"), ")$")
+# SALT_SUFFIX, ELEMENTAL_BASE and salt_pattern live in substance_common.R
+# (the snap ladder uses them too).
 
 rollup_proposals <- function(live) {
   canon_lc <- tolower(live$canonical)
@@ -234,9 +214,29 @@ is_salt_of <- function(a, b) {
 # carry their own INN (olmesartan medoxomil -> Olmesartan), which is what the
 # INN-base decision asks for even though both names are legitimate.
 # Impact only breaks ties between unrelated spellings.
-pick_winner <- function(canons, impact) {
+#
+# PROVENANCE COMES FIRST. When a family holds a registry (ChEMBL/EPAR) or human
+# entity, the survivor is one of those: a model-minted name never takes over
+# strings the deterministic step placed. If the only base is model-minted (a
+# model "Rucaparib" next to a registry "Rucaparib camsylate"), there is no
+# survivor that satisfies both rules, so NA is returned and the family is held
+# back for a human to read.
+pick_winner <- function(canons, impact, decided = NULL) {
   n <- length(canons)
   if (n == 1L) return(1L)
+  prot <- if (is.null(decided)) rep(FALSE, n) else decided %in% c("human", "registry")
+  if (any(prot)) {
+    lc <- tolower(str_squish(canons))
+    is_base <- vapply(seq_len(n), function(i) {
+      any(startsWith(lc[-i], paste0(lc[[i]], " "))) ||
+        any(endsWith(lc[-i], paste0(" ", lc[[i]])))
+    }, logical(1))
+    pb <- which(is_base & prot)
+    if (length(pb)) return(pb[order(nchar(lc[pb]))][[1L]])
+    if (any(is_base)) return(NA_integer_)
+    pi <- which(prot)
+    return(pi[which.max(impact[pi])])
+  }
   lc <- tolower(str_squish(canons))
   # A member is a BASE when another member is it plus an extra word, on EITHER
   # side. Salt order is not consistent in this corpus: "rucaparib camsylate"
@@ -328,6 +328,36 @@ if (nrow(key_pairs)) {
   pairs <- bind_rows(pairs, key_pairs) |> distinct(a, b, .keep_all = TRUE)
 }
 
+# Registry-alias channel: a MODEL entity whose name retrieves a registry/human
+# entity through that entity's ChEMBL/EPAR ALIASES ("Dafalgan" -> Paracetamol,
+# "Paracalcitol" -> Paricalcitol). The canonical-only graph above never sees
+# these, because a brand or a translation shares nothing with the INN. The pair
+# only puts them in one group; the model still decides, and a registry entity
+# always survives (pick_winner, registry_apply_merges).
+if (file.exists(ALIAS_PATH)) {
+  al <- read_csv(ALIAS_PATH, show_col_types = FALSE, progress = FALSE,
+                 col_types = cols(.default = "c")) |>
+    mutate(entity_id = resolve_entity(reg, entity_id)) |>
+    filter(entity_id %in% live$entity_id[live$decided_by %in% c("registry", "human")]) |>
+    distinct(entity_id, alias)
+  mod_ix <- which(live$decided_by %in% "model")
+  if (nrow(al) && length(mod_ix)) {
+    aidx <- build_index(al$alias, ids = match(al$entity_id, live$entity_id), ngram_n = NGRAM_N,
+                        generic = D_GENERIC, drop_numeric = TRUE)
+    alias_pairs <- purrr::map_dfr(mod_ix, function(i) {
+      h <- retrieve(live$canonical[[i]], aidx, k = 5L, use_ngram = TRUE, use_acronym = FALSE,
+                    ngram_threshold = 0.30, interleave = TRUE)
+      if (!nrow(h)) return(NULL)
+      h |> filter(score >= THRESHOLD) |> distinct(label_id, .keep_all = TRUE) |>
+        transmute(a = pmin(i, label_id), b = pmax(i, label_id), score, channel = "registry_alias")
+    })
+    if (nrow(alias_pairs)) {
+      message(sprintf("  +%d pair(s) of a model entity with a registry entity's alias", nrow(alias_pairs)))
+      pairs <- bind_rows(pairs, alias_pairs) |> distinct(a, b, .keep_all = TRUE)
+    }
+  }
+}
+
 comp <- components_of(pairs |> select(a, b), n_nodes = nrow(live))
 live$group_raw <- comp
 grp <- live |> group_by(group_raw) |> mutate(gsize = dplyr::n()) |> ungroup()
@@ -408,6 +438,8 @@ if (do_apply && !do_batch && !do_sync && is.na(poll_batch)) {
     # IUPAC name). Leave the model's answer alone unless there is a base to
     # prefer.
     new_winner <- setNames(rep(NA_character_, length(ids)), ids)
+    dc <- unname(decided_of[ids])
+    held_fam <- integer()
     for (f in unique(fam)) {
       k <- which(fam == f)
       lc <- tolower(str_squish(cn[k]))
@@ -415,9 +447,18 @@ if (do_apply && !do_batch && !do_sync && is.na(poll_batch)) {
         any(startsWith(lc[-i], paste0(lc[[i]], " "))) ||
           any(endsWith(lc[-i], paste0(" ", lc[[i]])))
       }, logical(1))
-      if (!any(is_base)) next
-      cand <- which(is_base)
-      new_winner[k] <- ids[[k[[cand[order(nchar(lc[cand]))][[1L]]]]]]
+      has_prot <- any(dc[k] %in% c("human", "registry"))
+      if (!any(is_base) && !has_prot) next
+      w <- pick_winner(cn[k], im[k], dc[k])
+      if (is.na(w)) { held_fam <- c(held_fam, f); next }
+      new_winner[k] <- ids[[k[[w]]]]
+    }
+    if (length(held_fam)) {
+      held_ids <- ids[fam %in% held_fam]
+      cat(sprintf("\nHELD BACK %d family(ies): the only INN base is model-minted and a member is a registry entity:\n",
+                  length(held_fam)))
+      for (f in head(held_fam, 10)) cat("   ", paste(cn[fam == f], collapse = " | "), "\n")
+      m <- m |> filter(!loser_id %in% held_ids)
     }
     keep <- is.na(new_winner[m$loser_id])
     new_winner_for <- ifelse(keep, m$winner_id, unname(new_winner[m$loser_id]))
@@ -579,8 +620,12 @@ parse_merge <- function(outcome, item, batch_id = NA_character_) {
   out <- purrr::map_dfr(unique(fam), function(f) {
     ix <- which(fam == f)
     if (length(ix) < 2L) return(tibble())
-    # The INN base survives, not the highest-impact member — see pick_winner().
-    win <- ix[[pick_winner(m$canonical[ix], m$n_assigned[ix])]]
+    # The INN base survives, not the highest-impact member, and a registry
+    # entity is never the loser to a model one — see pick_winner().
+    w <- pick_winner(m$canonical[ix], m$n_assigned[ix],
+                     unname(decided_of[m$entity_id[ix]]))
+    if (is.na(w)) return(tibble())
+    win <- ix[[w]]
     tibble(
       cache_key = item$key[[1L]], group_key = item$group_key[[1L]],
       loser_id = m$entity_id[setdiff(ix, win)], winner_id = m$entity_id[[win]],

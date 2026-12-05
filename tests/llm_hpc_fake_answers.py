@@ -6,6 +6,11 @@
 Answers are schema-shaped and deliberately imperfect: run 5 always fails (a
 no-vote), and run 4 of a mint request spells the canonical differently, so the
 import exercises the consensus rather than a trivial 5/5.
+
+FAKE_ADVERSARIAL=1: a substance mint names its clusters with synonyms of
+registry substances ("Acetaminophen", "Metformin hydrochloride", "Rifampin",
+"Paracetamol 500 mg film-coated tablets") instead of "Fake ...", so the test can
+prove the snap at --materialise puts them on the registry entity.
 """
 import json, os, re, sys
 
@@ -16,10 +21,17 @@ kind = job["pass"]
 os.makedirs(os.path.join(job_dir, "results"), exist_ok=True)
 out = {r: open(os.path.join(job_dir, "results", "run%d.jsonl" % r), "w") for r in range(1, runs + 1)}
 
+ADVERSARIAL = os.environ.get("FAKE_ADVERSARIAL") == "1"
+SYNONYMS = ["Acetaminophen", "Metformin hydrochloride", "Rifampin",
+            "Paracetamol 500 mg film-coated tablets"]
+
 def members(user):
+    # Only the numbered strings; a substance mint appends a numbered list of
+    # reference substances, which are not members.
+    user = user.split("\n\nReference substances")[0]
     return [m.group(1) for m in re.finditer(r"^\d+\. (.*?)(?:  \[|$)", user, re.M)]
 
-for line in open(os.path.join(job_dir, "requests.jsonl")):
+for n_req, line in enumerate(open(os.path.join(job_dir, "requests.jsonl"))):
     req = json.loads(line)
     user = req["user"]
     for r in range(1, runs + 1):
@@ -37,11 +49,16 @@ for line in open(os.path.join(job_dir, "requests.jsonl")):
             elif kind.endswith("_mint"):
                 m = members(user)
                 canon = "Fake " + (m[0] if m else "x")[:40]
+                if ADVERSARIAL and "substance" in kind:
+                    canon = SYNONYMS[n_req % len(SYNONYMS)]
                 if r == 4:
                     canon = canon.upper() + " GmbH" if "sponsor" in kind else canon.upper()
                 key = "substance_type" if "substance" in kind else "entity_type"
-                ans = {"clusters": [{"canonical": canon, "member_indices": list(range(1, len(m) + 1)),
-                                     key: "unknown", "confidence": 0.9, "reason": "fake"}]}
+                cl = {"canonical": canon, "member_indices": list(range(1, len(m) + 1)),
+                      key: "unknown", "confidence": 0.9, "reason": "fake"}
+                if "substance" in kind:
+                    cl["ref_index"] = 0
+                ans = {"clusters": [cl]}
             elif kind.endswith("_translate"):
                 ans = {"english_name": re.search(r"Organisation: (.*)", user).group(1), "confidence": 0.9}
             else:  # consolidate: merge the first two, leave the rest alone
