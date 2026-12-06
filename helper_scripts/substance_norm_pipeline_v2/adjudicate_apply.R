@@ -9,11 +9,8 @@ SU_ADJ_FILE <- "C2_adjudicate.csv"
 
 substance_adjudicate_path <- function(v2_dir) file.path(v2_dir, SU_ADJ_FILE)
 
-.newest_version <- function(cl) {
-  if (!"prompt_version" %in% names(cl) || !nrow(cl)) return(cl)
-  newest <- max(stats::na.omit(cl$prompt_version))
-  cl |> dplyr::filter(prompt_version == newest)
-}
+# Newest version per prompt line (substance_common.R: general and vaccine mint).
+.newest_version <- function(cl) newest_prompt_versions(cl)
 
 # Mint strings whose name vote was below min_votes or tied (C_mint_votes.csv),
 # newest mint prompt version only, votes from the same request only. Votes are

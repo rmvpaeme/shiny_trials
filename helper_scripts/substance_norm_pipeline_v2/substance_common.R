@@ -51,6 +51,29 @@ clean_substance <- function(x) {
 # repairs reference caches cleaned before the fix (A_resolve, D_consolidate).
 #   - a strain: type letter A/B | place | isolate | 2- or 4-digit year
 #   - any "|" with a digit on both sides
+# The mint cache can hold more than one PROMPT LINE: the general mint
+# ("substance-mint-v4") and the vaccine mint ("substance-mint-vaccine-v1"). A
+# new version retires the older versions of ITS line only; versions compare by
+# number (v10 > v4), never as text. A string minted by both lines keeps the
+# vaccine line's answer. (A plain max() of the version strings kept only
+# "substance-mint-vaccine-v1", because "a" sorts after "4", and silently
+# dropped every general cluster.)
+.prompt_line <- function(v) sub("-v[0-9]+$", "", v)
+.prompt_num  <- function(v) suppressWarnings(as.integer(sub("^.*-v([0-9]+)$", "\\1", v)))
+newest_prompt_versions <- function(cl, prefer = "substance-mint-vaccine") {
+  if (!"prompt_version" %in% names(cl) || !nrow(cl)) return(cl)
+  v <- unique(stats::na.omit(cl$prompt_version))
+  if (!length(v)) return(cl)
+  keep <- tibble::tibble(v = v, line = .prompt_line(v), num = .prompt_num(v)) |>
+    dplyr::group_by(line) |> dplyr::slice_max(num, n = 1L, with_ties = FALSE) |> dplyr::ungroup()
+  cl <- cl[cl$prompt_version %in% keep$v, , drop = FALSE]
+  if (nrow(keep) > 1L && "raw_substance" %in% names(cl)) {
+    in_pref <- .prompt_line(cl$prompt_version) == prefer
+    cl <- cl[in_pref | !cl$raw_substance %in% cl$raw_substance[in_pref], , drop = FALSE]
+  }
+  cl
+}
+
 # Vaccine-like text (a reference substance or a raw string). Used where vaccines
 # need their own rule: EPAR products beat ChEMBL trade names (A_resolve), and the
 # vaccine route (PLANS/2026-12-06_substance_vaccine_step.md).

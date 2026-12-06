@@ -174,9 +174,13 @@ if (!is.na(hpc$import)) {
   ix <- snap_index(reg, ALIAS_PATH, INN_PATH)
   ri <- substance_retrieval_index(reg, asg, ALIAS_PATH)
 
-  trials <- if (file.exists(BLOCK_PATH)) {
-    read_csv(BLOCK_PATH, show_col_types = FALSE, progress = FALSE,
-             col_types = cols(.default = "c")) |> distinct(raw_substance, n_trials)
+  # Trial counts from both mints' block files (general and vaccine).
+  bp <- c(BLOCK_PATH, file.path(V2, "C_blocks_vaccine.csv"))
+  bp <- bp[file.exists(bp)]
+  trials <- if (length(bp)) {
+    bind_rows(lapply(bp, read_csv, show_col_types = FALSE, progress = FALSE,
+                     col_types = cols(.default = "c"))) |> distinct(raw_substance, .keep_all = TRUE) |>
+      select(raw_substance, n_trials)
   } else tibble(raw_substance = character(), n_trials = character())
   n_tr <- function(s) sum(suppressWarnings(as.numeric(trials$n_trials[match(s, trials$raw_substance)])), na.rm = TRUE)
 

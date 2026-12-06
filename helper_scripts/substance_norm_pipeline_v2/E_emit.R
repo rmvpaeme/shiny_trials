@@ -39,6 +39,7 @@ pp <- function(...) file.path(project_root, ...)
 
 source(pp("helper_scripts", "llm_norm", "registry.R"))
 source(pp("helper_scripts", "substance_norm_pipeline_v2", "substance_common.R"))
+source(pp("helper_scripts", "substance_norm_pipeline_v2", "vaccine.R"))
 
 args <- commandArgs(trailingOnly = TRUE)
 arg_value <- function(flag, default = NA_character_) {
@@ -61,6 +62,8 @@ RAW_PATH   <- file.path(DATA_DIR, "trial_substances_raw.csv")
 REJECT_PATH<- file.path(DATA_DIR, "substance_rejected.csv")
 OUT_PATH   <- file.path(DATA_DIR, "trial_substance_labels.csv")
 LOG_PATH   <- file.path(DATA_DIR, "substance_normalisation_log_v2.csv")
+FAM_PATH   <- file.path(V2, "vaccine_families.csv")
+FAM_OUT    <- file.path(DATA_DIR, "substance_families.csv")
 # A FROZEN SNAPSHOT, never the file this script writes. Defaulting it to OUT_PATH
 # is self-erasing: the first real run overwrites v1's labels and every later
 # --diff-only compares v2 against v2 while still printing a healthy table. That
@@ -173,6 +176,42 @@ per_trial <- per_pair |>
 
 cat(sprintf("trials with a label   : %d of %d\n",
             nrow(per_trial), dplyr::n_distinct(raw$`_id`)))
+
+# ── Vaccine families ──────────────────────────────────────────────────────────
+# One row per label the app shows that belongs to a vaccine family, so the app
+# can group "Pneumococcal polysaccharide serotype 19a" with the other serotypes.
+# Families come from A_resolve's vaccine step (vaccine_families.csv, followed
+# through merges); any other entity (an exact EPAR product match, a model-named
+# entity) gets one when the vaccine rules match its canonical or a raw string
+# assigned to it. The label column is the exact string in substance_label.
+used <- per_pair |> filter(match_status == "accepted") |> distinct(entity_id, substance_clean, raw_substance)
+used$live_id <- resolve_entity(reg, used$entity_id)
+fam_det <- if (file.exists(FAM_PATH)) {
+  f <- read_csv(FAM_PATH, show_col_types = FALSE, progress = FALSE, col_types = cols(.default = "c"))
+  f |> mutate(live_id = resolve_entity(reg, entity_id)) |> distinct(live_id, family)
+} else tibble(live_id = character(), family = character())
+no_fam <- used |> filter(!live_id %in% fam_det$live_id) |>
+  left_join(reg |> select(live_id = entity_id, canonical), by = "live_id")
+fam_rule <- if (nrow(no_fam)) {
+  texts <- bind_rows(no_fam |> distinct(live_id, text = canonical),
+                     no_fam |> distinct(live_id, text = raw_substance)) |> filter(!is.na(text))
+  vr <- vaccine_classify(unique(texts$text), NULL,
+                         vaccine_rules_read(pp("helper_scripts", "substance_norm_pipeline_v2", "vaccine_rules.csv")),
+                         vaccine_products_read(pp("helper_scripts", "substance_norm_pipeline_v2", "vaccine_products.csv")))
+  texts |> inner_join(vr |> filter(canonical != "REJECT") |> select(text = raw_substance, family),
+                      by = "text") |> distinct(live_id, family)
+} else tibble(live_id = character(), family = character())
+used <- used |> distinct(live_id, substance_clean)
+families <- used |>
+  inner_join(bind_rows(fam_det, fam_rule), by = "live_id", relationship = "many-to-many") |>
+  group_by(substance_label = substance_clean) |>
+  summarise(family = paste(sort(unique(unlist(strsplit(family, "|", fixed = TRUE)))), collapse = "|"),
+            .groups = "drop") |>
+  arrange(family, substance_label)
+cat(sprintf("vaccine families      : %d labels in %d families (%d entities from the vaccine step, %d by rule on their name or strings)\n",
+            nrow(families), dplyr::n_distinct(unlist(strsplit(families$family, "|", fixed = TRUE))),
+            dplyr::n_distinct(fam_det$live_id[fam_det$live_id %in% used$live_id]),
+            dplyr::n_distinct(fam_rule$live_id)))
 
 # ── Regression diff ───────────────────────────────────────────────────────────
 
@@ -311,6 +350,8 @@ if (diff_only) { cat("\n--diff-only: nothing written.\n"); quit(save = "no", sta
 
 write_csv(per_trial, OUT_PATH, na = "", eol = "\n")
 cat(sprintf("\nwrote %s (%d trials)\n", basename(OUT_PATH), nrow(per_trial)))
+write_csv(families, FAM_OUT, na = "", eol = "\n")
+cat(sprintf("wrote %s (%d labels)\n", basename(FAM_OUT), nrow(families)))
 
 log <- per_pair |>
   group_by(raw_substance) |>

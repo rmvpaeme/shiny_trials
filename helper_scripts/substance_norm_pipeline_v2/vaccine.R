@@ -150,3 +150,44 @@ vaccine_classify <- function(strings, raw, rules, products) {
   }
   dplyr::bind_cols(tibble::tibble(raw_substance = strings), res) |> dplyr::filter(!is.na(rule_id))
 }
+
+# ── For the vaccine mint (C_mint --vaccines) ──────────────────────────────────
+# A coarse family per raw string, so vaccine mint blocks never mix families (a
+# pertussis block must not see pneumococcal references). NA = no family word.
+VACCINE_FAMILY_HINTS <- c(
+  pneumococcal  = "pneumo|neumoc|serot[iy]p|\\bpcv|prevenar|prevnar|synflorix|vaxneuvance",
+  meningococcal = "mening|serogroup|\\bmen[acwyb]\\b|\\bmen[acwyb]-|nhba|\\bnada\\b|fhbp|\\bomv\\b|outer membrane",
+  pertussis     = "pertuss|pertactin|filament|\\bfha\\b|fimbri|\\bprn\\b",
+  diphtheria_tetanus = "diphth|dipht|difter|tetan|toxoid|anatox",
+  hepatitis     = "hepatit|\\bhbsag\\b|\\bhav\\b",
+  polio         = "polio|mahoney|saukett|sabin",
+  hib           = "haemophil|hemophil|\\bhib\\b|polyribosyl",
+  hpv           = "papilloma|\\bhpv",
+  influenza     = "influen|\\bgrip|griep|h(?:a?e)?m+ag+lut+in|hemaglut|(?:^|[^a-z])[ab]/[a-z]|\\bh[1-9]\\s?n[1-9]\\b|yamagata|\\bivr\\b|nymc|-like",
+  mmrv          = "measl|morbil|mumps|parotit|rubel|varicel|zoster|\\bvzv\\b|\\boka\\b",
+  covid         = "covid|sars-?cov|ncov|spike",
+  rsv           = "\\brsv\\b|syncytial",
+  rotavirus     = "rota\\s?virus|\\bhrv\\b",
+  botulinum     = "botul",
+  other_vaccine = "vaccin|vacuna|impfstoff|antigen|virus|strain")
+vaccine_family_hint <- function(x) {
+  k <- vaccine_key(x)
+  out <- rep(NA_character_, length(k))
+  for (f in names(VACCINE_FAMILY_HINTS)) {
+    hit <- is.na(out) & grepl(VACCINE_FAMILY_HINTS[[f]], k, perl = TRUE)
+    out[hit] <- f
+  }
+  out
+}
+
+# The canonical name patterns the vaccine prompt shows, generated from
+# vaccine_rules.csv so the prompt and the rules cannot drift apart.
+vaccine_prompt_patterns <- function(rules) {
+  r <- rules[rules$canonical != "REJECT" & !startsWith(rules$canonical, "epar:") &
+               !nzchar(rules$context), , drop = FALSE]
+  r$canonical <- gsub("{1}", "<serotype/type>", r$canonical, fixed = TRUE)
+  r <- r[!duplicated(r$canonical), , drop = FALSE]
+  by_fam <- split(r$canonical, r$family)
+  paste(vapply(names(by_fam), function(f) sprintf("  %s: %s", f, paste(sprintf("'%s'", by_fam[[f]]), collapse = "; ")),
+               character(1)), collapse = "\n")
+}

@@ -23,6 +23,15 @@
   pairs, 87% of the vaccine-like residue; the model's residue drops from 14,148
   to 12,643 strings. Each vaccine entity gets a family tag
   (`vaccine_families.csv`).
+- **Vaccines the rules cannot place get their own prompt.** `C_mint --vaccines`
+  mints only vaccine strings, with a vaccine prompt whose name patterns come
+  from `vaccine_rules.csv` and one vaccine family per block; `--no-vaccines`
+  mints the rest. The weekly HPC cycle exports both. The mint cache now keeps
+  the newest version of each prompt line (it compared version strings as text,
+  so a vaccine version would have discarded every general cluster).
+- **Vaccine families for the app.** E_emit writes `data/substance_families.csv`
+  (`substance_label,family`), e.g. every pneumococcal serotype under
+  "Pneumococcal vaccine". The app does not read it yet.
 - **Influenza strains no longer fall apart into place names.** The trial export
   split substance fields on " / ", and the cache has spaces around every slash,
   so "Haemagglutinin A / California / 7 / 2004 / H3N2" became the substances

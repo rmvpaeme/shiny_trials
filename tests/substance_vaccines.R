@@ -222,6 +222,75 @@ check(canon_of("California") == "Influenza virus vaccine" && "Wisconsin" %in% re
 pc <- fam$family[fam$entity_id == row_of("Pneumococcal polysaccharide serotype 19F")$entity_id]
 check(identical(pc, "Pneumococcal vaccine") && nrow(fam) >= 5L, "vaccine_families.csv tags each vaccine entity")
 check(any(grepl("=== vaccines: 5 strings", out)), "A_resolve reports the vaccine step")
+
+cat("\n== V4: E_emit writes the families the app can group by ==\n")
+eo <- system2("Rscript", pp("helper_scripts", "substance_norm_pipeline_v2", "E_emit.R"),
+              env = c(paste0("SUBSTANCE_V2_DIR=", V2), paste0("DATA_DIR=", DATA)), stdout = TRUE, stderr = TRUE)
+fo <- read_csv(file.path(DATA, "substance_families.csv"), show_col_types = FALSE, col_types = cols(.default = "c"))
+lab <- read_csv(file.path(DATA, "trial_substance_labels.csv"), show_col_types = FALSE, col_types = cols(.default = "c"))
+check(identical(names(fo), c("substance_label", "family")), "substance_families.csv has substance_label,family")
+labs <- unique(unlist(strsplit(lab$substance_label, " / ", fixed = TRUE)))
+check(all(fo$substance_label %in% labs), "every family row names a label the app shows")
+fam_of <- function(l) fo$family[tolower(fo$substance_label) == tolower(l)]
+check(identical(fam_of("Pneumococcal polysaccharide serotype 19A"), "Pneumococcal vaccine") &&
+        identical(fam_of("Influenza virus vaccine"), "Influenza vaccine") &&
+        identical(fam_of("Bordetella pertussis pertactin autotransporter"), "Pertussis vaccine"),
+      "components carry their family")
+check(identical(fam_of(hpv9), "HPV vaccine"), "an exact EPAR product match gets its family from the strings assigned to it")
+check(!length(fam_of("Paracetamol")), "a non-vaccine has no family")
+
+cat("\n== V5: the vaccine mint ==\n")
+cl <- tibble(raw_substance = c("a", "b", "c", "a", "d"),
+             prompt_version = c("substance-mint-v3", "substance-mint-v4", "substance-mint-vaccine-v1",
+                                "substance-mint-vaccine-v1", "substance-mint-v10"))
+nv <- newest_prompt_versions(cl)
+check(setequal(nv$prompt_version, c("substance-mint-v10", "substance-mint-vaccine-v1")) &&
+        identical(sort(nv$raw_substance), c("a", "c", "d")),
+      "newest version per prompt line, by number (v10 > v4); the vaccine line wins a shared string")
+check(identical(vaccine_family_hint(c("PS-PD for serotypes 1, 4, 5", "Purified pertactin PRN", "B/Phuket/3073/2013-like strain",
+                                      "Dendritic cell vaccine")),
+                c("pneumococcal", "pertussis", "influenza", "other_vaccine")),
+      "each vaccine string gets one coarse family for blocking")
+pt <- vaccine_prompt_patterns(VR)
+check(grepl("Pneumococcal polysaccharide serotype <serotype/type>", pt, fixed = TRUE) &&
+        grepl("Bordetella pertussis pertactin autotransporter", pt, fixed = TRUE) && !grepl("REJECT|epar:", pt),
+      "the prompt's name patterns come from vaccine_rules.csv")
+HPCD <- file.path(tmp, "hpc"); dir.create(HPCD)
+wl <- tibble(raw_substance = c("Pneumococcal 21-valent Conjugate Vaccine", "21-valent pneumococcal conjugate vaccine",
+                               "Purified pertussis antigen batch X", "Purified pertussis antigen batch Y",
+                               "VELCADE 1 mg powder", "Velcade 3.5 mg powder"),
+             n_trials = c(3L, 2L, 2L, 1L, 4L, 2L))
+write_csv(wl, file.path(tmp, "worklist.csv"))
+env5 <- c(paste0("SUBSTANCE_V2_DIR=", V2), paste0("DATA_DIR=", DATA), paste0("LLM_HPC_DIR=", HPCD))
+cm <- function(...) system2("Rscript", c(pp("helper_scripts", "substance_norm_pipeline_v2", "C_mint.R"), ...),
+                            env = env5, stdout = TRUE, stderr = TRUE)
+o1 <- cm("--vaccines", paste0("--only=", file.path(tmp, "worklist.csv")), "--hpc-export=tv")
+o2 <- cm("--no-vaccines", paste0("--only=", file.path(tmp, "worklist.csv")), "--hpc-export=tg")
+jv <- jsonlite::fromJSON(file.path(HPCD, "jobs", "tv", "job.json"))
+jg <- jsonlite::fromJSON(file.path(HPCD, "jobs", "tg", "job.json"))
+rq <- function(t) paste(readLines(file.path(HPCD, "jobs", t, "requests.jsonl")), collapse = "\n")
+check(jv$prompt_version == "substance-mint-vaccine-v1" && grepl("ONE COMPONENT IS NOT THE VACCINE", jv$system) &&
+        jg$prompt_version == "substance-mint-v4" && !grepl("ONE COMPONENT IS NOT THE VACCINE", jg$system),
+      "--vaccines exports with the vaccine prompt, --no-vaccines with the general one")
+check(grepl("21-valent", rq("tv")) && !grepl("VELCADE", rq("tv"), ignore.case = TRUE) &&
+        grepl("VELCADE", rq("tg")) && !grepl("21-valent", rq("tg")),
+      "vaccine strings go to the vaccine job only, the rest to the general job only")
+users <- vapply(readLines(file.path(HPCD, "jobs", "tv", "requests.jsonl")),
+                function(l) jsonlite::fromJSON(l)$user, character(1))
+check(length(users) == 2L && !any(grepl("pneumococcal", users, ignore.case = TRUE) & grepl("pertussis", users, ignore.case = TRUE)),
+      "one family per block: pneumococcal and pertussis strings are in different requests")
+for (t in c("tv", "tg")) system2("python3", c(pp("tests", "llm_hpc_fake_answers.py"), file.path(HPCD, "jobs", t)), stdout = FALSE)
+invisible(cm("--hpc-import=tv")); invisible(cm("--hpc-import=tg"))
+mc <- read_csv(file.path(V2, "C_mint_clusters.csv"), show_col_types = FALSE, col_types = cols(.default = "c"))
+check(setequal(unique(mc$prompt_version), c("substance-mint-vaccine-v1", "substance-mint-v4")) &&
+        all(mc$prompt_version[grepl("valent", mc$raw_substance)] == "substance-mint-vaccine-v1") &&
+        all(grepl("^vblk_", mc$block_id[mc$prompt_version == "substance-mint-vaccine-v1"])),
+      "a vaccine job imports under the vaccine prompt version whatever flags are given")
+om <- cm("--materialise")
+a5 <- read_csv(file.path(V2, "assignments.csv"), show_col_types = FALSE, col_types = cols(.default = "c"))
+check(any(grepl("using substance-mint-v4 \\+ substance-mint-vaccine-v1", om)) &&
+        all(c("VELCADE 1 mg powder", "Pneumococcal 21-valent Conjugate Vaccine") %in% a5$raw_substance),
+      "materialise keeps both prompt lines: general and vaccine strings are both assigned")
 unlink(tmp, recursive = TRUE)
 
 cat(sprintf("\n%s (%d failure%s)\n", if (!length(failures)) "ALL CHECKS PASSED" else "CHECKS FAILED",

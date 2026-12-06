@@ -263,8 +263,10 @@ CHK="Rscript $U/check_priority.R --against=$SUBSTANCE_V2_DIR/A_snapshot.csv"
 Rscript $U/audit_synonyms.R   # on $REF/substance first: the Claude baseline to beat
 Rscript $U/B_assign.R --hpc-export=su-assign                ; $CHK
 Rscript $U/B_assign.R --rebuild-lists
-Rscript $U/C_mint.R --hpc-export=su-mint                    ; $CHK   # v4: reference list + ref_index
-Rscript $U/C_mint.R --singletons --hpc-export=su-single     ; $CHK
+Rscript $U/C_mint.R --no-vaccines --hpc-export=su-mint     ; $CHK   # v4: reference list + ref_index
+Rscript $U/C_mint.R --no-vaccines --singletons --hpc-export=su-single ; $CHK
+Rscript $U/C_mint.R --vaccines --hpc-export=su-mintvax      ; $CHK   # vaccine prompt, one family per block
+Rscript $U/C_mint.R --vaccines --singletons --hpc-export=su-mintvax1 ; $CHK
 Rscript $U/C2_adjudicate.R --hpc-export=su-adj              ; $CHK   # disputes + suspected synonyms
 Rscript $U/C_mint.R --materialise                           ; $CHK   # C2 choices, then the snap
 Rscript $U/D_consolidate.R --rollup --apply                 ; $CHK

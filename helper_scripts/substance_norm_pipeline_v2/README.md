@@ -95,8 +95,10 @@ Rscript $U/D_consolidate.R --rollup
 # model passes on the HPC (export -> hpcllm submit -> hpcllm fetch -> import)
 Rscript $U/B_assign.R --hpc-export=<tag>     ;  Rscript $U/B_assign.R --hpc-import=<tag>
 Rscript $U/B_assign.R --rebuild-lists
-Rscript $U/C_mint.R --hpc-export=<tag>       ;  Rscript $U/C_mint.R --hpc-import=<tag>
-Rscript $U/C_mint.R --singletons --hpc-export=<tag2>   # and import
+Rscript $U/C_mint.R --no-vaccines --hpc-export=<tag>   ;  Rscript $U/C_mint.R --hpc-import=<tag>
+Rscript $U/C_mint.R --no-vaccines --singletons --hpc-export=<tag2>   # and import
+Rscript $U/C_mint.R --vaccines --hpc-export=<tagv>     # and import (vaccine prompt)
+Rscript $U/C_mint.R --vaccines --singletons --hpc-export=<tagv1>     # and import
 Rscript $U/C2_adjudicate.R --hpc-export=<tag3>         # and import
 Rscript $U/C_mint.R --materialise
 Rscript $U/D_consolidate.R --rollup --apply
@@ -143,6 +145,21 @@ standing as a registry hit (`decided_by = "registry"`, channel `vaccine_rule` /
   string; a bare year cut out of a strain is rejected.
 - `vaccine_families.csv` (in the state dir) tags each vaccine entity with its
   family ("Pneumococcal vaccine"; several for a combination product).
+
+What the rules cannot place goes to the model, but not with the general prompt:
+`C_mint --vaccines` mints only vaccine strings (`is_vaccine_text()`) with a
+vaccine prompt (one component is not the vaccine; serotype/type/strain letters
+decide the antigen; the carrier is dropped; a product only when the string names
+one) whose name patterns are generated from `vaccine_rules.csv`, and blocks
+never mix families (`vaccine_family_hint()`). `--no-vaccines` mints the rest.
+Without either flag every string goes to the general prompt (the nightly). The
+two prompt lines live side by side in `C_mint_clusters.csv`; each line's newest
+version counts (`newest_prompt_versions()`), and the vaccine line wins a string
+both minted.
+
+E_emit writes `data/substance_families.csv` (`substance_label,family`) for every
+label in a vaccine family, so the app can group components; an exact EPAR
+product match or a model-named vaccine gets its family from the same rules.
 
 The registry-hit side has a guard too: a hit that puts ONE component on a whole
 combination (`names_one_component()`) goes through the vaccine rules instead.

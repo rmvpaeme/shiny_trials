@@ -55,6 +55,7 @@ source(pp("helper_scripts", "llm_norm", "retrieve.R"))
 source(pp("helper_scripts", "llm_norm", "registry.R"))
 source(pp("helper_scripts", "substance_norm_pipeline_v2", "substance_common.R"))
 source(pp("helper_scripts", "substance_norm_pipeline_v2", "adjudicate_apply.R"))
+source(pp("helper_scripts", "substance_norm_pipeline_v2", "vaccine.R"))
 source(pp("helper_scripts", "llm_norm", "hpc.R"))
 source(pp("helper_scripts", "llm_norm", "consensus.R"))
 
@@ -70,6 +71,13 @@ do_batch     <- "--batch"        %in% args
 singletons   <- "--singletons"   %in% args
 retry_failed <- "--retry-failed" %in% args
 materialise  <- "--materialise"  %in% args
+# Vaccine strings (is_vaccine_text()) get their own prompt and their own blocks:
+#   --vaccines     only vaccine strings, vaccine prompt, one family per block
+#   --no-vaccines  everything else, general prompt
+#   neither        every string, general prompt (the nightly, unchanged)
+vax_only     <- "--vaccines"      %in% args
+no_vax       <- "--no-vaccines"   %in% args
+if (vax_only && no_vax) stop("--vaccines and --no-vaccines exclude each other.", call. = FALSE)
 limit        <- suppressWarnings(as.integer(arg_value("--limit")))
 poll_batch   <- arg_value("--poll")
 model_override <- arg_value("--model")
@@ -91,7 +99,12 @@ if (!is.na(model_override) && !(retry_failed || singletons || !is.na(limit))) {
        "  Combine it with --retry-failed, --singletons or --limit.", call. = FALSE)
 }
 
-PROMPT_VERSION <- "substance-mint-v4"    # v1: told the model flu strain names are
+GENERAL_PROMPT_VERSION <- "substance-mint-v4"
+VACCINE_PROMPT_VERSION <- "substance-mint-vaccine-v1"   # v1: vaccine rules, family
+                                        #     name patterns from vaccine_rules.csv,
+                                        #     one family per block.
+PROMPT_VERSION <- if (vax_only) VACCINE_PROMPT_VERSION else GENERAL_PROMPT_VERSION
+# general mint history:                 # v1: told the model flu strain names are
                                         #     not substances; no registry framing.
                                         # v3: canonicals must be NAMES. v2 minted 18
                                         #     raw amino-acid sequences and echoed
@@ -118,7 +131,7 @@ REG_PATH   <- file.path(V2, "registry.csv")
 ASG_PATH   <- file.path(V2, "assignments.csv")
 CACHE_PATH <- file.path(V2, "C_mint_clusters.csv")
 SPEND_PATH <- file.path(V2, "llm_spend.csv")
-BLOCK_PATH <- file.path(V2, "C_blocks.csv")
+BLOCK_PATH <- file.path(V2, if (vax_only) "C_blocks_vaccine.csv" else "C_blocks.csv")
 # Written by A_resolve: alias -> entity_id over the whole ChEMBL/EPAR reference
 # table. --materialise uses it to re-join minted canonicals to existing entities.
 ALIAS_PATH <- file.path(V2, "registry_aliases.csv")
@@ -274,6 +287,76 @@ SYSTEM_PROMPT <- paste(
   sep = "\n"
 )
 
+# The vaccine mint. Same schema and output rules; the vaccine rules replace the
+# drug rules, and the name patterns come from vaccine_rules.csv.
+VACCINE_SYSTEM_PROMPT <- paste(
+  "You are curating the active-substance field of a public clinical-trial registry.",
+  "Every string below is a VACCINE substance copied from a regulatory trial submission",
+  "to the EU registries (EUCTR/CTIS): a vaccine product, an antigen, a toxoid, a",
+  "serotype, a strain or a fragment of one. These are ordinary licensed or",
+  "investigational medicines, and naming them correctly is the entire task.",
+  "",
+  "You receive a numbered list of raw strings, all from one vaccine family, grouped by",
+  "text similarity. Split them into clusters, one per substance, and name each one.",
+  "",
+  "VACCINE RULES",
+  "",
+  "1. ONE COMPONENT IS NOT THE VACCINE. A string that names one antigen, toxoid,",
+  "   serotype or strain is that component, never the multi-component vaccine it",
+  "   belongs to. 'Pneumococcal polysaccharide serotype 8' is not the 20-valent",
+  "   vaccine; 'Live attenuated measles virus' is not MMR; 'Pertactin' is not the",
+  "   DTaP vaccine. Do not pick a combination reference for a single component.",
+  "",
+  "2. LETTERS AND NUMBERS DECIDE THE ANTIGEN. Copy serotype, serogroup, type and",
+  "   strain designations exactly: serotype 19A and 19F, 6A and 6B, serogroup Y and",
+  "   C, influenza A and B, poliovirus type 1 and 3, HPV 16 and 18 are DIFFERENT",
+  "   substances. Never merge them, never 'correct' one into another.",
+  "",
+  "3. THE CARRIER PROTEIN IS NOT PART OF THE NAME. 'serotype 19A conjugated to",
+  "   CRM197' and 'serotype 19A polysaccharide' are one component: drop the carrier",
+  "   (CRM197, tetanus toxoid, diphtheria toxoid, protein D) from the canonical.",
+  "",
+  "4. A PRODUCT ONLY WHEN THE STRING NAMES ONE. Name a branded or N-valent vaccine",
+  "   only when the string carries the brand or says how many valencies",
+  "   ('Gardasil 9', '13-valent'). Gardasil and Gardasil 9, Prevenar 13 and 20 are",
+  "   different products.",
+  "",
+  "5. INFLUENZA. A strain string ('A/California/7/2009 (H1N1)-like', 'Haemagglutinin",
+  "   from B/Malaysia/2506/2004') is 'Influenza a virus hemagglutinin' or 'Influenza",
+  "   b virus hemagglutinin' by its type letter; a string naming both A and B strains,",
+  "   or a seasonal brand, is 'Influenza virus vaccine'; H5N1/H7N9/H9N2 keep the",
+  "   subtype: 'Influenza a virus hemagglutinin (H5N1)'.",
+  "",
+  "6. USE THESE NAME PATTERNS for components of the families below, filling in the",
+  "   serotype or type exactly as the string gives it:",
+  vaccine_prompt_patterns(vaccine_rules_read(pp("helper_scripts", "substance_norm_pipeline_v2",
+                                                "vaccine_rules.csv"))),
+  "   For anything else (a dendritic-cell vaccine, a vector vaccine, a peptide",
+  "   antigen, a code name) write the short name it is known by.",
+  "",
+  "7. A COMBINATION that the string really names (all its components, or its",
+  "   brand) is one cluster with the components joined by '|' in alphabetical order.",
+  "",
+  "NOT A SUBSTANCE. Dosage language, placeholders and study-arm labels get their own",
+  "cluster with substance_type 'not_a_substance' and the string itself as canonical.",
+  "Never use it for anything biological.",
+  "",
+  "REFERENCE SUBSTANCES. Below the strings is a numbered list of reference substances",
+  "(ChEMBL, the EMA medicines report, names already used in this dataset). If a",
+  "cluster IS one of them, set ref_index to that number and copy its name exactly.",
+  "Rules 1 and 2 decide what 'is' means: a reference for a different serotype, type",
+  "or strain, or for the whole vaccine when the string names one component, is NOT",
+  "the same substance. Otherwise set ref_index to 0 and write the canonical.",
+  "",
+  "OUTPUT",
+  "",
+  "- Every member index must appear in exactly one cluster. Do not omit or repeat one.",
+  "- substance_type is 'vaccine' unless the string is plainly something else.",
+  "- confidence is 0-1; below 0.7 when the string is too vague to identify.",
+  sep = "\n"
+)
+if (vax_only) SYSTEM_PROMPT <- VACCINE_SYSTEM_PROMPT
+
 block_content <- function(members, refs = NULL) {
   lines <- sprintf("%d. %s  [%d trial%s]",
                    seq_len(nrow(members)), members$raw_substance,
@@ -347,10 +430,10 @@ if (materialise) {
 
   if ("prompt_version" %in% names(clusters) && nrow(clusters)) {
     versions <- sort(unique(stats::na.omit(clusters$prompt_version)))
+    clusters <- newest_prompt_versions(clusters)
     if (length(versions) > 1L) {
-      newest <- versions[[length(versions)]]
-      message(sprintf("cache holds %d prompt versions; using %s", length(versions), newest))
-      clusters <- clusters |> filter(prompt_version == newest)
+      message(sprintf("cache holds %d prompt versions; using %s", length(versions),
+                      paste(sort(unique(clusters$prompt_version)), collapse = " + ")))
     }
   }
 
@@ -408,6 +491,8 @@ if (materialise) {
 
 if (!is.na(hpc$import)) {
   job   <- llm_hpc_job(hpc$import, pass = "substance_C_mint")
+  # A vaccine job imports as a vaccine job whatever flags were given.
+  if (!is.null(job$spec$prompt_version)) PROMPT_VERSION <- job$spec$prompt_version
   work  <- job$items
   cache <- llm_cache_read(CACHE_PATH)
 } else {
@@ -427,6 +512,13 @@ todo <- todo |>
   distinct(raw_substance, .keep_all = TRUE) |>
   arrange(desc(n_trials), raw_substance)
 
+todo$is_vax <- is_vaccine_text(todo$raw_substance)
+if (vax_only) todo <- todo |> filter(is_vax)
+if (no_vax)   todo <- todo |> filter(!is_vax)
+if (vax_only || no_vax) {
+  message(sprintf("%s: %d strings", if (vax_only) "--vaccines" else "--no-vaccines", nrow(todo)))
+}
+if (!nrow(todo)) { message("No strings for this selection."); quit(save = "no", status = 0L) }
 message(sprintf("work list: %d strings over %d trial pairs", nrow(todo), sum(todo$n_trials)))
 
 message("building index and pair graph...")
@@ -445,6 +537,11 @@ idx <- build_index(todo$raw_substance, ids = seq_len(nrow(todo)), ngram_n = NGRA
 pairs <- build_pair_graph(idx, use_ngram = TRUE, use_acronym = FALSE,
                           ngram_max_postings = as.integer(
                             arg_value("--ngram-max-postings", "400")))
+if (vax_only && nrow(pairs)) {
+  # One vaccine family per block: no pair across families.
+  fam <- coalesce(vaccine_family_hint(todo$raw_substance), "other_vaccine")
+  pairs <- pairs[fam[pairs$a] == fam[pairs$b], , drop = FALSE]
+}
 message(sprintf("  %d candidate pairs", nrow(pairs)))
 
 if (nrow(pairs)) {
@@ -460,7 +557,8 @@ todo$block_raw <- canopy_blocks(pairs, n_nodes = nrow(todo), weights = todo$n_tr
 todo <- todo |>
   group_by(block_raw) |> mutate(block_size = dplyr::n()) |> ungroup() |>
   arrange(desc(block_size > 1L), desc(n_trials)) |>
-  mutate(block_id = sprintf("sblk_%05d", as.integer(factor(block_raw, levels = unique(block_raw)))))
+  mutate(block_id = sprintf(if (vax_only) "vblk_%05d" else "sblk_%05d",
+                            as.integer(factor(block_raw, levels = unique(block_raw)))))
 
 sizes <- todo |> count(block_id, name = "size")
 cat("\n=== block size distribution ===\n")

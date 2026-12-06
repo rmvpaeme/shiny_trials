@@ -260,11 +260,14 @@ if (identical(s$stage, "assign")) {
   su_ab <- file.path(SU_V2, "B_abstained.csv")
   if (file.exists(su_ab) &&
       nrow(read_csv(su_ab, show_col_types = FALSE, progress = FALSE))) {
-    run(su_script("C_mint.R"), paste0("--hpc-export=", cycle, "-su-mint"))
-    run(su_script("C_mint.R"), "--singletons", paste0("--hpc-export=", cycle, "-su-mint1"))
+    # Vaccine strings get their own prompt and one family per block (C_mint --vaccines).
+    run(su_script("C_mint.R"), "--no-vaccines", paste0("--hpc-export=", cycle, "-su-mint"))
+    run(su_script("C_mint.R"), "--no-vaccines", "--singletons", paste0("--hpc-export=", cycle, "-su-mint1"))
+    run(su_script("C_mint.R"), "--vaccines", paste0("--hpc-export=", cycle, "-su-mintvax"))
+    run(su_script("C_mint.R"), "--vaccines", "--singletons", paste0("--hpc-export=", cycle, "-su-mintvax1"))
   }
 
-  state_write("mint", exported(paste0(cycle, c("-sp-mint", "-su-mint", "-su-mint1"))))
+  state_write("mint", exported(paste0(cycle, c("-sp-mint", "-su-mint", "-su-mint1", "-su-mintvax", "-su-mintvax1"))))
   quit(save = "no", status = 0L)
 }
 
@@ -289,7 +292,7 @@ if (identical(s$stage, "mint")) {
       }
     })
   }
-  su_mint <- intersect(paste0(cycle, c("-su-mint", "-su-mint1")), jobs)
+  su_mint <- intersect(paste0(cycle, c("-su-mint", "-su-mint1", "-su-mintvax", "-su-mintvax1")), jobs)
   if (length(su_mint)) {
     guarded(SU_V2, "raw_substance", {
       for (t in su_mint) run(su_script("C_mint.R"), paste0("--hpc-import=", t))
