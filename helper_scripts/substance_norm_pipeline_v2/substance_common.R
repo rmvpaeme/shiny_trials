@@ -38,7 +38,59 @@ clean_substance <- function(x) {
     str_replace_all("\\s*/\\s*", "|") |>
     str_replace_all("\\s*;\\s*", "|") |>
     str_replace_all("\\s*\\|\\s*", "|") |>
-    str_squish()
+    str_squish() |>
+    restore_name_slashes()
+}
+
+# Some slashes belong to a NAME, not between two substances: influenza strains
+# ("a/california/7/2009 (h1n1)"), isolates and strains ("nz 98/254", "ra 27/3"),
+# ratios ("hydroxyethyl starch 130/0.4"). clean_substance() turns every slash
+# into the combination separator "|", which made "a|california|7|2009" look
+# like a four-part combination to the snap, the one-component guard and the
+# synonym audit. This puts those slashes back. It is idempotent, so it also
+# repairs reference caches cleaned before the fix (A_resolve, D_consolidate).
+#   - a strain: type letter A/B | place | isolate | 2- or 4-digit year
+#   - any "|" with a digit on both sides
+# Vaccine-like text (a reference substance or a raw string). Used where vaccines
+# need their own rule: EPAR products beat ChEMBL trade names (A_resolve), and the
+# vaccine route (PLANS/2026-12-06_substance_vaccine_step.md).
+VACCINE_PATTERN <- paste0(
+  "(?i)vaccin|virus|antigen|toxoid|polysaccharide|oligosaccharide|papillomavirus|",
+  "serotype|serogroup|ha?emagglutinin|l1 protein|meningitidis|pertussis|pertactin|",
+  "pneumococc|influenza|strain|fhbp|nhba|nada protein|outer membrane vesicle")
+is_vaccine_text <- function(x) !is.na(x) & grepl(VACCINE_PATTERN, x, perl = TRUE)
+
+# The trial export (1_export_trial_substances.R) splits the registry field on
+# " / ", and the cache already has spaces around EVERY slash, so one influenza
+# trial's "Haemagglutinin A / California / 7 / 2004 / H3N2" became the
+# "substances" California, 7, 2004 and H3N2. Run on the whole field BEFORE the
+# split, this re-joins what is one name:
+#   - a strain: type letter A/B / place / isolate (has a digit) / 2- or 4-digit
+#     year; "A / Capecitabine / Gemcitabine / Vinorelbine" has no isolate number
+#     and still splits
+#   - a lone subtype piece right after a re-joined strain's year ("/ H3N2")
+#   - a digit on both sides of the slash ("NZ98 / 254", "RA 27 / 3",
+#     "Insuman Comb 25 / 75"): a bare number is never a substance of its own
+rejoin_slash_names <- function(x) {
+  x <- str_replace_all(x, paste0(
+    "(?i)(^|[^a-z0-9])([ab]) / ([a-z][a-z .'-]{1,30}?) / ",
+    "([a-z]{0,4}[0-9-]*[0-9]) / ([0-9]{2}(?:[0-9]{2})?)(?![0-9])"), "\\1\\2/\\3/\\4/\\5")
+  # The same without the type letter, which a list of strains sometimes shares:
+  # "Haemagglutinin from A / New Caledonia / 20 / 99 / Wisconsin / 67 / 2005"
+  x <- str_replace_all(x, paste0(
+    "(^| / )([A-Z][A-Za-z .'-]{2,30}?) / ([A-Za-z]{0,4}[0-9-]*[0-9]) / ",
+    "([0-9]{2}(?:[0-9]{2})?)(?![0-9])"), "\\1\\2/\\3/\\4")
+  x <- str_replace_all(x, "(?i)(/[0-9]{2}(?:[0-9]{2})?) / (\\(?h[0-9]{1,2}n[0-9]{1,2}\\)?)(?= / |\\s*$)",
+                       "\\1 \\2")
+  # The number after the slash must end there: "ZK 283197 / 17beta-Estradiol" is
+  # two substances.
+  str_replace_all(x, "(?<=[0-9]) / (?=[0-9]+(?:[.,][0-9]+)?(?![0-9A-Za-z]))", "/")
+}
+
+.STRAIN_PIPE <- "(?i)(^|[^a-z0-9])([ab])\\|([a-z][a-z .'-]{1,30}?)\\|([a-z]{0,4}[0-9-]*[0-9])\\|([0-9]{2}(?:[0-9]{2})?)(?![0-9])"
+restore_name_slashes <- function(x) {
+  x <- str_replace_all(x, .STRAIN_PIPE, "\\1\\2/\\3/\\4/\\5")
+  str_replace_all(x, "(?<=[0-9])\\|(?=[0-9])", "/")
 }
 
 .dose_pattern <- paste0(

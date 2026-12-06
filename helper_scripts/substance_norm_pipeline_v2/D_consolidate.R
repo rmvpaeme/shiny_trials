@@ -181,7 +181,7 @@ if (do_rollup) {
 ref_canon <- if (file.exists(CHEMBL_PATH)) {
   r <- read_csv(CHEMBL_PATH, show_col_types = FALSE, progress = FALSE)
   e <- if (file.exists(EPAR_PATH)) read_csv(EPAR_PATH, show_col_types = FALSE, progress = FALSE) else NULL
-  unique(tolower(c(r$substance_clean, e$substance_clean)))
+  unique(tolower(restore_name_slashes(c(r$substance_clean, e$substance_clean))))
 } else {
   message("NOTE: no chembl_cache.csv — the pref_name merge guard is inert.")
   character()

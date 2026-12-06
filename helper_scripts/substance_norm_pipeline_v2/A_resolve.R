@@ -472,6 +472,8 @@ load_or_fetch <- function(path, refresh, fetcher, label) {
            "  found    ", paste(names(x), collapse = ", "), call. = FALSE)
     }
     message(sprintf("%s: %d rows from cache", label, nrow(x)))
+    # Caches cleaned before restore_name_slashes() existed carry "a|california|7|2009".
+    x$substance_clean <- restore_name_slashes(x$substance_clean)
     x
   }
 }
@@ -483,6 +485,21 @@ if (refresh_inn) {
 }
 chembl <- load_or_fetch(CHEMBL_CACHE, refresh_chembl, fetch_chembl, "ChEMBL")
 epar   <- load_or_fetch(EPAR_CACHE,   refresh_epar,   fetch_epar,   "EPAR")
+
+# A VACCINE product is one valency: EPAR keeps "gardasil" (4 HPV L1 proteins) and
+# "gardasil 9" apart, while ChEMBL files both trade names under one HPV
+# molecule, which made both brands ambiguous and let the model pick the wrong
+# product. Where EPAR names a vaccine product, ChEMBL's trade-name row for that
+# brand is dropped. Limited to vaccines on purpose: for small molecules the two
+# mostly differ by salt (490 brands), and EPAR's salt names are not better.
+epar_vax <- unique(epar$alias_clean[is_vaccine_text(epar$substance_clean)])
+drop_tn <- chembl$alias_type %in% "trade_name" & chembl$alias_clean %in% epar_vax &
+  is_vaccine_text(chembl$substance_clean)
+if (any(drop_tn)) {
+  message(sprintf("vaccine products: %d ChEMBL trade-name row(s) yield to the EPAR product (%s)",
+                  sum(drop_tn), paste(head(sort(unique(chembl$alias_clean[drop_tn])), 8), collapse = ", ")))
+}
+chembl <- chembl[!drop_tn, ]
 
 # EPAR first: an EMA-authorised product name is better evidence than a ChEMBL
 # synonym, and where the two disagree on a name the EU label should win.

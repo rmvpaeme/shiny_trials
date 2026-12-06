@@ -2,7 +2,8 @@
 #
 # Reads trials_cache.rds and writes data/trial_substances_raw.csv with columns:
 #   _id           — trial identifier
-#   raw_substance — individual substance string (split on " / ")
+#   raw_substance — individual substance string (split on " / ", except inside
+#                   strain names, isolates and ratios: rejoin_slash_names())
 #
 # One row per trial-substance pair (after splitting multi-substance strings).
 # This is the input to 3_build_substance_labels.R.
@@ -36,6 +37,7 @@ script_path <- local({
 script_dir   <- if (!is.na(script_path)) dirname(script_path) else getwd()
 project_root <- normalizePath(file.path(script_dir, "..", ".."), mustWork = TRUE)
 project_path <- function(...) file.path(project_root, ...)
+source(file.path(script_dir, "substance_common.R"))
 
 cache_path <- Sys.getenv("CACHE_PATH", unset = project_path("trials_cache.rds"))
 data_dir   <- Sys.getenv("DATA_DIR",   unset = project_path("data"))
@@ -57,6 +59,8 @@ out <- cache %>%
     )
   ) %>%
   filter(!is.na(raw_substance), nchar(stringr::str_trim(raw_substance)) > 0) %>%
+  # Influenza strains, isolates and ratios keep their slashes (substance_common.R).
+  mutate(raw_substance = rejoin_slash_names(raw_substance)) %>%
   tidyr::separate_rows(raw_substance, sep = " / ") %>%
   filter(nchar(stringr::str_trim(raw_substance)) > 0) %>%
   distinct(`_id`, raw_substance)

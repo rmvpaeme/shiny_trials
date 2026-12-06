@@ -13,6 +13,20 @@
   different digits (BNT162b1 vs BNT162b2) are never merged. For substances,
   names that differ in a short word are never merged either ("serotype 19A" vs
   "19F", "Haemagglutinin from A" vs "from B", "serogroup Y" vs "C").
+- **Influenza strains no longer fall apart into place names.** The trial export
+  split substance fields on " / ", and the cache has spaces around every slash,
+  so "Haemagglutinin A / California / 7 / 2004 / H3N2" became the substances
+  California, 7, 2004 and H3N2 (533 trial pairs). Strains, isolates ("NZ98/254",
+  "RA 27/3") and ratios ("HES 130/0.4", "Insulin 30/70") are now re-joined
+  before the split; 18 fragment pairs remain.
+- **A slash inside a name is not a combination separator.** `clean_substance()`
+  turned "a/victoria/4897/2022" and "strain nz 98/254" into fake multi-part
+  combinations. Those slashes are kept, and reference caches cleaned before the
+  fix are repaired on load.
+- **Gardasil and Gardasil 9 are two products.** Where EPAR names a vaccine
+  product, ChEMBL's trade-name row for that brand (which files several
+  valencies under one molecule) is dropped: 53 rows. Small-molecule brands are
+  unchanged.
 - **A string that names one component is not the combination.** B_assign
   abstains and C_mint drops the name when a single serotype, antigen or drug
   would land on a multi-component substance ("serotype 8" on the 20-valent
