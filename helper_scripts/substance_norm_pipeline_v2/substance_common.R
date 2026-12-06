@@ -256,6 +256,33 @@ substance_fold <- function(x) {
 }
 .snap_digits <- function(k) gsub("[^0-9]", "", k)
 
+# ── One component is not the combination ─────────────────────────────────────
+# A raw string that names ONE component of a multi-component substance is that
+# component, not the combination: "PNEUMOCOCCAL POLYSACCHARIDE SEROTYPE 8" is not
+# the 20-valent vaccine, "Live attenuated measles virus" is not MMR. The Qwen
+# pilot (2026-12-06) picked the combination whenever it was the closest
+# candidate. A component is "named" when the raw string carries one of the
+# component's own words (words no other component has: "8", "19a", "measles").
+# A raw string naming none (a brand, a code: "MK-7684A") can still be the
+# combination; naming two or more can be too.
+.words <- function(x) {
+  t <- strsplit(tolower(stringi::stri_trans_general(x, "Latin-ASCII")), "[^a-z0-9]+")[[1L]]
+  unique(t[nzchar(t)])
+}
+names_one_component <- function(raw, canonical) {
+  if (is.na(raw) || is.na(canonical) || !grepl("|", canonical, fixed = TRUE)) return(FALSE)
+  parts <- strsplit(canonical, "|", fixed = TRUE)[[1L]]
+  parts <- parts[nzchar(trimws(parts))]
+  if (length(parts) < 2L) return(FALSE)
+  pw <- lapply(parts, .words)
+  rw <- .words(raw)
+  named <- vapply(seq_along(pw), function(i) {
+    own <- setdiff(pw[[i]], unlist(pw[-i]))
+    any(own %in% rw)
+  }, logical(1))
+  sum(named) == 1L
+}
+
 SNAP_RULES <- c("canonical", "alias", "alias_identity", "ladder", "salt", "inn", "punct", "combo")
 
 # Build the lookup tables once per run.

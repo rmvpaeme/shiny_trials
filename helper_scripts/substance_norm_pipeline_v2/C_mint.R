@@ -309,16 +309,28 @@ block_refs <- function(members, ri) {
 # A ref_index answer becomes the reference's exact registry name, so it votes
 # exactly and the snap at --materialise maps it onto the existing entity.
 # Out of range: that cluster's name is dropped (a no-vote for its members).
-apply_refs <- function(value, refs) {
+# members (optional): the block's strings. A cluster whose name (reference or
+# minted) is a combination while one of its strings names a single component is
+# dropped the same way: one component is not the combination (substance_common.R).
+apply_refs <- function(value, refs, members = NULL) {
   cl <- value$clusters
   if (is.null(cl) || !length(cl)) return(value)
   if (is.data.frame(cl)) cl <- purrr::transpose(as.list(cl))
   n_ref <- if (is.null(refs)) 0L else nrow(refs)
   value$clusters <- lapply(cl, function(c1) {
     ri <- suppressWarnings(as.integer(unlist(c1$ref_index %||% 0L))[1L])
-    if (is.na(ri) || ri == 0L) return(c1)
-    if (ri < 0L || ri > n_ref) { c1$canonical <- NA_character_; return(c1) }
-    c1$canonical <- refs$label[[ri]]
+    if (!is.na(ri) && ri != 0L) {
+      if (ri < 0L || ri > n_ref) { c1$canonical <- NA_character_; return(c1) }
+      c1$canonical <- refs$label[[ri]]
+    }
+    if (!is.null(members)) {
+      ix <- suppressWarnings(as.integer(unlist(c1$member_indices)))
+      raws <- members$raw_substance[ix[!is.na(ix) & ix >= 1L & ix <= nrow(members)]]
+      canon <- .chr1(c1$canonical)
+      if (any(vapply(raws, names_one_component, logical(1), canonical = canon))) {
+        c1$canonical <- NA_character_
+      }
+    }
     c1
   })
   value
@@ -648,9 +660,9 @@ if (!is.na(hpc$import)) {
     job,
     consensus = function(a, it) consensus_clusters(
       lapply(a, function(v) if (is.null(v)) v else
-        apply_refs(v, if ("refs" %in% names(it)) it$refs[[1L]] else NULL)),
+        apply_refs(v, if ("refs" %in% names(it)) it$refs[[1L]] else NULL, it$members[[1L]])),
       it, n_members = nrow(it$members[[1L]]), attrs = c("salt_form", "brand"),
-      type_field = "substance_type", fold = fold_name),
+      type_field = "substance_type", fold = fold_name, short_words = TRUE),
     parse = function(o, it, bid) parse_clusters(o, it, bid, members = it$members[[1L]]))
   if (nrow(rows)) save_rows(rows)
   hpc_save_votes(rows, file.path(V2, "C_mint_votes.csv"), "raw_substance")

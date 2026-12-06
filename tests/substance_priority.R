@@ -314,6 +314,32 @@ check(ra$entity_id[ra$raw_substance == "PARACETAMOL 500MG"] == e_cod &&
         ra$decided_by[ra$raw_substance == "PARACETAMOL 500MG"] == "human",
       "the human pin still wins")
 
+cat("\n== Qwen pilot guards: one component, short-word clash ==\n")
+pn <- paste0("Pneumococcal polysaccharide serotype ", c(1, 3, 4, 5, "6a", 8, "19a", "19f", "33f"), collapse = "|")
+mmr <- "Measles virus enders edmonston strain (live, attenuated)|mumps virus jeryl lynn|rubella virus wistar ra 27/3"
+check(names_one_component("PNEUMOCOCCAL POLYSACCHARIDE SEROTYPE 8", pn) &&
+        names_one_component("PNEUMOCOCCAL POLYSACCHARIDE SEROTYPE 19A CONJUGATED TO CRM197", pn) &&
+        names_one_component("Live attenuated measles virus Schwarz strain", mmr) &&
+        names_one_component("vibostolimab", "Pembrolizumab|vibostolimab"),
+      "a string naming one component is not the combination")
+check(!names_one_component("Prevenar 13", pn) && !names_one_component("MK-7684A", "Pembrolizumab|vibostolimab") &&
+        !names_one_component("measles, mumps and rubella vaccine", mmr) &&
+        !names_one_component("Paracetamol", "Paracetamol"),
+      "a brand, a code, or a string naming several components may be the combination")
+nm <- c("Haemagglutinin from A", "Haemagglutinin from B", "Haemagglutinin from A")
+check(length(unique(.merge_close_keys(fold_name(nm), names = nm))) == 2L &&
+        length(unique(.merge_close_keys(fold_name(nm)))) == 1L,
+      "with names, a one-letter WORD keeps two votes apart (sponsor rule unchanged without)")
+nm <- c("Pembrolizumab", "Pembrolizumabb", "Bordetella pertussis sulphate", "Bordetella pertussis sulfate")
+check(length(unique(.merge_close_keys(fold_name(nm), names = nm))) == 2L,
+      "spelling slips in long words still join")
+cr <- tibble(entity_id = "E_PCV", label = pn)
+mem <- tibble(raw_substance = c("PNEUMOCOCCAL POLYSACCHARIDE SEROTYPE 8", "Prevenar 13"))
+one <- function(ix) list(clusters = list(list(canonical = "x", ref_index = 1L, member_indices = as.list(ix))))
+check(is.na(apply_refs(one(1:2), cr, mem)$clusters[[1]]$canonical) &&
+        apply_refs(one(2L), cr, mem)$clusters[[1]]$canonical == pn &&
+        apply_refs(one(1:2), cr)$clusters[[1]]$canonical == pn,
+      "C_mint drops a combination name for a cluster holding a one-component string")
 unlink(tmp, recursive = TRUE)
 cat(sprintf("\n%s (%d failure%s)\n", if (!length(failures)) "ALL CHECKS PASSED" else "CHECKS FAILED",
             length(failures), if (length(failures) == 1L) "" else "s"))

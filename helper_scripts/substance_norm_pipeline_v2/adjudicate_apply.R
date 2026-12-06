@@ -40,7 +40,7 @@ substance_disputed <- function(clusters, votes, n_runs = LLM_HPC_RUNS,
   per <- v |>
     dplyr::group_by(cache_key, raw_substance) |>
     dplyr::group_modify(function(d, k) {
-      d$key <- .merge_close_keys(fold_name(d$name))
+      d$key <- .merge_close_keys(fold_name(d$name), names = d$name)
       tab <- d |>
         dplyr::group_by(key) |>
         dplyr::summarise(votes = dplyr::n_distinct(run), first_run = min(run),

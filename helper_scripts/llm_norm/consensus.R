@@ -87,9 +87,26 @@ fold_basic <- fold_name
 
 # keys: folded keys, one per vote. Returns keys with near-variants replaced by
 # the most voted variant.
-.merge_close_keys <- function(keys, max_rel = 0.12, min_len = 8L) {
+# names (optional, one per key): the spelled answers behind the keys. When given,
+# two keys whose names differ in a SHORT word (3 characters or fewer) never join:
+# "serotype 19A"/"19F", "Haemagglutinin from A"/"from B", "serogroup Y"/"C" are
+# one letter apart but different antigens. The folded key has lost the word
+# boundaries, so the words are read from the names. Substance passes use it;
+# sponsors keep the original rule.
+.short_word_clash <- function(a, b) {
+  w <- function(x) {
+    t <- strsplit(tolower(stringi::stri_trans_general(x, "Latin-ASCII")), "[^a-z0-9]+")[[1L]]
+    t[nzchar(t)]
+  }
+  ta <- w(a); tb <- w(b)
+  d <- c(setdiff(ta, tb), setdiff(tb, ta))
+  any(nchar(d) <= 3L)
+}
+.merge_close_keys <- function(keys, max_rel = 0.12, min_len = 8L, names = NULL) {
   u <- unique(keys[!is.na(keys)])
   if (length(u) < 2L) return(keys)
+  rep_name <- if (is.null(names)) NULL else
+    setNames(as.character(names)[match(u, keys)], u)
   n <- vapply(u, function(k) sum(keys == k, na.rm = TRUE), integer(1))
   u <- u[order(-n, match(u, keys))]           # most votes first, then first seen
   target <- setNames(u, u)
@@ -100,6 +117,7 @@ fold_basic <- fold_name
       kj <- u[[j]]
       if (target[[kj]] != kj) next              # only join a surviving key
       if (nchar(kj) < min_len || .digits(ki) != .digits(kj)) next
+      if (!is.null(rep_name) && .short_word_clash(rep_name[[ki]], rep_name[[kj]])) next
       d <- utils::adist(ki, kj)[1L, 1L]
       if (d <= max(1L, floor(max_rel * max(nchar(ki), nchar(kj))))) {
         target[[ki]] <- kj
@@ -196,7 +214,8 @@ consensus_choice <- function(answers, item, n_runs = LLM_HPC_RUNS,
 
 consensus_clusters <- function(answers, item, n_members, attrs,
                                type_field = "entity_type", fold = fold_basic,
-                               n_runs = LLM_HPC_RUNS, min_votes = LLM_HPC_MIN_VOTES) {
+                               n_runs = LLM_HPC_RUNS, min_votes = LLM_HPC_MIN_VOTES,
+                               short_words = FALSE) {
   n <- as.integer(n_members)
   salvaged <- 0L
   long <- purrr::imap_dfr(answers, function(a, r) {
@@ -226,7 +245,8 @@ consensus_clusters <- function(answers, item, n_members, attrs,
   if (!nrow(long)) return(.no_votes(n_runs))
   long <- long |> dplyr::filter(!is.na(canonical))
   if (!nrow(long)) return(.no_votes(n_runs))
-  long$key <- .merge_close_keys(fold(long$canonical))
+  long$key <- .merge_close_keys(fold(long$canonical),
+                                names = if (short_words) long$canonical else NULL)
 
   # Winning name per member.
   per_member <- long |>

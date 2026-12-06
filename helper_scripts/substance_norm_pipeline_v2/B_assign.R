@@ -445,6 +445,14 @@ parse_choice <- function(outcome, item, batch_id = NA_character_) {
   base$chosen_index <- i
   base$confidence   <- suppressWarnings(as.numeric(outcome$value$confidence %||% NA_real_))
   base$reason       <- outcome$value$reason %||% NA_character_
+  if (i > 0L && names_one_component(base$raw_substance, cands$label[[i]])) {
+    # One component is not the combination (substance_common.R): abstain, so the
+    # mint names the component.
+    base$chosen_index <- 0L
+    base$reason <- paste0("[refused: names one component of the combination '",
+                          substr(cands$label[[i]], 1, 80), "'] ", base$reason %|NA|% "")
+    return(base)
+  }
   if (i > 0L) {
     base$entity_id <- cands$entity_id[[i]]
     base$channel   <- cands$channel[[i]]

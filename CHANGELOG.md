@@ -10,7 +10,14 @@
   vote has confidence ≤ 0.6, so it lands in the review queue.
 - **Spelling differences between runs are one vote:** case, accents,
   punctuation, sponsor legal suffixes and one-letter variants. Names with
-  different digits (BNT162b1 vs BNT162b2) are never merged.
+  different digits (BNT162b1 vs BNT162b2) are never merged. For substances,
+  names that differ in a short word are never merged either ("serotype 19A" vs
+  "19F", "Haemagglutinin from A" vs "from B", "serogroup Y" vs "C").
+- **A string that names one component is not the combination.** B_assign
+  abstains and C_mint drops the name when a single serotype, antigen or drug
+  would land on a multi-component substance ("serotype 8" on the 20-valent
+  pneumococcal vaccine, "measles virus" on MMR). Brands and codes that name no
+  component can still be the combination.
 - **Minted sponsor names re-join existing entities by fold key**
   ("Novartis Pharma AG" → "Novartis") at materialise time, instead of waiting
   for `D_consolidate`.
