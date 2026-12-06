@@ -1,0 +1,54 @@
+product_id,family,brand_pattern,canonical,note
+gardasil9,HPV vaccine,\bgardasil[ -]?9\b|\bv503\b,epar:gardasil 9,
+gardasil,HPV vaccine,\bgardasil\b(?![ -]?9),epar:gardasil,4-valent; never the 9-valent
+cervarix,HPV vaccine,\bcervarix\b,epar:cervarix,
+prevenar13,Pneumococcal vaccine,\bprev[ea]nar[ -]?13\b|\bpcv[ -]?13\b,epar:prevenar 13,
+prevenar20,Pneumococcal vaccine,\bprev[ea]nar[ -]?20\b|\bapexxnar\b|\bpcv[ -]?20\b,epar:prevenar 20 (previously apexxnar),
+prevenar7,Pneumococcal vaccine,\bprev[ea]nar\b(?![ -]?(?:13|20))|\bpcv[ -]?7\b,epar:prevenar,7-valent
+synflorix,Pneumococcal vaccine,\bsynflorix\b|\bphid-?cv\b|\bpcv[ -]?10\b,epar:synflorix,
+vaxneuvance,Pneumococcal vaccine,\bvaxneuvance\b|\bv114\b|\bpcv[ -]?15\b,epar:vaxneuvance,
+capvaxive,Pneumococcal vaccine,\bcapvaxive\b|\bv116\b,epar:capvaxive,
+pneumovax,Pneumococcal vaccine,\bpneumovax\b|\bppsv[ -]?23\b,Pneumococcal polysaccharide vaccine (23-valent),
+infanrixhexa,Diphtheria vaccine|Tetanus vaccine|Pertussis vaccine|Hepatitis B vaccine|Polio vaccine|Hib vaccine,\binfanrix[ -]?hexa\b,epar:infanrix hexa,
+infanrixpenta,Diphtheria vaccine|Tetanus vaccine|Pertussis vaccine|Hepatitis B vaccine|Polio vaccine,\binfanrix[ -]?penta\b,epar:infanrix penta,
+infanrixhepb,Diphtheria vaccine|Tetanus vaccine|Pertussis vaccine|Hepatitis B vaccine,\binfanrix[ -]?hep[ -]?b\b,epar:infanrix hepb,
+hexyon,Diphtheria vaccine|Tetanus vaccine|Pertussis vaccine|Hepatitis B vaccine|Polio vaccine|Hib vaccine,\bhexyon\b,epar:hexyon,
+hexacima,Diphtheria vaccine|Tetanus vaccine|Pertussis vaccine|Hepatitis B vaccine|Polio vaccine|Hib vaccine,\bhexacima\b,epar:hexacima,
+vaxelis,Diphtheria vaccine|Tetanus vaccine|Pertussis vaccine|Hepatitis B vaccine|Polio vaccine|Hib vaccine,\bvaxelis\b,epar:vaxelis,
+infanrixipvhib,Diphtheria vaccine|Tetanus vaccine|Pertussis vaccine|Polio vaccine|Hib vaccine,\binfanrix[ -]?ipv[ -/+]*hib\b|\bpentaxim\b|\bpentavac\b|\bpediacel\b,Bordetella pertussis filamentous hemagglutinin|Bordetella pertussis pertactin autotransporter|Bordetella pertussis toxin|Diphtheria toxoid|Haemophilus influenzae type b polysaccharide|Poliovirus vaccine inactivated|Tetanus toxoid,DTaP-IPV-Hib; not in EPAR
+infanrixipv,Diphtheria vaccine|Tetanus vaccine|Pertussis vaccine|Polio vaccine,\binfanrix[ -]?ipv\b(?![ -/+]*hib)|\btetraxim\b|\btetravac\b|\bkinrix\b,Bordetella pertussis filamentous hemagglutinin|Bordetella pertussis pertactin autotransporter|Bordetella pertussis toxin|Diphtheria toxoid|Poliovirus vaccine inactivated|Tetanus toxoid,DTaP-IPV; not in EPAR
+boostrixpolio,Diphtheria vaccine|Tetanus vaccine|Pertussis vaccine|Polio vaccine,\bboostrix[ -]?(?:polio|ipv)\b|\brepevax\b|\badacel[ -]?polio\b,Bordetella pertussis filamentous hemagglutinin|Bordetella pertussis pertactin autotransporter|Bordetella pertussis toxin|Diphtheria toxoid|Poliovirus vaccine inactivated|Tetanus toxoid,Tdap-IPV; not in EPAR
+boostrix,Diphtheria vaccine|Tetanus vaccine|Pertussis vaccine,\bboostrix\b(?![ -]?(?:polio|ipv))|\badacel\b(?![ -]?polio)|\btriaxis\b|\bcovaxis\b,Bordetella pertussis filamentous hemagglutinin|Bordetella pertussis pertactin autotransporter|Bordetella pertussis toxin|Diphtheria toxoid|Tetanus toxoid,Tdap; not in EPAR
+revaxis,Diphtheria vaccine|Tetanus vaccine|Polio vaccine,\brevaxis\b|\bdtpolio\b,Diphtheria toxoid|Poliovirus vaccine inactivated|Tetanus toxoid,Td-IPV; not in EPAR
+bexsero,Meningococcal vaccine,\bbexsero\b|\b4cmenb\b,epar:bexsero,
+trumenba,Meningococcal vaccine,\btrumenba\b,epar:trumenba,
+menveo,Meningococcal vaccine,\bmenveo\b,epar:menveo,
+nimenrix,Meningococcal vaccine,\bnimenrix\b,epar:nimenrix,
+menquadfi,Meningococcal vaccine,\bmenquadfi\b,epar:menquadfi,
+mmrvaxpro,Measles vaccine|Mumps vaccine|Rubella vaccine,\bm-?m-?r[ -]?vaxpro\b|\bm-?m-?r[ -]?ii\b,epar:m-m-rvaxpro,
+priorixtetra,Measles vaccine|Mumps vaccine|Rubella vaccine|Varicella zoster vaccine,\bpriorix[ -]?tetra\b,"Measles virus, live attenuated|Mumps virus, live attenuated|Rubella virus, live attenuated|Varicella zoster virus, live attenuated",not in EPAR
+priorix,Measles vaccine|Mumps vaccine|Rubella vaccine,\bpriorix\b(?![ -]?tetra),"Measles virus, live attenuated|Mumps virus, live attenuated|Rubella virus, live attenuated",not in EPAR
+proquad,Measles vaccine|Mumps vaccine|Rubella vaccine|Varicella zoster vaccine,\bproquad\b,epar:proquad,
+varivax,Varicella zoster vaccine,\bvarivax\b|\bvarilrix\b,"Varicella zoster virus, live attenuated",
+zostavax,Varicella zoster vaccine,\bzostavax\b,epar:zostavax,
+shingrix,Varicella zoster vaccine,\bshingrix\b,epar:shingrix,
+rotarix,Rotavirus vaccine,\brotarix\b,epar:rotarix,
+rotateq,Rotavirus vaccine,\brotateq\b,epar:rotateq,
+comirnaty,COVID-19 vaccine,^(?!.*(?:omicron|xbb|\bjn\.?1|\bba\.?[0-9]|\bkp\.?2|\blp\.?8|bivalent|original/))(?:.*\bcomirnaty\b|.*\bbnt162b2\b|.*\bpfizer[ -]?biontech\b|.*\btozinameran\b),Tozinameran,variant-adapted Comirnaty products have their own INNs: not placed here
+spikevax,COVID-19 vaccine,^(?!.*(?:omicron|xbb|\bjn\.?1|\bba\.?[0-9]|\bkp\.?2|\blp\.?8|bivalent))(?:.*\bspikevax\b|.*\bmrna-?1273\b(?!\.)|.*covid-?19\s+vaccine\s+moderna|.*\bmoderna\b.*covid|.*covid.*\bmoderna\b|.*\belasomeran\b),Elasomeran,variant-adapted Spikevax products have their own INNs: not placed here
+vaxzevria,COVID-19 vaccine,\bvaxzevria\b|\bchadox1[ -]s\b|\bchadox1\s+ncov|\bchadox1\b.*(?:sars|covid|spike)|(?:sars|covid|spike).*\bchadox1\b|\bazd-?1222\b|covid-?19\s+vaccine\s+astra\s?zeneca|astra\s?zeneca.*covid,Chadox1-sars-cov-2,not ChAdOx1 vectors for other antigens (ChAdOx1.HTI)
+jcovden,COVID-19 vaccine,\bjcovden\b|\bad26\.?cov2[.-]?s\b|covid-?19\s+vaccine\s+janssen,epar:jcovden (previously covid-19 vaccine janssen),
+nuvaxovid,COVID-19 vaccine,\bnuvaxovid\b|\bnvx-?cov-?2373\b,epar:nuvaxovid,
+bimervax,COVID-19 vaccine,\bbimervax\b,epar:bimervax,
+abrysvo,RSV vaccine,\babrysvo\b,epar:abrysvo,
+mresvia,RSV vaccine,\bmresvia\b|\bmrna-?1345\b,epar:mresvia,
+ixiaro,Japanese encephalitis vaccine,\bixiaro\b,epar:ixiaro,
+rabies_brand,Rabies vaccine,\brabipur\b|\bverorab\b|\bimovax\s+rabies\b,Rabies vaccine,
+tbe_brand,Tick-borne encephalitis vaccine,\bencepur\b|\bfsme[ -]?immun\b|\bticovac\b|\btico[ -]?vac\b,"Tick-borne encephalitis virus, inactivated",
+hepa_brand,Hepatitis A vaccine,\bhavrix\b|\bvaqta\b|\bavaxim\b|\bepaxal\b,Hepatitis A virus (inactivated),
+twinrix,Hepatitis A vaccine|Hepatitis B vaccine,\btwinrix\b|\bambirix\b,Hepatitis a virus (inactivated)|hepatitis b surface antigen,the registry's existing HepA+HepB entity
+hepb_brand,Hepatitis B vaccine,\bengerix(?:[ -]?b)?\b|\bhbvaxpro\b|\brecombivax\b|\bfendrix\b|\bheplisav\b|\bsci-?b-?vac\b|\bprehevbri\b,Hepatitis b surface antigen,
+botox,Botulinum toxin,\bbotox\b|\bvistabel\b|\bvistabex\b,Onabotulinumtoxina,
+dysport,Botulinum toxin,\bdysport\b|\bazzalure\b,Abobotulinumtoxina,
+xeomin,Botulinum toxin,\bxeomin\b|\bbocouture\b,Incobotulinumtoxina,
+neurobloc,Botulinum toxin,\bneurobloc\b|\bmyobloc\b,Rimabotulinumtoxinb,

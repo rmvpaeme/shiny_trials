@@ -1,0 +1,152 @@
+# The deterministic vaccine step (PLANS/2026-12-06_substance_vaccine_step.md).
+#
+# Vaccines were the model's worst substances: many components, strain letters
+# that decide the antigen (serotype 19A vs 19F, influenza A vs B, serogroup Y vs
+# C), single components that look like the whole vaccine, and place names cut
+# out of strain notation. Two curated tables place them before any model sees
+# them, with the same standing as a ChEMBL/EPAR match (decided_by = "registry"):
+#
+#   vaccine_products.csv  brand -> one entity per product and valency
+#                         (Gardasil != Gardasil 9, Prevenar 13 != 20)
+#   vaccine_rules.csv     component patterns -> one entity per component
+#                         ("Pneumococcal polysaccharide serotype 19A"), plus a
+#                         vaccine FAMILY tag so the app can group components
+#
+# Products are tried first, then rules, each in file order; the first match
+# wins. Patterns are ICU regexes matched against vaccine_key(): lower case,
+# ASCII, single spaces, punctuation kept.
+#
+# canonical:
+#   "epar:<alias>"  the entity EPAR files that product under (A_resolve resolves it)
+#   "REJECT"        a fragment, not a substance (a bare number cut from a strain)
+#   anything else   the canonical; matched case-insensitively against the live
+#                   registry first, so a rule never mints a second name for a
+#                   component the registry already has. {1} is the first
+#                   capture group: upper-cased, roman I-III -> 1-3, W-135 -> W.
+#   "a|b|c"         a combination; components are sorted like everywhere else.
+#
+# context = "influenza": the rule applies only to a string all of whose trials
+# also carry an influenza string. "California" or "2004" on its own is a strain
+# fragment there and nothing anywhere else.
+#
+# Needs: dplyr, readr, stringr, stringi.
+
+VACCINE_RULES_VERSION <- "vaccine-rules-v1"
+
+vaccine_key <- function(x) {
+  x <- stringi::stri_trans_general(as.character(x), "Latin-ASCII")
+  stringr::str_squish(tolower(gsub("[®™]", "", x)))
+}
+
+.vaccine_read <- function(path, need) {
+  if (!file.exists(path)) stop("missing ", path, call. = FALSE)
+  t <- readr::read_csv(path, show_col_types = FALSE, progress = FALSE,
+                       col_types = readr::cols(.default = "c"), na = "")
+  miss <- setdiff(need, names(t))
+  if (length(miss)) stop(basename(path), " lacks column(s): ", paste(miss, collapse = ", "), call. = FALSE)
+  bad <- vapply(t[[need[[3L]]]], function(p) inherits(try(stringr::str_detect("x", p), silent = TRUE), "try-error"),
+                logical(1))
+  if (any(bad)) stop(basename(path), ": invalid pattern in row(s) ", paste(which(bad), collapse = ", "), call. = FALSE)
+  dup <- t[[need[[1L]]]][duplicated(t[[need[[1L]]]])]
+  if (length(dup)) stop(basename(path), ": duplicate id(s) ", paste(dup, collapse = ", "), call. = FALSE)
+  t
+}
+vaccine_rules_read <- function(path) {
+  t <- .vaccine_read(path, c("rule_id", "family", "pattern", "canonical", "context"))
+  t$context[is.na(t$context)] <- ""
+  t
+}
+vaccine_products_read <- function(path) {
+  t <- .vaccine_read(path, c("product_id", "family", "brand_pattern", "canonical"))
+  t |> dplyr::rename(rule_id = product_id, pattern = brand_pattern) |> dplyr::mutate(context = "")
+}
+
+.ROMAN <- c(i = "1", ii = "2", iii = "3", one = "1", two = "2", three = "3")
+.vaccine_cap <- function(v) {
+  v <- gsub("\\s+", "", toupper(v))          # "23 F" -> "23F"
+  r <- .ROMAN[tolower(v)]
+  v <- ifelse(!is.na(r), r, v)
+  sub("^W-?135$", "W", v)
+}
+.vaccine_fill <- function(template, caps) {
+  if (!grepl("{1}", template, fixed = TRUE)) return(template)
+  v <- caps[!is.na(caps) & nzchar(caps)]
+  if (!length(v)) return(NA_character_)
+  sub("{1}", .vaccine_cap(v[[1L]]), template, fixed = TRUE)
+}
+.vaccine_sort_combo <- function(x) {
+  ifelse(grepl("|", x, fixed = TRUE) & !startsWith(x, "epar:"),
+         vapply(strsplit(x, "|", fixed = TRUE), function(p) paste(p[order(tolower(p))], collapse = "|"),
+                character(1)),
+         x)
+}
+
+# One pass over a table: the first matching row per key. Returns rule_id,
+# family, canonical (filled) for every key, NA where nothing matched.
+.vaccine_pass <- function(keys, tab) {
+  out <- tibble::tibble(rule_id = rep(NA_character_, length(keys)), family = NA_character_,
+                        canonical = NA_character_, source = NA_character_)
+  todo <- seq_along(keys)
+  for (i in seq_len(nrow(tab))) {
+    if (!length(todo)) break
+    m <- stringr::str_match(keys[todo], tab$pattern[[i]])
+    hit <- !is.na(m[, 1L])
+    if (!any(hit)) next
+    idx <- todo[hit]
+    caps <- m[hit, -1L, drop = FALSE]
+    canon <- vapply(seq_along(idx), function(j) .vaccine_fill(tab$canonical[[i]], caps[j, ]), character(1))
+    ok <- !is.na(canon)
+    out$rule_id[idx[ok]] <- tab$rule_id[[i]]
+    out$family[idx[ok]] <- tab$family[[i]]
+    out$canonical[idx[ok]] <- .vaccine_sort_combo(canon[ok])
+    todo <- setdiff(todo, idx[ok])
+  }
+  out
+}
+
+# Strings whose trials make them influenza context: every trial that carries the
+# string also carries a string an influenza rule or product placed, or that
+# names influenza outright.
+.FLU_CONTEXT <- paste0("influen[sz]|\\bgrip|griep|h(?:a?e)?m+ag+lut+in|hemaglut|(?:^|[^a-z])[ab]/[a-z]|",
+                       "\\bh[1-9]\\s?n[1-9]\\b|yamagata")
+.FLU_NOT <- "haemophil|influenzae|botul|filament|fibrillar|parainfluen"
+
+# strings: raw strings to classify. raw: the trial table (`_id`, raw_substance),
+# for influenza context. Returns one row per matched string: raw_substance,
+# rule_id, family, canonical, source ("product" / "rule").
+vaccine_classify <- function(strings, raw, rules, products) {
+  strings <- unique(strings[!is.na(strings)])
+  empty <- tibble::tibble(raw_substance = character(), rule_id = character(), family = character(),
+                          canonical = character(), source = character())
+  if (!length(strings)) return(empty)
+  keys <- vaccine_key(strings)
+  p <- .vaccine_pass(keys, products); p$source[!is.na(p$rule_id)] <- "product"
+  # A string naming two different products ("Botox, Dysport, Xeomin") is a list,
+  # not one of them: it goes to the model.
+  n_prod <- Reduce(`+`, lapply(products$pattern, function(pt) stringr::str_detect(keys, pt)))
+  multi <- n_prod > 1L
+  p[multi, c("rule_id", "family", "canonical", "source")] <- NA_character_
+  free <- rules[!nzchar(rules$context), ]
+  ctx  <- rules[nzchar(rules$context), ]
+  todo <- is.na(p$rule_id) & !multi
+  r <- .vaccine_pass(keys[todo], free); r$source[!is.na(r$rule_id)] <- "rule"
+  res <- p; res[todo, ] <- r
+
+  # Influenza context, judged on the whole trial table.
+  todo <- which(is.na(res$rule_id) & !multi)
+  if (length(todo) && nrow(ctx) && !is.null(raw)) {
+    allk <- vaccine_key(raw$raw_substance)
+    flu_str <- grepl(.FLU_CONTEXT, allk, perl = TRUE) & !grepl(.FLU_NOT, allk, perl = TRUE)
+    placed_flu <- strings[!is.na(res$family) & grepl("Influenza", res$family, fixed = TRUE)]
+    flu_trials <- unique(raw$`_id`[flu_str | raw$raw_substance %in% placed_flu])
+    cand <- strings[todo]
+    tr <- raw[raw$raw_substance %in% cand, c("_id", "raw_substance")]
+    all_flu <- tapply(tr$`_id` %in% flu_trials, tr$raw_substance, all)
+    in_ctx <- todo[!is.na(all_flu[cand]) & all_flu[cand]]
+    if (length(in_ctx)) {
+      c2 <- .vaccine_pass(keys[in_ctx], ctx); c2$source[!is.na(c2$rule_id)] <- "rule"
+      res[in_ctx, ] <- c2
+    }
+  }
+  dplyr::bind_cols(tibble::tibble(raw_substance = strings), res) |> dplyr::filter(!is.na(rule_id))
+}

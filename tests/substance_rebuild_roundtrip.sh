@@ -33,6 +33,15 @@ a <- commandArgs(TRUE); nres <- as.integer(a[1]); nreg <- as.integer(a[2])
 raw <- read_csv(file.path(a[3], "trial_substances_raw.csv"), show_col_types = FALSE, col_types = cols(.default = "c"))
 asg <- read_csv(file.path(a[5], "assignments.csv"), show_col_types = FALSE, col_types = cols(.default = "c"))
 res <- read_csv(file.path(ROOT <- getwd(), "data", "substance_residue.csv"), show_col_types = FALSE)
+# Vaccine strings are placed by A_resolve's vaccine step now, so they would leave
+# the model nothing to cluster; the model segment needs ordinary residue.
+source(file.path(ROOT, "helper_scripts", "substance_norm_pipeline_v2", "substance_common.R"))
+res <- res[!is_vaccine_text(res$raw_substance), ]
+# Strings that share a first word ("VELCADE 1 mg", "Velcade", ...) so C_mint gets
+# multi-member blocks to name.
+res$tok <- tolower(sub("[^A-Za-z].*$", "", res$raw_substance))
+res <- res |> filter(nchar(tok) >= 4) |> group_by(tok) |> filter(n() >= 3) |>
+  mutate(tn = sum(n_trials)) |> ungroup() |> arrange(desc(tn), tok, desc(n_trials))
 keep <- c(head(res$raw_substance, nres),
           head(asg$raw_substance[asg$decided_by %in% "registry"], nreg),
           asg$raw_substance[asg$decided_by %in% "human"])

@@ -13,6 +13,16 @@
   different digits (BNT162b1 vs BNT162b2) are never merged. For substances,
   names that differ in a short word are never merged either ("serotype 19A" vs
   "19F", "Haemagglutinin from A" vs "from B", "serogroup Y" vs "C").
+- **Vaccines are placed deterministically before the model.** A new step in
+  A_resolve (`vaccine.R`, `vaccine_rules.csv`, `vaccine_products.csv`) puts a
+  vaccine brand on its one product entity and a component on its one component
+  entity (pneumococcal serotypes, meningococcal serogroups and MenB proteins,
+  pertussis antigens, D/T, HBsAg, polio types, Hib, HPV types, influenza A/B,
+  MMR-V, COVID-19, botulinum toxins), with registry standing. Rules reuse the
+  registry's existing names. On the current corpus: 1,489 strings / 3,390 trial
+  pairs, 87% of the vaccine-like residue; the model's residue drops from 14,148
+  to 12,643 strings. Each vaccine entity gets a family tag
+  (`vaccine_families.csv`).
 - **Influenza strains no longer fall apart into place names.** The trial export
   split substance fields on " / ", and the cache has spaces around every slash,
   so "Haemagglutinin A / California / 7 / 2004 / H3N2" became the substances

@@ -109,6 +109,121 @@ check(grepl("type 6 l1", canon_of("Gardasil"), ignore.case = TRUE) && grepl("typ
 check(identical(tolower(canon_of("Keytruda")), "pembrolizumab"), "a non-vaccine brand is unaffected")
 unlink(tmp, recursive = TRUE)
 
+cat("\n== V1: vaccine rules and products ==\n")
+source(pp("helper_scripts", "substance_norm_pipeline_v2", "vaccine.R"))
+VR <- vaccine_rules_read(pp("helper_scripts", "substance_norm_pipeline_v2", "vaccine_rules.csv"))
+VP <- vaccine_products_read(pp("helper_scripts", "substance_norm_pipeline_v2", "vaccine_products.csv"))
+vc <- function(x, raw = NULL) {
+  r <- vaccine_classify(x, raw, VR, VP)
+  setNames(r$canonical[match(x, r$raw_substance)], x)
+}
+must <- c(
+  "PNEUMOCOCCAL POLYSACCHARIDE SEROTYPE 19A CONJUGATED TO CRM197" = "Pneumococcal polysaccharide serotype 19A",
+  "Pneumococcal polysaccharide serotype 19F" = "Pneumococcal polysaccharide serotype 19F",
+  "PNEUMOCOCCAL POLYSACCHARIDE SEROTYPE 23 F CONJ. TO PROTEIN D" = "Pneumococcal polysaccharide serotype 23F",
+  "NEUMOCOCO ANTIGENO POLISACARIDO CAPSULAR SEROTIPO 6B" = "Pneumococcal polysaccharide serotype 6B",
+  "PS-TT for serotype 18C" = "Pneumococcal polysaccharide serotype 18C",
+  "N. meningitidis serogroup Y polysaccharide PSY conjugated to tetanus toxoid TT" = "Neisseria meningitidis serogroup Y polysaccharide",
+  "Meningococcal group W135 oligosaccharide" = "Neisseria meningitidis serogroup W polysaccharide",
+  "Neisseria meningitidis group C polysaccharide conjugated to tetanus toxoid carrier protein" = "Neisseria meningitidis serogroup C polysaccharide",
+  "Recombinant Neisseria meningitidis group B NHBA fusion protein" = "Neisseria meningitidis neisserial heparin binding antigen",
+  "Purified pertussis toxoid PT" = "Bordetella pertussis toxin",
+  "Filamentous Haemagglutinin FHA" = "Bordetella pertussis filamentous hemagglutinin",
+  "Pertactin" = "Bordetella pertussis pertactin autotransporter",
+  "Haemophilus influenzae type b polysaccharide PRP conjugated to tetanus toxoid TT" = "Haemophilus influenzae type b polysaccharide",
+  "Purified diphtheria toxoid D" = "Diphtheria toxoid",
+  "TOXOIDE TETANICO" = "Tetanus toxoid",
+  "Hepatitis B virus surface antigen recombinant S protein" = "Hepatitis b surface antigen",
+  "Inactivated Type 3 poliovirus Saukett" = "Poliovirus type 3 (inactivated)",
+  "VIRUS POLIO TIPO III" = "Poliovirus type 3 (inactivated)",
+  "Poliovirus types 1, 2 and 3, inactivated" = "Poliovirus vaccine inactivated",
+  "Polio Sabin Mono Two" = "Poliovirus type 2 (live, oral)",
+  "HPV type 58 L1 protein" = "Human papillomavirus type 58 L1 protein",
+  "Haemagglutinin from B/Malaysia/2506/2004" = "Influenza b virus hemagglutinin",
+  "Haemagglutinin strain B" = "Influenza b virus hemagglutinin",
+  "Yamagata - like virus antigen" = "Influenza b virus hemagglutinin",
+  "H3N2-LIKE VIRUS ANTIGEN" = "Influenza a virus hemagglutinin",
+  "A/California/7/2009 H1N1pdm09-like strain" = "Influenza a virus hemagglutinin",
+  "An A/New Caledonia/20/99 H1N1-like virus, A/California/7/2004 H3N2-like virus, B/Shanghai/361/2002" = "Influenza virus vaccine",
+  "FLUAD-H5N1" = "Influenza a virus hemagglutinin (H5N1)",
+  "Live attenuated measles virus Schwarz strain" = "Measles virus, live attenuated",
+  "Live attenuated rubella vaccine, RA 27/3 strain" = "Rubella virus, live attenuated",
+  "Morbilli, combinations with parotitis and rubella, live attenuated" =
+    "Measles virus, live attenuated|Mumps virus, live attenuated|Rubella virus, live attenuated",
+  "Clostridium botulinum type A toxin - haemagglutinin complex" = "Botulinum toxin type a",
+  "Salmonella Typhi Ty21a" = "Salmonella typhi, live attenuated",
+  "Gardasil" = "epar:gardasil", "Gardasil 9 suspension for injection" = "epar:gardasil 9",
+  "Prevenar 13" = "epar:prevenar 13", "Prevenar 20" = "epar:prevenar 20 (previously apexxnar)",
+  "Prevenar" = "epar:prevenar",
+  "Boostrix" = "Bordetella pertussis filamentous hemagglutinin|Bordetella pertussis pertactin autotransporter|Bordetella pertussis toxin|Diphtheria toxoid|Tetanus toxoid",
+  "Comirnaty" = "Tozinameran", "COVID-19 Vaccine Moderna" = "Elasomeran", "BOTOX 100 Allergan Units" = "Onabotulinumtoxina")
+got <- vc(names(must))
+bad <- names(must)[is.na(got) | got != must]
+check(!length(bad), sprintf("%d vaccine strings land on their component/product%s", length(must),
+                            if (length(bad)) paste0(" (wrong: ", paste(bad, collapse = "; "), ")") else ""))
+apart <- list(c("Pneumococcal polysaccharide serotype 19A", "Pneumococcal polysaccharide serotype 19F"),
+              c("Pneumococcal polysaccharide serotype 6A", "Pneumococcal polysaccharide serotype 6B"),
+              c("Neisseria meningitidis serogroup Y polysaccharide", "Neisseria meningitidis serogroup C polysaccharide"),
+              c("Haemagglutinin from A", "Haemagglutinin from B"), c("Gardasil", "Gardasil 9"),
+              c("Prevenar 13", "Prevenar 20"), c("Inactivated poliovirus type 1", "Inactivated poliovirus type 3"))
+check(all(vapply(apart, function(p) { g <- vc(p); !anyNA(g) && g[[1]] != g[[2]] }, logical(1))),
+      "look-alikes stay apart: 19A/19F, 6A/6B, Y/C, flu A/B, Gardasil/9, Prevenar 13/20, polio 1/3")
+never <- c("Platelet-rich plasma PRP", "PRP autologo", "Radio-Flu 0,1 - 4 GBq", "HPV16 E6", "SLP-HPV-01",
+           "CHADOX1.HTI", "adeno-associated virus, serotype 9 (AAV9)", "HRV", "Comirnaty Omicron XBB.1.5 30 micrograms",
+           "Botox type A, Dysport type A, Xeomin type A, Neurobloc", "Measles virus encoding NIS",
+           "Hepatitis B immune globulin", "California", "2004")
+got <- vc(never)
+check(all(is.na(got)), paste0("not vaccines, lists or variants are not placed",
+                              if (any(!is.na(got))) paste0(" (placed: ", paste(never[!is.na(got)], collapse = "; "), ")") else ""))
+flu <- tibble(`_id` = c("f1", "f1", "f1", "x1"), raw_substance = c("Haemagglutinin from B/Malaysia/2506/2004", "California",
+                                                                  "2004", "Wisconsin"))
+g <- vc(c("California", "2004", "Wisconsin"), flu)
+check(identical(unname(g), c("Influenza virus vaccine", "REJECT", NA)),
+      "a strain place in an influenza trial is the influenza vaccine, a bare year is rejected, a place without influenza is left")
+
+cat("\n== V3: A_resolve places vaccines before the model ==\n")
+tmp <- tempfile("su_vax3_"); dir.create(tmp)
+V2 <- file.path(tmp, "v2"); DATA <- file.path(tmp, "data"); dir.create(V2); dir.create(DATA)
+write_csv(tibble(alias_clean = c("gardasil", "gardasil 9"), substance_clean = c(hpv4, hpv9),
+                 alias_type = "ema_product_name", source = "epar"), file.path(V2, "epar_cache.csv"))
+write_csv(tibble(alias_clean = c("pertactin autotransporter", "diphtheria toxoid", "paracetamol"),
+                 substance_clean = c("bordetella pertussis pertactin autotransporter", "diphtheria toxoid", "paracetamol"),
+                 alias_type = "chembl_synonym", source = "chembl"), file.path(V2, "chembl_cache.csv"))
+raw3 <- tibble(`_id` = c("t1", "t1", "t2", "t3", "t3", "t3", "t4", "t5", "t6"),
+               raw_substance = c("PNEUMOCOCCAL POLYSACCHARIDE SEROTYPE 19A CONJUGATED TO CRM197",
+                                 "Pneumococcal polysaccharide serotype 19F", "Pertactin",
+                                 "Haemagglutinin from B/Malaysia/2506/2004", "California", "2004",
+                                 "Gardasil 9 suspension for injection", "Wisconsin", "Paracetamol"))
+write_csv(raw3, file.path(DATA, "trial_substances_raw.csv"))
+out <- system2("Rscript", c(pp("helper_scripts", "substance_norm_pipeline_v2", "A_resolve.R"), "--force"),
+               env = c(paste0("SUBSTANCE_V2_DIR=", V2), paste0("DATA_DIR=", DATA)), stdout = TRUE, stderr = TRUE)
+asg <- read_csv(file.path(V2, "assignments.csv"), show_col_types = FALSE, col_types = cols(.default = "c"))
+reg <- read_csv(file.path(V2, "registry.csv"), show_col_types = FALSE, col_types = cols(.default = "c"))
+res <- read_csv(file.path(DATA, "substance_residue.csv"), show_col_types = FALSE)
+rej <- read_csv(file.path(DATA, "substance_rejected.csv"), show_col_types = FALSE)
+fam <- read_csv(file.path(V2, "vaccine_families.csv"), show_col_types = FALSE, col_types = cols(.default = "c"))
+row_of <- function(s) asg[match(s, asg$raw_substance), ]
+canon_of <- function(s) reg$canonical[match(row_of(s)$entity_id, reg$entity_id)]
+v <- asg |> filter(model_id == "vaccine_rules")
+check(nrow(v) == 5L && all(v$decided_by == "registry") && all(v$channel %in% c("vaccine_rule", "vaccine_product")),
+      "five vaccine strings are placed with registry standing (protected from every model pass)")
+check(row_of("Gardasil 9 suspension for injection")$model_id == "chembl+epar",
+      "an exact EPAR product match comes first; the vaccine step only sees what it left")
+check(canon_of("PNEUMOCOCCAL POLYSACCHARIDE SEROTYPE 19A CONJUGATED TO CRM197") == "Pneumococcal polysaccharide serotype 19A" &&
+        canon_of("Pneumococcal polysaccharide serotype 19F") == "Pneumococcal polysaccharide serotype 19F",
+      "19A and 19F are two entities")
+check(row_of("Pertactin")$entity_id == reg$entity_id[tolower(reg$canonical) == "bordetella pertussis pertactin autotransporter"][1] &&
+        !any(reg$model_id %in% "vaccine_rules" & grepl("pertactin", reg$canonical, ignore.case = TRUE)),
+      "a rule reuses the registry's existing entity instead of minting a synonym")
+check(grepl("types 6, 11", canon_of("Gardasil 9 suspension for injection")), "the product brand lands on its EPAR product")
+check(canon_of("California") == "Influenza virus vaccine" && "Wisconsin" %in% res$raw_substance &&
+        grepl("strain fragment", rej$reason[rej$raw_substance == "2004"]),
+      "influenza context: the place is placed, a place without context goes to the model, the year is rejected")
+pc <- fam$family[fam$entity_id == row_of("Pneumococcal polysaccharide serotype 19F")$entity_id]
+check(identical(pc, "Pneumococcal vaccine") && nrow(fam) >= 5L, "vaccine_families.csv tags each vaccine entity")
+check(any(grepl("=== vaccines: 5 strings", out)), "A_resolve reports the vaccine step")
+unlink(tmp, recursive = TRUE)
+
 cat(sprintf("\n%s (%d failure%s)\n", if (!length(failures)) "ALL CHECKS PASSED" else "CHECKS FAILED",
             length(failures), if (length(failures) == 1L) "" else "s"))
 quit(save = "no", status = if (length(failures)) 1L else 0L)

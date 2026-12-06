@@ -123,6 +123,32 @@ weekly HPC cycle then runs `B_assign` → `C_mint` → `--materialise` on them. 
 [`../llm_norm/README.md`](../llm_norm/README.md#weekly-cycle-for-new-strings).
 `D_consolidate` is never run unattended.
 
+## Vaccines
+
+Vaccines get their own deterministic step in A_resolve (`vaccine.R`), after the
+exact ChEMBL/EPAR match and before anything reaches a model. It has the same
+standing as a registry hit (`decided_by = "registry"`, channel `vaccine_rule` /
+`vaccine_product`):
+
+- `vaccine_products.csv`: brand → one entity per product and valency
+  (Gardasil ≠ Gardasil 9, Prevenar 13 ≠ 20; `epar:<alias>` names EPAR's entity).
+- `vaccine_rules.csv`: component patterns → one entity per component
+  ("Pneumococcal polysaccharide serotype 19A", "Poliovirus type 2 (inactivated)",
+  "Influenza b virus hemagglutinin"). The carrier protein is dropped. A rule
+  names the registry's existing entity whenever there is one ("Diphtheria
+  toxoid", "Bordetella pertussis pertactin autotransporter"), so it never mints
+  a synonym.
+- Influenza context: a bare strain place ("California") or reassortant code is
+  the influenza vaccine when every trial carrying it also carries an influenza
+  string; a bare year cut out of a strain is rejected.
+- `vaccine_families.csv` (in the state dir) tags each vaccine entity with its
+  family ("Pneumococcal vaccine"; several for a combination product).
+
+The registry-hit side has a guard too: a hit that puts ONE component on a whole
+combination (`names_one_component()`) goes through the vaccine rules instead.
+`tests/substance_vaccines.R` holds the must-map, must-stay-apart and
+must-not-place lists; add a case there with every rule change.
+
 ## Hand-maintained files
 
 - `manual_overrides.csv` — strings a model cannot process (the Anthropic API's
@@ -131,7 +157,10 @@ weekly HPC cycle then runs `B_assign` → `C_mint` → `--materialise` on them. 
 - `inn_names.csv` — ChEMBL pref_name → INN renames the ChEMBL INN rule does not
   cover, or gets wrong (it overrides it; e.g. ChEMBL's former INN "tomoxetine").
 
-Both are meant to stay short. If either grows past a few dozen rows, something
+- `vaccine_rules.csv`, `vaccine_products.csv` — see Vaccines above. These grow
+  with the vaccine landscape; the first two are the ones meant to stay short.
+
+The first two are meant to stay short. If either grows past a few dozen rows, something
 systematic is missing.
 
 ## Rules the prompts encode

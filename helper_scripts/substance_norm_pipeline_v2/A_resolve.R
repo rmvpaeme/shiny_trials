@@ -47,6 +47,7 @@ pp <- function(...) file.path(project_root, ...)
 
 source(pp("helper_scripts", "llm_norm", "registry.R"), local = FALSE)
 source(pp("helper_scripts", "substance_norm_pipeline_v2", "substance_common.R"), local = FALSE)
+source(pp("helper_scripts", "substance_norm_pipeline_v2", "vaccine.R"), local = FALSE)
 
 args <- commandArgs(trailingOnly = TRUE)
 refresh_chembl <- "--refresh-chembl" %in% args
@@ -83,6 +84,9 @@ RESIDUE_PATH  <- file.path(DATA_DIR, "substance_residue.csv")
 REJECT_PATH   <- file.path(DATA_DIR, "substance_rejected.csv")
 
 REGISTRY_VERSION <- "substance-registry-v1"
+VAX_RULES_PATH    <- pp("helper_scripts", "substance_norm_pipeline_v2", "vaccine_rules.csv")
+VAX_PRODUCTS_PATH <- pp("helper_scripts", "substance_norm_pipeline_v2", "vaccine_products.csv")
+VAX_FAMILY_PATH   <- file.path(V2_DIR, "vaccine_families.csv")
 
 dir.create(V2_DIR, recursive = TRUE, showWarnings = FALSE)
 
@@ -670,6 +674,91 @@ canon_lut <- setNames(canon_of_alias$substance_clean, canon_of_alias$alias_clean
 # unambiguous single-candidate hit, "registry_identity" is one where the alias
 # mapped to several substances and the identity rule picked the bare INN. The
 # second kind is a rule applied to an ambiguity and is worth being able to find.
+# ── Vaccines (vaccine.R, vaccine_rules.csv, vaccine_products.csv) ─────────────
+# Deterministic, after the exact registry match and before anything reaches the
+# model: a vaccine product goes to its one product entity, a component to its
+# one component entity, a strain fragment is rejected. Same standing as a
+# ChEMBL/EPAR hit (decided_by = "registry"), so no model pass can move it.
+#
+# It also takes the registry hits where ONE component landed on a whole
+# combination ("pneumococcal polysaccharide serotype 8" -> the 20-valent
+# vaccine): names_one_component(), the guard B_assign and C_mint already use.
+# A rule names an existing registry entity whenever one exists (matched without
+# case, combinations in any order), so it never mints a second name for it.
+vax_rules    <- vaccine_rules_read(VAX_RULES_PATH)
+vax_products <- vaccine_products_read(VAX_PRODUCTS_PATH)
+reg_hit <- unname(canon_lut[strings$hit_alias])
+one_comp <- strings$class == "registry" & grepl("|", reg_hit, fixed = TRUE) &
+  mapply(names_one_component, strings$raw_substance, reg_hit)
+vax <- vaccine_classify(strings$raw_substance[strings$class %in% c("residue", "ambiguous", "rejected") | one_comp],
+                        raw, vax_rules, vax_products)
+.combo_key <- function(x) vapply(strsplit(tolower(x), "|", fixed = TRUE),
+                                 function(p) paste(sort(trimws(p)), collapse = "|"), character(1))
+live0 <- registry_live(reg)
+reg_by_key <- setNames(live0$entity_id, .combo_key(live0$canonical))
+vax$entity_id <- NA_character_
+is_epar <- startsWith(vax$canonical, "epar:")
+ea <- sub("^epar:", "", vax$canonical[is_epar])
+vax$entity_id[is_epar] <- unname(entity_of_canon[unname(canon_lut[ea])])
+miss_epar <- unique(ea[is.na(vax$entity_id[is_epar])])
+if (length(miss_epar)) {
+  message("vaccine products: EPAR alias not found, left for the model: ", paste(miss_epar, collapse = ", "))
+}
+is_lit <- !is_epar & vax$canonical != "REJECT"
+vax$entity_id[is_lit] <- unname(reg_by_key[.combo_key(vax$canonical[is_lit])])
+new_canon <- unique(vax$canonical[is_lit & is.na(vax$entity_id)])
+if (length(new_canon)) {
+  fam_of <- vapply(new_canon, function(cn) vax$family[match(cn, vax$canonical)], character(1))
+  va <- registry_add(reg, canonical = new_canon, confidence = 1.0, decided_by = "registry",
+                     model_id = "vaccine_rules", prompt_version = VACCINE_RULES_VERSION,
+                     note = paste("vaccine rule:", fam_of))
+  reg <- va$registry
+  vax$entity_id[is_lit & is.na(vax$entity_id)] <-
+    va$entity_ids[match(vax$canonical[is_lit & is.na(vax$entity_id)], new_canon)]
+}
+vax_rej <- vax |> filter(canonical == "REJECT")
+vax_ok  <- vax |> filter(canonical != "REJECT", !is.na(entity_id))
+strings <- strings |>
+  mutate(class = case_when(raw_substance %in% vax_ok$raw_substance  ~ "vaccine",
+                           raw_substance %in% vax_rej$raw_substance ~ "rejected",
+                           TRUE ~ class))
+vax_reject_reason <- setNames(paste0("influenza strain fragment (vaccine rule ", vax_rej$rule_id, ")"),
+                              vax_rej$raw_substance)
+cat(sprintf("\n=== vaccines: %d strings / %d trial pairs placed (%d products, %d components; %d new entities), %d strain fragments rejected ===\n",
+            nrow(vax_ok), sum(strings$n_trials[strings$raw_substance %in% vax_ok$raw_substance]),
+            sum(vax_ok$source == "product"), sum(vax_ok$source == "rule"), length(new_canon), nrow(vax_rej)))
+fam_tab <- vax_ok |> mutate(n = strings$n_trials[match(raw_substance, strings$raw_substance)]) |>
+  group_by(family) |> summarise(strings = n(), trial_pairs = sum(n), .groups = "drop") |> arrange(desc(trial_pairs))
+print(as.data.frame(fam_tab |> mutate(family = substr(family, 1, 60))), right = FALSE)
+oc <- strings$raw_substance[one_comp & strings$raw_substance %in% vax_ok$raw_substance]
+if (length(oc)) {
+  cat(sprintf("one component taken off a combination registry hit (%d): %s\n", length(oc),
+              paste(head(oc, 10), collapse = "; ")))
+}
+oc_left <- sum(one_comp & !strings$raw_substance %in% vax$raw_substance)
+if (oc_left) cat(sprintf("%d registry hit(s) name one component of a combination but match no vaccine rule; kept\n", oc_left))
+
+vax_resolved <- vax_ok |> transmute(
+  raw_substance, entity_id, confidence = 1.0,
+  channel = if_else(source == "product", "vaccine_product", "vaccine_rule"),
+  reason = sprintf("vaccine %s '%s' (%s)", source, rule_id, family),
+  decided_by = "registry", decided_at_utc = utc_now(), model_id = "vaccine_rules",
+  prompt_version = VACCINE_RULES_VERSION)
+# The surface forms join the alias table, so B_assign retrieval and the snap see
+# them next to the ChEMBL/EPAR aliases.
+aliases <- bind_rows(aliases, vax_ok |> transmute(entity_id, alias = clean_alias(raw_substance),
+                                                  alias_type = "vaccine_rule", source = "vaccine_rules")) |>
+  distinct(entity_id, alias, .keep_all = TRUE)
+# Families: one row per entity, several families '|'-joined (Infanrix hexa).
+vax_fam <- vax_ok |> group_by(entity_id) |>
+  summarise(family = paste(sort(unique(unlist(strsplit(family, "|", fixed = TRUE)))), collapse = "|"),
+            .groups = "drop")
+if (incremental && file.exists(VAX_FAMILY_PATH)) {
+  old_fam <- read_csv(VAX_FAMILY_PATH, show_col_types = FALSE, progress = FALSE, col_types = cols(.default = "c"))
+  vax_fam <- bind_rows(old_fam |> filter(!entity_id %in% vax_fam$entity_id), vax_fam)
+}
+write_csv(vax_fam |> arrange(entity_id), VAX_FAMILY_PATH, na = "", eol = "\n")
+
 resolved <- strings |>
   filter(class == "registry") |>
   transmute(
@@ -688,7 +777,8 @@ resolved <- strings |>
     model_id       = "chembl+epar",
     prompt_version = REGISTRY_VERSION
   ) |>
-  filter(!is.na(entity_id))
+  filter(!is.na(entity_id)) |>
+  bind_rows(vax_resolved)
 
 # Placebo is its own entity. v1 had a placebo_rule producing the bare string;
 # giving it an entity keeps every assignment pointing at the registry, so E_emit
@@ -737,7 +827,8 @@ residue <- strings |>
 
 rejected <- strings |>
   filter(class == "rejected") |>
-  transmute(raw_substance, n_trials, reason = junk_reason(raw_substance)) |>
+  transmute(raw_substance, n_trials,
+            reason = coalesce(unname(vax_reject_reason[raw_substance]), junk_reason(raw_substance))) |>
   arrange(desc(n_trials), raw_substance)
 
 if (incremental) {
