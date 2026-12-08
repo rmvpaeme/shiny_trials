@@ -106,7 +106,11 @@ Rules shared by all four:
 - **confidence = mean model confidence of the agreeing runs × votes / 5.** A
   3/5 answer therefore lands at ≤ 0.6, below `route_for_review()`'s 0.75, so a
   split decision reaches a human through the existing review queue. A 5/5
-  answer keeps the model's own confidence.
+  answer keeps the model's own confidence. Exception: sponsor **mint** rows
+  with 3+ agreeing runs route on the model's confidence (< 0.95, or < 0.90 at
+  5/5), because against the reference labels that predicts quality and the
+  vote count barely does (3/5 at model > 0.95: 94% agreement; 4/5 at
+  0.90–0.95: 75%). See `SPONSOR_MINT_ROUTING` in `registry.R`.
 - `reason` starts with the vote, e.g. `[4/5] …`, so the curation app shows it.
 - Merges are **complete-link**: every loser must have ≥ 3 direct votes with its
   survivor. A=B and B=C at 3 votes each does not merge A with C unless three
@@ -240,9 +244,11 @@ Rscript $S/B_mint.R --head-only --hpc-export=sp-head        # wave 1: top 500 bl
 Rscript $S/B2_adjudicate.R --hpc-export=sp-adj1             # disputed names, BEFORE materialising
 Rscript $S/C_assign.R --materialise
 Rscript $S/C_assign.R --hpc-export=sp-assign                # wave 2: everything else vs the registry
-Rscript $S/B_mint.R --only=$SPONSOR_V2_DIR/C_abstained.csv --hpc-export=sp-tail
-Rscript $S/B_mint.R --singletons --only=$SPONSOR_V2_DIR/C_abstained.csv --hpc-export=sp-single
-Rscript $S/B2_adjudicate.R --hpc-export=sp-adj2             # only the new disputes are asked
+Rscript $S/A_block.R --threshold=0.30 --only=$SPONSOR_V2_DIR/C_abstained.csv   # round-2 re-block -> rblk_* ids
+RB=$DATA_DIR/sponsor_blocks_reblock.csv
+Rscript $S/B_mint.R --blocks=$RB --only=$SPONSOR_V2_DIR/C_abstained.csv --hpc-export=sp-tail
+Rscript $S/B_mint.R --singletons --blocks=$RB --only=$SPONSOR_V2_DIR/C_abstained.csv --hpc-export=sp-single
+Rscript $S/B2_adjudicate.R --blocks=$RB --hpc-export=sp-adj2   # only the new disputes are asked
 Rscript $S/C_assign.R --materialise
 Rscript $S/D_consolidate.R --translate --hpc-export=sp-tr
 Rscript $S/D_consolidate.R --hpc-export=sp-merge            # read the merges, then:

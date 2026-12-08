@@ -85,6 +85,11 @@ strings <- raw |>
 # Blocking the whole corpus at a low threshold instead would merge organisations
 # that are genuinely distinct.
 only_path <- arg_value("--only", NA_character_)
+# A re-block numbers its blocks rblk_*, so they never share an id with the
+# first blocking's blk_*: B2_adjudicate groups disputed strings by block_id, and
+# a shared id would mix head and tail strings in one request (2026-12-08; the
+# substance mint does the same with sblk_ / vblk_).
+BLOCK_FMT <- if (is.na(only_path)) "blk_%05d" else "rblk_%05d"
 if (!is.na(only_path)) {
   op <- if (file.exists(only_path)) only_path else pp(only_path)
   if (!file.exists(op)) stop("--only file not found: ", only_path, call. = FALSE)
@@ -169,7 +174,7 @@ strings <- strings |>
   mutate(block_size = dplyr::n()) |>
   ungroup() |>
   arrange(desc(block_size > 1L), desc(n_trials)) |>
-  mutate(block_id = sprintf("blk_%05d", as.integer(factor(block_raw, levels = unique(block_raw)))))
+  mutate(block_id = sprintf(BLOCK_FMT, as.integer(factor(block_raw, levels = unique(block_raw)))))
 
 # ── Report ────────────────────────────────────────────────────────────────────
 

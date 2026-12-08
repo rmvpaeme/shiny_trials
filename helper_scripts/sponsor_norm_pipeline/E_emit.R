@@ -305,7 +305,9 @@ cat(sprintf("wrote %s (%d distinct strings)\n", basename(LOG_PATH), nrow(log)))
 # ── Reviewer queue ────────────────────────────────────────────────────────────
 
 impact <- log |> select(raw_sponsor, n_trials)
-queue <- route_for_review(asg, impact) |>
+# Mint rows route on the model's confidence once 3+ runs agree (registry.R,
+# SPONSOR_MINT_ROUTING, measured 2026-12-08); every other row as before.
+queue <- route_for_review(asg, impact, mint_rule = SPONSOR_MINT_ROUTING) |>
   left_join(reg |> select(entity_id, canonical), by = "entity_id") |>
   transmute(
     raw_sponsor,

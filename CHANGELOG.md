@@ -8,6 +8,14 @@
   answers by a vote (at least 3 of 5) and feeds one answer to the pass's own
   parser. Cache, registry and label files keep their exact columns. A split
   vote has confidence ≤ 0.6, so it lands in the review queue.
+- **Sponsor mint strings go to review on the model's confidence, not the vote
+  count.** Once 3 of 5 runs agree, a string is queued when the model's own
+  confidence is below 0.95 (0.90 when all 5 agree); the high-impact rule
+  (20+ trials) is unchanged. Measured against the reference labels on the head
+  mint, the vote count barely predicted quality (3/5 at model > 0.95 agreed
+  94%, as good as 5/5) while the model confidence did (4/5 at 0.90–0.95: 75%).
+  The rebuild's queue so far drops from 1,485 to 609 strings; the new rows say
+  "low model confidence" so the curation stats can check the band.
 - **Spelling differences between runs are one vote:** case, accents,
   punctuation, sponsor legal suffixes and one-letter variants. Names with
   different digits (BNT162b1 vs BNT162b2) are never merged. For substances,

@@ -13,7 +13,10 @@
 #     model to do when unsure.
 #   - confidence = mean model confidence of the agreeing runs x (votes / n_runs).
 #     A 3/5 answer therefore lands at or below 0.6, under route_for_review()'s
-#     0.75, so a split decision reaches a human by the existing route.
+#     0.75, so a split decision reaches a human by the existing route. Sponsor
+#     MINT rows are the exception (2026-12-08): with k >= 3 they route on the
+#     model confidence (stored / (k/5)) instead; see SPONSOR_MINT_ROUTING in
+#     registry.R for the measurement.
 #   - The result is ONE synthetic answer in the pass's own JSON shape, so the
 #     pass's parse_* function and its validators run unchanged.
 #

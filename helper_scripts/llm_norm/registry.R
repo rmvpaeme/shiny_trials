@@ -403,27 +403,68 @@ registry_surface_forms <- function(reg, assignments, raw_col = "raw_sponsor") {
 # the dashboard's first screen, while the same error on a 1-trial string is not
 # worth a person's attention.
 
+#
+# MINT RULE (opt-in, `mint_rule`; sponsor only, 2026-12-08). A consensus mint
+# row stores model confidence x (k / 5), so every 3/5 row lands at <= 0.6 and
+# goes to review, whatever the model said. Measured against the reference labels
+# on the Qwen head mint (agreement of the string's grouping, ~5,400 strings),
+# once k >= 3 the MODEL confidence predicts quality and k barely does:
+#
+#   model conf    3/5    4/5    5/5
+#   > 0.95        94%    96%    96%
+#   0.90-0.95     80%    75%    88%
+#   < 0.90        71%    29%    68%
+#
+# So for a mint row whose reason starts "[k/5]" with k >= 3, "low confidence"
+# means model confidence (stored / (k/5)) below `min_model`, or below
+# `min_model_unanimous` when k = 5. Every other row (2/5 winners, adjudicated
+# rows, assign rows, the substance pipeline) keeps the stored-confidence rule,
+# and the high-impact clause still reads the stored confidence, so a 3/5 or 4/5
+# row on a 20+ trial sponsor is still checked. Rows the rule sends get their own
+# reason, "low model confidence", so the curation stats (metrics_by_reason) can
+# show whether this band is right.
+SPONSOR_MINT_ROUTING <- list(channel = "mint", min_model = 0.95, min_model_unanimous = 0.90)
+
+mint_rule_low <- function(channel, reason, confidence, rule) {
+  out <- rep(NA, length(confidence))
+  if (is.null(rule)) return(out)
+  head <- regmatches(reason, regexpr("^\\[[0-9]/5\\]", reason))
+  k <- rep(NA_integer_, length(confidence))
+  k[grepl("^\\[[0-9]/5\\]", reason)] <- as.integer(substr(head, 2L, 2L))
+  applies <- !is.na(k) & k >= 3L & channel %in% rule$channel & !is.na(confidence)
+  model <- round(confidence / (k / 5), 3)   # stored values are rounded; 0.57 / 0.6 is 0.95
+  cutoff <- ifelse(k == 5L, rule$min_model_unanimous, rule$min_model)
+  out[applies] <- model[applies] < cutoff[applies]
+  out
+}
+
 route_for_review <- function(assignments, impact = NULL,
                              min_confidence = 0.75,
                              high_impact_trials = 20L,
                              high_impact_confidence = 0.90,
-                             raw_col = "raw_sponsor") {
+                             raw_col = "raw_sponsor",
+                             mint_rule = NULL) {
   a <- assignments
   if (!is.null(impact)) {
     a <- dplyr::left_join(a, impact, by = raw_col)
   } else {
     a$n_trials <- NA_integer_
   }
+  if (!"channel" %in% names(a)) a$channel <- NA_character_
+  if (!"reason" %in% names(a))  a$reason  <- NA_character_
+  a$.mint_low <- mint_rule_low(a$channel, dplyr::coalesce(a$reason, ""), a$confidence, mint_rule)
   a |>
     dplyr::filter(!decided_by %in% "human") |>
     dplyr::mutate(review_reason = dplyr::case_when(
       is.na(entity_id)                                   ~ "unassigned",
       is.na(confidence)                                  ~ "no confidence recorded",
-      confidence < min_confidence                        ~ "low confidence",
+      .mint_low %in% TRUE                                ~ "low model confidence",
+      is.na(.mint_low) & confidence < min_confidence     ~ "low confidence",
       !is.na(n_trials) & n_trials >= high_impact_trials &
         confidence < high_impact_confidence              ~ "high impact, middling confidence",
       TRUE                                               ~ NA_character_
     )) |>
+    dplyr::select(-".mint_low") |>
     dplyr::filter(!is.na(review_reason)) |>
     dplyr::arrange(dplyr::desc(dplyr::coalesce(n_trials, 0L)), confidence)
 }
