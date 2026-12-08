@@ -145,6 +145,7 @@ check(!is.na(dd$registry$merged_into[dd$registry$entity_id == e_mod2]),
 
 cat("\n== EU names (ChEMBL INN for a USAN canonical, inn_names.csv last) ==\n")
 CHEMBL_CACHE <- file.path(tmp, "chembl_cache.csv"); INN_CACHE <- file.path(tmp, "chembl_inn_cache.csv")
+EU_RENAMES_PATH <- file.path(tmp, "eu_renames.csv")
 write_csv(tribble(
   ~alias_clean, ~substance_clean, ~alias_type, ~source,
   "rifampin", "rifampin", "usan", "chembl",          "rifampicin", "rifampin", "ban", "chembl",
@@ -184,7 +185,7 @@ check(tg[["metformin hydrochloride"]] == "Metformin" && rl[["metformin hydrochlo
       "salt: metformin hydrochloride -> Metformin")
 check(tg[["Paracetamol 500 mg film-coated tablets"]] == "Paracetamol", "ladder: strength/form stripped")
 check(tg[["tacrolimus"]] == "Tacrolimus", "identity: ambiguous alias resolves to the bare INN")
-check(tg[["Acetaminophen|Codeine"]] == "Codeine|paracetamol", "combination snapped per component and re-sorted")
+check(tg[["Acetaminophen|Codeine"]] == "Codeine|Paracetamol", "combination snapped per component, re-sorted, in the registry spelling")
 check(tg[["Dafalgan"]] == "Paracetamol", "brand alias -> INN")
 check(tg[["AR101"]] == "Kbpa-101" && rl[["AR101"]] == "punct", "punctuation-only match")
 check(is.na(tg[["Pembrolizumabb"]]), "no edit-distance snap (spelling slips go to C2)")

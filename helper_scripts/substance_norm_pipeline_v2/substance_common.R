@@ -463,19 +463,26 @@ snap_index <- function(reg, alias_path = NULL, inn_path = NULL, only_protected =
   if (allow_combo && grepl("|", k0, fixed = TRUE)) {
     whole <- .snap_lookup(k0, ix, any_live = FALSE)
     if (!is.null(whole) && !is.na(whole$id)) return(whole)
-    parts <- trimws(strsplit(k0, "|", fixed = TRUE)[[1L]])
-    parts <- parts[nzchar(parts)]
-    snapped <- vapply(parts, function(p) {
+    raw_parts <- trimws(strsplit(as.character(name), "|", fixed = TRUE)[[1L]])
+    raw_parts <- raw_parts[nzchar(raw_parts)]
+    # Each component in the registry's own spelling where it snaps, else as the
+    # model wrote it; the fold decides identity, the display name the label.
+    disp <- vapply(raw_parts, function(p) {
       r <- .snap_one(p, ix, allow_combo = FALSE)
-      if (!is.null(r$id) && !is.na(r$id)) substance_fold(ix$canon_name[[r$id]]) else p
-    }, character(1))
+      if (!is.null(r$id) && !is.na(r$id)) ix$canon_name[[r$id]] else p
+    }, character(1), USE.NAMES = FALSE)
+    snapped <- substance_fold(disp)
+    keep <- !duplicated(snapped)
+    disp <- disp[keep][order(snapped[keep])]
     combo <- paste(sort(unique(snapped)), collapse = "|")
     r <- .snap_lookup(combo, ix, any_live = FALSE)
     if (!is.null(r) && !is.na(r$id)) return(list(id = r$id, rule = "combo"))
     r <- model_exact(combo)
     if (!is.null(r)) return(if (identical(combo, k0)) r else list(id = r$id, rule = "combo"))
-    if (!identical(combo, k0)) {
-      return(list(id = NA_character_, rule = "combo", canonical = stringr::str_to_sentence(combo)))
+    label <- paste(disp, collapse = "|")
+    substr(label, 1L, 1L) <- toupper(substr(label, 1L, 1L))
+    if (!identical(combo, k0) || !identical(label, as.character(name))) {
+      return(list(id = NA_character_, rule = "combo", canonical = label))
     }
     return(list(id = NA_character_, rule = NA_character_))
   }

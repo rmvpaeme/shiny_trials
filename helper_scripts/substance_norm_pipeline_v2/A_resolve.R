@@ -76,6 +76,7 @@ DATA_DIR <- Sys.getenv("DATA_DIR",         unset = pp("data"))
 RAW_PATH      <- file.path(DATA_DIR, "trial_substances_raw.csv")
 CHEMBL_CACHE  <- file.path(V2_DIR, "chembl_cache.csv")
 INN_CACHE     <- file.path(V2_DIR, "chembl_inn_cache.csv")
+EU_RENAMES_PATH <- file.path(V2_DIR, "eu_renames.csv")
 EPAR_CACHE    <- file.path(V2_DIR, "epar_cache.csv")
 REG_PATH      <- file.path(V2_DIR, "registry.csv")
 ASG_PATH      <- file.path(V2_DIR, "assignments.csv")
@@ -120,11 +121,25 @@ eu_name_map <- function() {
     ch <- read_csv(CHEMBL_CACHE, show_col_types = FALSE, progress = FALSE,
                    col_types = cols(.default = "c"))
     usan <- unique(ch$alias_clean[ch$alias_type %in% "usan"])
-    inn <- read_csv(INN_CACHE, show_col_types = FALSE, progress = FALSE,
-                    col_types = cols(.default = "c")) |>
-      filter(substance_clean %in% usan) |>
+    inn_all <- read_csv(INN_CACHE, show_col_types = FALSE, progress = FALSE,
+                        col_types = cols(.default = "c"))
+    one_inn <- inn_all |>
       group_by(substance_clean) |> filter(n_distinct(inn_clean) == 1L) |> ungroup() |>
       distinct(substance_clean, inn_clean) |> filter(inn_clean != substance_clean)
+    inn <- one_inn |> filter(substance_clean %in% usan)
+    # 1b. A ChEMBL name that is not tagged USAN but is not an INN either
+    # ("penicillin g" -> Benzylpenicillin, "meperidine" -> Pethidine, a code ->
+    # its INN). Not where ChEMBL's "INN" is a preparation ("vasopressin
+    # injection", "compound solution of sodium lactate") or where one name is the
+    # other plus or minus a word ("estriol" -> "estriol succinate",
+    # "medroxyprogesterone acetate" -> "medroxyprogesterone"): those change the
+    # substance, not its name.
+    contains <- function(a, b) grepl(paste0(" ", b, " "), paste0(" ", a, " "), fixed = TRUE)
+    more <- one_inn |>
+      filter(!substance_clean %in% usan, !substance_clean %in% inn_all$inn_clean,
+             !grepl("\\b(?:injection|solution|suspension|amorphous|crystalline|compound)\\b", inn_clean, perl = TRUE),
+             !mapply(contains, inn_clean, substance_clean), !mapply(contains, substance_clean, inn_clean))
+    inn <- bind_rows(inn, more)
     m <- setNames(display_substance(inn$inn_clean), fold1(inn$substance_clean))
   } else if (!file.exists(INN_CACHE)) {
     message("NOTE: no chembl_inn_cache.csv (fetch with --refresh-chembl-inn): EU names from inn_names.csv only")
@@ -194,6 +209,8 @@ apply_inn_names <- function(reg) {
   # already exists, MERGE into it instead of renaming.
   live_k <- ifelse(is.na(reg$merged_into), fold1(reg$canonical), NA_character_)
   renamed <- 0L; merged <- 0L
+  log <- tibble(entity_id = reg$entity_id[hit], from = reg$canonical[hit], to = target_of[hit],
+                action = NA_character_)
   for (i in hit) {
     target <- target_of[[i]]
     j <- which(live_k == fold1(target) & seq_along(live_k) != i)
@@ -210,7 +227,10 @@ apply_inn_names <- function(reg) {
       renamed <- renamed + 1L
     }
   }
-  message(sprintf("EU names: %d renamed, %d merged into an existing INN entity", renamed, merged))
+  log$action <- ifelse(is.na(reg$merged_into[hit]), "renamed", "merged")
+  write_csv(log, EU_RENAMES_PATH, na = "", eol = "\n")
+  message(sprintf("EU names: %d renamed, %d merged into an existing INN entity (all in %s)",
+                  renamed, merged, basename(EU_RENAMES_PATH)))
   reg
 }
 fold1 <- function(x) tolower(str_squish(stringi::stri_trans_general(x, "Latin-ASCII")))
@@ -705,6 +725,14 @@ if (length(miss_epar)) {
   message("vaccine products: EPAR alias not found, left for the model: ", paste(miss_epar, collapse = ", "))
 }
 is_lit <- !is_epar & vax$canonical != "REJECT"
+# A combination's components take the registry's own spelling of each
+# component ("pneumococcal polysaccharide serotype 18c" -> "...18C").
+one_name <- live0$canonical[!grepl("|", live0$canonical, fixed = TRUE)]
+one_name <- setNames(one_name, tolower(one_name))[!duplicated(tolower(one_name))]
+vax$canonical[is_lit] <- vapply(strsplit(vax$canonical[is_lit], "|", fixed = TRUE), function(p) {
+  hit <- unname(one_name[tolower(trimws(p))])
+  paste(ifelse(is.na(hit), p, hit), collapse = "|")
+}, character(1))
 vax$entity_id[is_lit] <- unname(reg_by_key[.combo_key(vax$canonical[is_lit])])
 new_canon <- unique(vax$canonical[is_lit & is.na(vax$entity_id)])
 if (length(new_canon)) {

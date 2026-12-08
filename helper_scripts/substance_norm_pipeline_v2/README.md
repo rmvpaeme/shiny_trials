@@ -140,6 +140,17 @@ standing as a registry hit (`decided_by = "registry"`, channel `vaccine_rule` /
   names the registry's existing entity whenever there is one ("Diphtheria
   toxoid", "Bordetella pertussis pertactin autotransporter"), so it never mints
   a synonym.
+- Lists: a string that lists serotypes or HPV types ("PS-PD for serotypes 1, 4,
+  5, 6B, 7F, 9V, 14, 23F", "type 6, 11, 16 and 18 L1 protein") becomes exactly
+  the components it lists (`{list:pneumo}` / `{list:hpv}`, `VACCINE_LISTS`);
+  doses, valencies, CRM197 and product codes are not read as serotypes. A list
+  that is exactly a product's set in a "vaccine" string is that product
+  (types 6/11/16/18 → Gardasil). An N-valent conjugate without a brand is its
+  product (13-valent → Prevenar 13). A string naming only the family ("COVID-19
+  vaccine", "Meningococcal vaccine") gets the family's generic entity, and "3
+  strain" / "B strain" are rejected.
+- Combination components take the registry's own spelling, here and when a
+  minted combination is snapped.
 - Influenza context: a bare strain place ("California") or reassortant code is
   the influenza vaccine when every trial carrying it also carries an influenza
   string; a bare year cut out of a strain is rejected.

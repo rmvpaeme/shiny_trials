@@ -100,9 +100,13 @@ if (!is.na(model_override) && !(retry_failed || singletons || !is.na(limit))) {
 }
 
 GENERAL_PROMPT_VERSION <- "substance-mint-v4"
-VACCINE_PROMPT_VERSION <- "substance-mint-vaccine-v1"   # v1: vaccine rules, family
+VACCINE_PROMPT_VERSION <- "substance-mint-vaccine-v2"   # v1: vaccine rules, family
                                         #     name patterns from vaccine_rules.csv,
                                         #     one family per block.
+                                        # v2 (pilot 2026-12-07): a list is exactly
+                                        #     its components, generic stays generic,
+                                        #     no virus guessed from a strain name, a
+                                        #     cell-therapy description is no brand.
 PROMPT_VERSION <- if (vax_only) VACCINE_PROMPT_VERSION else GENERAL_PROMPT_VERSION
 # general mint history:                 # v1: told the model flu strain names are
                                         #     not substances; no registry framing.
@@ -336,6 +340,21 @@ VACCINE_SYSTEM_PROMPT <- paste(
   "",
   "7. A COMBINATION that the string really names (all its components, or its",
   "   brand) is one cluster with the components joined by '|' in alphabetical order.",
+  "   A string that LISTS serotypes or types gets exactly the ones it lists, no more,",
+  "   no fewer: two strings with different lists are two clusters, however alike.",
+  "",
+  "8. GENERIC STAYS GENERIC. 'COVID-19 vaccine', 'Meningococcal vaccine',",
+  "   'Pneumococcal conjugate vaccine' name the family only: never a platform (mRNA),",
+  "   a serogroup set (ACWY), a valency or a brand the string does not state.",
+  "",
+  "9. A STRAIN NAME WITHOUT ITS ORGANISM ('Merck strain', 'B strain', '3 strain') does",
+  "   not say which virus it is: never guess one. A bare count or type letter is",
+  "   not_a_substance; otherwise keep the string's own words as the canonical.",
+  "",
+  "10. A DESCRIPTION IS NOT A BRAND. 'Autologous T cells expressing a CD19 CAR' or",
+  "   'dendritic cell vaccine' is never a branded product (Tisagenlecleucel) unless",
+  "   the string names it. Cell and vector vaccines keep what they carry: dendritic",
+  "   cells loaded with different antigens or tumour lysates are different clusters.",
   "",
   "NOT A SUBSTANCE. Dosage language, placeholders and study-arm labels get their own",
   "cluster with substance_type 'not_a_substance' and the string itself as canonical.",

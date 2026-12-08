@@ -22,6 +22,7 @@ check <- function(cond, msg) {
   cat(if (ok) "  ok    " else "  FAIL  ", msg, "\n", sep = "")
   if (!ok) failures <<- c(failures, msg)
 }
+source(pp("helper_scripts", "llm_norm", "registry.R"))
 source(pp("helper_scripts", "substance_norm_pipeline_v2", "substance_common.R"))
 split_field <- function(x) strsplit(rejoin_slash_names(x), " / ", fixed = TRUE)[[1L]]
 
@@ -94,7 +95,15 @@ write_csv(tibble(alias_clean = c("gardasil", "gardasil 9", "human papillomavirus
                  alias_type = c("trade_name", "trade_name", "chembl_synonym", "trade_name", "chembl_synonym",
                                 "chembl_synonym"),
                  source = "chembl"), file.path(V2, "chembl_cache.csv"))
-write_csv(tibble(`_id` = c("t1", "t2", "t3", "t4"), raw_substance = c("Gardasil", "Gardasil 9", "Keytruda", "Paracetamol")),
+ch <- read_csv(file.path(V2, "chembl_cache.csv"), show_col_types = FALSE, col_types = cols(.default = "c"))
+write_csv(bind_rows(ch, tibble(alias_clean = c("penicillin g", "estriol", "vasopressin"),
+                               substance_clean = c("penicillin g", "estriol", "vasopressin"),
+                               alias_type = "chembl_synonym", source = "chembl")), file.path(V2, "chembl_cache.csv"))
+write_csv(tibble(substance_clean = c("penicillin g", "estriol", "vasopressin"),
+                 inn_clean = c("benzylpenicillin", "estriol succinate", "vasopressin injection")),
+          file.path(V2, "chembl_inn_cache.csv"))
+write_csv(tibble(`_id` = c("t1", "t2", "t3", "t4", "t5", "t6", "t7"),
+                 raw_substance = c("Gardasil", "Gardasil 9", "Keytruda", "Paracetamol", "Penicillin G", "Estriol", "Vasopressin")),
           file.path(DATA, "trial_substances_raw.csv"))
 out <- system2("Rscript", c(pp("helper_scripts", "substance_norm_pipeline_v2", "A_resolve.R"), "--force"),
                env = c(paste0("SUBSTANCE_V2_DIR=", V2), paste0("DATA_DIR=", DATA)), stdout = TRUE, stderr = TRUE)
@@ -107,6 +116,10 @@ check(!is.na(canon_of("Gardasil")) && !is.na(canon_of("Gardasil 9")) && canon_of
 check(grepl("type 6 l1", canon_of("Gardasil"), ignore.case = TRUE) && grepl("types 6, 11", canon_of("Gardasil 9")),
       "each to its own EPAR product")
 check(identical(tolower(canon_of("Keytruda")), "pembrolizumab"), "a non-vaccine brand is unaffected")
+eu <- read_csv(file.path(V2, "eu_renames.csv"), show_col_types = FALSE, col_types = cols(.default = "c"))
+check(canon_of("Penicillin G") == "Benzylpenicillin" && tolower(canon_of("Estriol")) == "estriol" &&
+        tolower(canon_of("Vasopressin")) == "vasopressin" && "Benzylpenicillin" %in% eu$to,
+      "EU name for a ChEMBL name without a USAN tag; a preparation or a salt 'INN' is not a rename; logged in eu_renames.csv")
 unlink(tmp, recursive = TRUE)
 
 cat("\n== V1: vaccine rules and products ==\n")
@@ -180,6 +193,54 @@ flu <- tibble(`_id` = c("f1", "f1", "f1", "x1"), raw_substance = c("Haemagglutin
 g <- vc(c("California", "2004", "Wisconsin"), flu)
 check(identical(unname(g), c("Influenza virus vaccine", "REJECT", NA)),
       "a strain place in an influenza trial is the influenza vaccine, a bare year is rejected, a place without influenza is left")
+
+cat("\n== V2: lists, valencies, generic names (pilot 2026-12-07) ==\n")
+pn <- function(...) paste(sprintf("Pneumococcal polysaccharide serotype %s", c(...)), collapse = "|")
+hp <- function(...) paste(sprintf("Human papillomavirus type %s L1 protein", c(...)), collapse = "|")
+lists <- c(
+  "23 srotypes pneumococciques: 1, 2, 3, 4, 5, 6B, 7F, 8, 9N, 9V, 10A, 11A, 12F, 14, 15B, 17F, 18C, 19A, 19F, 20, 22F, 23F, 33F" =
+    pn(1, "10A", "11A", "12F", 14, "15B", "17F", "18C", "19A", "19F", 2, 20, "22F", "23F", 3, "33F", 4, 5, "6B", "7F", 8, "9N", "9V"),
+  "PS-PD for serotypes1,3,4,6B,7F,9V,14,23F PS-TT for 18CPS-DT for 19F" = pn(1, 14, "18C", "19F", "23F", 3, 4, "6B", "7F", "9V"),
+  "PS-PD for serotypes 1,4,5,6B,7F,9V14,23F PS-TT for 18C,PS-DT for 19F" = pn(1, 14, "18C", "19F", "23F", 4, 5, "6B", "7F", "9V"),
+  "Pneumococcal polysaccharide serotype 1, 3, 4 and 6A conjugated to the CRM197 carrier protein and adsorbed on aluminium phosphate 0.125 mg aluminium" =
+    pn(1, 3, 4, "6A"),
+  "Mixture of 7 pnemococcal CRM 197 conjugate serotypes 4, 6B, 9V, 14, 18C, 19F,23F" = pn(14, "18C", "19F", "23F", 4, "6B", "9V"),
+  "Human Papilloma virus type 6, 11,16 and 18 L1 protein adsorbed on amorphous aluminium" = hp(11, 16, 18, 6),
+  "HUMAN PAPILLOMAVIRUS VACCINE TYPES 6, 11, 16, 18 RECOMBINANT, ADSORBED" = "epar:gardasil",
+  "Prophylactic HPV-16/18 L1 vaccine adjuvanted with AS04" = "epar:cervarix",
+  "Human Papillomavirus Quadrivalent Types 6, 11, 16, and 18 Vaccine, Recombinant" = "epar:gardasil",
+  "13-valent pneumococcal conjugate vaccine" = "epar:prevenar 13",
+  "PNEUMOCOCCAL POLYSACCHARIDE CONJUGATE VACCINE 13-VALENT, ADSORBED" = "epar:prevenar 13",
+  "7-valent Pneumocoocal Conjugate Vaccine" = "epar:prevenar",
+  "10-valent Streptococcus pneumoniae conjugate vaccine" = "epar:synflorix",
+  "PNEUMOCOCCAL CONJUGATE VACCINE" = "Pneumococcal vaccine", "Pneumococcal Polysaccharide" = "Pneumococcal vaccine",
+  "MENINGOCOCCAL VACCINE" = "Meningococcal vaccine", "Covid-19 vaccine" = "COVID-19 vaccine",
+  "HUMAN PAPILLOMAVIRUS VACCINE" = "Human papillomavirus vaccine",
+  "3 strain" = "REJECT", "B Strain" = "REJECT",
+  "Polisaccaride pneumococcico sierotipo 19A" = "Pneumococcal polysaccharide serotype 19A",
+  "Toxoide diftrico" = "Diphtheria toxoid")
+got <- vc(names(lists))
+bad <- names(lists)[is.na(got) | got != lists]
+check(!length(bad), sprintf("%d lists/valencies/generic strings are read exactly%s", length(lists),
+                            if (length(bad)) paste0(" (wrong: ", paste(substr(bad, 1, 50), collapse = "; "), ")") else ""))
+never2 <- c("RECOMBINANT OSPA TYPE 1/2 ANTIGEN CONTAINING PROTECTIVE ELEMENTS FROM SEROTYPE 1 AND 2",
+            "AAV serotype 2 and 9", "Dengue serotypes 1, 2, 3 and 4", "11-valent Streptococcus pneumoniae conjugate vaccine",
+            "Pneumococcal 21-valent Conjugate Vaccine", "Pneumococcal polysaccharide-Protein D conjugates", "HPV16 E6/E7 peptides")
+got <- vc(never2)
+check(all(is.na(got)), paste0("other serotype lists, unknown valencies and carrier-only strings are left to the model",
+                              if (any(!is.na(got))) paste0(" (placed: ", paste(never2[!is.na(got)], collapse = "; "), ")") else ""))
+check(any(grepl("Pneumococcal polysaccharide serotype <serotype/type>", vaccine_prompt_patterns(VR), fixed = TRUE)) &&
+        !grepl("{list:", vaccine_prompt_patterns(VR), fixed = TRUE),
+      "the prompt shows a list rule as its component pattern")
+regc <- registry_empty()
+for (cn in c("Diphtheria toxoid", "Tetanus toxoid", "Pneumococcal polysaccharide serotype 18C"))
+  regc <- registry_add(regc, canonical = cn, confidence = 1, decided_by = "registry", model_id = "chembl+epar")$registry
+sn <- snap_names(c("diphtheria toxoid|Tetanus toxoid|bordetella pertussis antigens",
+                   "pneumococcal polysaccharide serotype 18c|pneumococcal polysaccharide serotype 4"),
+                 snap_index(regc))
+check(identical(sn$target, c("Bordetella pertussis antigens|Diphtheria toxoid|Tetanus toxoid",
+                             "Pneumococcal polysaccharide serotype 18C|pneumococcal polysaccharide serotype 4")),
+      "a minted combination takes the registry's spelling of each component it knows")
 
 cat("\n== V3: A_resolve places vaccines before the model ==\n")
 tmp <- tempfile("su_vax3_"); dir.create(tmp)
@@ -269,7 +330,7 @@ o2 <- cm("--no-vaccines", paste0("--only=", file.path(tmp, "worklist.csv")), "--
 jv <- jsonlite::fromJSON(file.path(HPCD, "jobs", "tv", "job.json"))
 jg <- jsonlite::fromJSON(file.path(HPCD, "jobs", "tg", "job.json"))
 rq <- function(t) paste(readLines(file.path(HPCD, "jobs", t, "requests.jsonl")), collapse = "\n")
-check(jv$prompt_version == "substance-mint-vaccine-v1" && grepl("ONE COMPONENT IS NOT THE VACCINE", jv$system) &&
+check(jv$prompt_version == "substance-mint-vaccine-v2" && grepl("ONE COMPONENT IS NOT THE VACCINE", jv$system) &&
         jg$prompt_version == "substance-mint-v4" && !grepl("ONE COMPONENT IS NOT THE VACCINE", jg$system),
       "--vaccines exports with the vaccine prompt, --no-vaccines with the general one")
 check(grepl("21-valent", rq("tv")) && !grepl("VELCADE", rq("tv"), ignore.case = TRUE) &&
@@ -282,13 +343,13 @@ check(length(users) == 2L && !any(grepl("pneumococcal", users, ignore.case = TRU
 for (t in c("tv", "tg")) system2("python3", c(pp("tests", "llm_hpc_fake_answers.py"), file.path(HPCD, "jobs", t)), stdout = FALSE)
 invisible(cm("--hpc-import=tv")); invisible(cm("--hpc-import=tg"))
 mc <- read_csv(file.path(V2, "C_mint_clusters.csv"), show_col_types = FALSE, col_types = cols(.default = "c"))
-check(setequal(unique(mc$prompt_version), c("substance-mint-vaccine-v1", "substance-mint-v4")) &&
-        all(mc$prompt_version[grepl("valent", mc$raw_substance)] == "substance-mint-vaccine-v1") &&
-        all(grepl("^vblk_", mc$block_id[mc$prompt_version == "substance-mint-vaccine-v1"])),
+check(setequal(unique(mc$prompt_version), c("substance-mint-vaccine-v2", "substance-mint-v4")) &&
+        all(mc$prompt_version[grepl("valent", mc$raw_substance)] == "substance-mint-vaccine-v2") &&
+        all(grepl("^vblk_", mc$block_id[mc$prompt_version == "substance-mint-vaccine-v2"])),
       "a vaccine job imports under the vaccine prompt version whatever flags are given")
 om <- cm("--materialise")
 a5 <- read_csv(file.path(V2, "assignments.csv"), show_col_types = FALSE, col_types = cols(.default = "c"))
-check(any(grepl("using substance-mint-v4 \\+ substance-mint-vaccine-v1", om)) &&
+check(any(grepl("using substance-mint-v4 \\+ substance-mint-vaccine-v2", om)) &&
         all(c("VELCADE 1 mg powder", "Pneumococcal 21-valent Conjugate Vaccine") %in% a5$raw_substance),
       "materialise keeps both prompt lines: general and vaccine strings are both assigned")
 unlink(tmp, recursive = TRUE)

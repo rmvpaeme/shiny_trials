@@ -23,6 +23,22 @@
   pairs, 87% of the vaccine-like residue; the model's residue drops from 14,148
   to 12,643 strings. Each vaccine entity gets a family tag
   (`vaccine_families.csv`).
+- **Vaccine lists are read, not guessed (pilot 2026-12-07).** The pilot showed
+  the model naming a whole cluster with one serotype set, so the 23-valent
+  strings got 20 serotypes (2, 9N, 17F and 20 missing, 6A added). The vaccine
+  step now reads serotype and HPV type lists into exactly the listed
+  components, sends brand-less N-valent conjugates to their product (13-valent →
+  Prevenar 13), gives family-only strings a generic entity ("COVID-19 vaccine",
+  not the mRNA one) and rejects "3 strain" / "B strain". The vaccine prompt (v2)
+  adds: a list is exactly its components, generic stays generic, no virus guessed
+  from a strain name, a cell-therapy description is no brand. Now 1,574 strings /
+  3,487 trial pairs; residue 12,721 strings.
+- **More EU names.** A ChEMBL name without a USAN tag is renamed to its INN too
+  (Penicillin g → Benzylpenicillin, Meperidine → Pethidine, Leuprolide →
+  Leuprorelin, development codes → their INN), except where ChEMBL's "INN" is a
+  preparation or adds/drops a word (estriol → estriol succinate). Every rename is
+  written to `eu_renames.csv`; `inn_names.csv` pins the exceptions (Menthol,
+  Inamrinone, Carmellose calcium). 655 renames, 45 merges.
 - **Vaccines the rules cannot place get their own prompt.** `C_mint --vaccines`
   mints only vaccine strings, with a vaccine prompt whose name patterns come
   from `vaccine_rules.csv` and one vaccine family per block; `--no-vaccines`

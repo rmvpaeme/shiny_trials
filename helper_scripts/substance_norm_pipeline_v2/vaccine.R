@@ -24,6 +24,11 @@
 #                   component the registry already has. {1} is the first
 #                   capture group: upper-cased, roman I-III -> 1-3, W-135 -> W.
 #   "a|b|c"         a combination; components are sorted like everywhere else.
+#   "{list:<name>}" every serotype/type the string LISTS, each one a component
+#                   (VACCINE_LISTS): "serotypes 1, 3, 4 and 6A" -> four
+#                   components, never the model's guess of the whole set. A
+#                   list that is exactly a product's set, in a string that says
+#                   "vaccine" and not "protein", is that product.
 #
 # context = "influenza": the rule applies only to a string all of whose trials
 # also carry an influenza string. "California" or "2004" on its own is a strain
@@ -31,7 +36,7 @@
 #
 # Needs: dplyr, readr, stringr, stringi.
 
-VACCINE_RULES_VERSION <- "vaccine-rules-v1"
+VACCINE_RULES_VERSION <- "vaccine-rules-v2"   # v2: serotype/type lists, valencies, generic names
 
 vaccine_key <- function(x) {
   x <- stringi::stri_trans_general(as.character(x), "Latin-ASCII")
@@ -68,7 +73,46 @@ vaccine_products_read <- function(path) {
   v <- ifelse(!is.na(r), r, v)
   sub("^W-?135$", "W", v)
 }
-.vaccine_fill <- function(template, caps) {
+# Lists of serotypes / types. `token`'s groups are alternatives (pneumo: a
+# designation with a letter, which may run into the next number as in "9V14",
+# or a bare number). `drop` removes
+# numbers that are not designations (doses, valencies, carrier, product codes)
+# before the tokens are read.
+.VAX_LIST_DROP <- c("\\b[0-9]+(?:[.,][0-9]+)?\\s*(?:mg|ug|mcg|microg\\w*|ml|%|iu|units?|x\\s*10\\S*)\\b",
+                    "crm[ -]?197", "\\b[0-9]+[ -]?valent\\b", "\\b[0-9]+\\s+s\\w*ro\\w*",
+                    "\\b(?:mixture|mix)\\s+of\\s+[0-9]+", "\\bpcv[ -]?[0-9]+", "\\bv[0-9]{3}\\b")
+VACCINE_LISTS <- list(
+  pneumo = list(
+    token = paste0("(?<![0-9.])(?:(6[abc]|7[af]|9[nv]|10a|11a|12f|15[abc]|16f|17f|18c|19[af]|20[ab]|22f|23[abf]|24f|33f|35[bf])(?![a-z])",
+                   "|(38|31|20|14|8|5|4|3|2|1)(?![0-9a-z]))"),
+    component = "Pneumococcal polysaccharide serotype %s", min = 2L, sets = character()),
+  hpv = list(
+    token = "(?<![0-9.])(68|59|58|56|52|51|45|39|35|33|31|18|16|11|6)(?![0-9])",
+    component = "Human papillomavirus type %s L1 protein", min = 2L,
+    sets = c("11,16,18,6" = "epar:gardasil", "16,18" = "epar:cervarix",
+             "11,16,18,31,33,45,52,58,6" = "epar:gardasil 9"),
+    set_when = "vaccin", set_unless = "protein"))
+
+.vaccine_list <- function(name, key) {
+  cfg <- VACCINE_LISTS[[name]]
+  if (is.null(cfg)) stop("unknown vaccine list '", name, "'", call. = FALSE)
+  k <- gsub("(?<=[0-9a-z])ps-", " ps-", key, perl = TRUE)        # "18CPS-DT" -> "18C PS-DT"
+  for (d in .VAX_LIST_DROP) k <- gsub(d, " ", k, perl = TRUE)
+  m <- stringr::str_match_all(k, cfg$token)[[1L]]
+  g <- m[, -1L, drop = FALSE]; g[is.na(g)] <- ""
+  tok <- unique(toupper(apply(g, 1L, paste, collapse = "")))   # one group matches per token
+  tok <- tok[!is.na(tok) & nzchar(tok)]
+  if (length(tok) < cfg$min) return(NA_character_)
+  tok <- tok[order(suppressWarnings(as.integer(gsub("[A-Z]", "", tok))), tok)]
+  set <- paste(sort(tolower(tok)), collapse = ",")
+  if (length(cfg$sets) && !is.na(cfg$sets[set]) && grepl(cfg$set_when, key) && !grepl(cfg$set_unless, key)) {
+    return(unname(cfg$sets[set]))
+  }
+  paste(sprintf(cfg$component, tok), collapse = "|")
+}
+
+.vaccine_fill <- function(template, caps, key = NA_character_) {
+  if (startsWith(template, "{list:")) return(.vaccine_list(sub("^\\{list:([a-z]+)\\}$", "\\1", template), key))
   if (!grepl("{1}", template, fixed = TRUE)) return(template)
   v <- caps[!is.na(caps) & nzchar(caps)]
   if (!length(v)) return(NA_character_)
@@ -94,7 +138,8 @@ vaccine_products_read <- function(path) {
     if (!any(hit)) next
     idx <- todo[hit]
     caps <- m[hit, -1L, drop = FALSE]
-    canon <- vapply(seq_along(idx), function(j) .vaccine_fill(tab$canonical[[i]], caps[j, ]), character(1))
+    canon <- vapply(seq_along(idx), function(j) .vaccine_fill(tab$canonical[[i]], caps[j, ], keys[idx[j]]),
+                    character(1))
     ok <- !is.na(canon)
     out$rule_id[idx[ok]] <- tab$rule_id[[i]]
     out$family[idx[ok]] <- tab$family[[i]]
@@ -185,6 +230,9 @@ vaccine_family_hint <- function(x) {
 vaccine_prompt_patterns <- function(rules) {
   r <- rules[rules$canonical != "REJECT" & !startsWith(rules$canonical, "epar:") &
                !nzchar(rules$context), , drop = FALSE]
+  is_list <- startsWith(r$canonical, "{list:")
+  r$canonical[is_list] <- vapply(sub("^\\{list:([a-z]+)\\}$", "\\1", r$canonical[is_list]),
+                                 function(n) sprintf(VACCINE_LISTS[[n]]$component, "{1}"), character(1))
   r$canonical <- gsub("{1}", "<serotype/type>", r$canonical, fixed = TRUE)
   r <- r[!duplicated(r$canonical), , drop = FALSE]
   by_fam <- split(r$canonical, r$family)

@@ -11,3 +11,6 @@ Albuterol,Salbutamol,ChEMBL uses the USAN; salbutamol is the INN
 Sulfur hexafluoride,Sulphur hexafluoride,ChEMBL uses US spelling; EU labelling uses sulphur
 Acetylcysteine,N-acetylcysteine,EU labelling and EUCTR text use the N- prefix
 Atomoxetine hydrochloride,Atomoxetine,ChEMBL lists the former INN tomoxetine; atomoxetine is the current INN
+Menthol,Menthol,ChEMBL's INN 'racementhol' is the racemate only; keep the name
+Carboxymethylcellulose calcium,Carmellose calcium,ChEMBL's INN 'carmellose' drops the calcium
+Inamrinone,Inamrinone,ChEMBL's INN 'amrinone' is the superseded name
