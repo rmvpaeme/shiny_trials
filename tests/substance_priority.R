@@ -238,6 +238,18 @@ check(b3$assignments$entity_id[b3$assignments$raw_substance == "Metformin"] == e
 check(b3$assignments$entity_id[b3$assignments$raw_substance == "Paracalcitol 2mcg"] == e_pem,
       "a chosen reference name lands on the registry entity, not a new one")
 
+cat("\n== retrieval: code names need their digits ==\n")
+# The index drops numbers, so "MK-4830" used to retrieve every entity with an
+# "MK-…" alias at score 1 (pilot 2026-12-07: 34 of 51 audit suspects).
+al_codes <- file.path(tmp, "aliases_codes.csv")
+write_csv(bind_rows(aliases, tibble(entity_id = c(e_pem, e_vbl), alias = c("mk-3475", "mk-0936"),
+                                    alias_type = "chembl_synonym", source = "chembl")), al_codes)
+ri_c <- substance_retrieval_index(reg, asg, al_codes)
+hc <- function(q) substance_candidates(q, ri_c, k = 5L)$entity_id
+check(length(hc("MK-4830")) == 0L, "a code name with other digits retrieves nothing (MK-4830)")
+check(identical(hc("MK 3475")[1], e_pem), "a code name with the same digits still retrieves (MK 3475 -> Pembrolizumab)")
+check(e_par %in% hc("Paracetamol 500 mg"), "a drug name with a strength is not treated as a code")
+
 cat("\n== check_priority.R / audit_synonyms.R ==\n")
 reg_w <- reg |> filter(!entity_id %in% c(e_mod2, e_mod3))   # start without synonyms
 registry_write(reg_w, file.path(V2, "registry.csv"))

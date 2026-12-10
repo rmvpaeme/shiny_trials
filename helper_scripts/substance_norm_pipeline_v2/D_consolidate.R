@@ -347,6 +347,7 @@ if (file.exists(ALIAS_PATH)) {
     alias_pairs <- purrr::map_dfr(mod_ix, function(i) {
       h <- retrieve(live$canonical[[i]], aidx, k = 5L, use_ngram = TRUE, use_acronym = FALSE,
                     ngram_threshold = 0.30, interleave = TRUE)
+      h <- code_digit_filter(live$canonical[[i]], h, aidx)
       if (!nrow(h)) return(NULL)
       h |> filter(score >= THRESHOLD) |> distinct(label_id, .keep_all = TRUE) |>
         transmute(a = pmin(i, label_id), b = pmax(i, label_id), score, channel = "registry_alias")

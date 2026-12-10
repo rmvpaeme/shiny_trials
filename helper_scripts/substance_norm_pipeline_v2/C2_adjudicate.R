@@ -171,7 +171,9 @@ if (!is.na(hpc$import)) {
   reg <- registry_read(REG_PATH)
   asg <- assignments_read(ASG_PATH, raw_col = "raw_substance")
   message("building the registry index...")
-  ix <- snap_index(reg, ALIAS_PATH, INN_PATH)
+  # Registry/human entities only: a minted name that already exists as a MODEL
+  # entity (an earlier materialise, the weekly cycle) is still a suspect.
+  ix <- snap_index(reg, ALIAS_PATH, INN_PATH, only_protected = TRUE)
   ri <- substance_retrieval_index(reg, asg, ALIAS_PATH)
 
   # Trial counts from both mints' block files (general and vaccine).

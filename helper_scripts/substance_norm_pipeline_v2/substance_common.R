@@ -605,9 +605,30 @@ substance_retrieval_index <- function(reg, asg, alias_path = NULL) {
   list(idx = idx, live = live)
 }
 
+# The retrieval indexes drop numbers, so a code name ("MK-4830", "BI 690517")
+# retrieves on its prefix alone and scores 1 against every entity with any
+# "MK-…" alias (measured: 34 of 51 audit suspects in the 2026-12-07 pilot).
+# For a code-shaped query — digits plus only short letter words — a hit is kept
+# only if one of its labels has the same digits (the snap's and consensus.R's
+# digit rule). hits: retrieve() output; idx: the index it searched.
+code_digit_filter <- function(query, hits, idx) {
+  if (!nrow(hits)) return(hits)
+  qd <- .snap_digits(query)
+  words <- strsplit(gsub("[^a-z]+", " ", tolower(query)), " ", fixed = TRUE)[[1L]]
+  words <- words[nzchar(words)]
+  if (!nzchar(qd) || any(nchar(words) > 4L)) return(hits)
+  f <- idx$forms[idx$forms$label_id %in% hits$label_id, c("label_id", "label")]
+  hits[hits$label_id %in% unique(f$label_id[.snap_digits(f$label) == qd]), , drop = FALSE]
+}
+
 substance_candidates <- function(raw, ri, k = 10L) {
-  hits <- retrieve(raw, ri$idx, k = k, use_ngram = TRUE, use_acronym = FALSE,
+  hits <- retrieve(raw, ri$idx, k = 3L * k, use_ngram = TRUE, use_acronym = FALSE,
                    ngram_threshold = SUBSTANCE_NGRAM_THRESHOLD, interleave = TRUE)
+  if (nrow(hits)) {
+    hits <- code_digit_filter(raw, hits, ri$idx)
+    # retrieve() returns a row per label of each hit entity: keep k entities.
+    hits <- hits[hits$label_id %in% utils::head(unique(hits$label_id), k), , drop = FALSE]
+  }
   if (!nrow(hits)) {
     return(tibble::tibble(entity_id = character(), label = character(), matched = character(),
                           salt_form = character(), decided_by = character(),

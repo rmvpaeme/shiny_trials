@@ -47,6 +47,15 @@
   preparation or adds/drops a word (estriol → estriol succinate). Every rename is
   written to `eu_renames.csv`; `inn_names.csv` pins the exceptions (Menthol,
   Inamrinone, Carmellose calcium). 655 renames, 45 merges.
+- **Code names no longer retrieve every entity with the same prefix.** The
+  retrieval indexes drop numbers, so "MK-4830" searched on "mk" alone and
+  scored 1 against Abamectin (any "MK-…" alias). A code-shaped query now keeps
+  only hits with the same digits, in the C_mint reference lists, C2 questions,
+  the synonym audit and D's registry-alias pairs. Pilot 2026-12-09: audit
+  suspects 51 → 14 (one real), D alias pairs 317 → 133.
+- **C2 asks about every new name the registry resembles,** also when an earlier
+  materialise already made it a model entity (it compared against model
+  entities too, so a materialised pilot got 0 synonym questions; now 24).
 - **Vaccines the rules cannot place get their own prompt.** `C_mint --vaccines`
   mints only vaccine strings, with a vaccine prompt whose name patterns come
   from `vaccine_rules.csv` and one vaccine family per block; `--no-vaccines`
