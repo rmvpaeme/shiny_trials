@@ -127,3 +127,21 @@ sponsor_adjudicate_apply <- function(clusters, adj, verbose = TRUE) {
   }
   out |> dplyr::select(-dplyr::starts_with("."))
 }
+
+# Which adjudication groups are already decided. A group is decided when its
+# own cache key has an answer, or when every one of its strings has an answer
+# for the SAME mint answer (mint_cache_key). The candidate list is part of the
+# key and grows with the registry (a round-2 mint adds names), so the key alone
+# would re-ask every earlier group and leave two answers per string for
+# sponsor_adjudicate_apply() to pick from. A re-mint changes mint_cache_key, so
+# it is still asked again. chosen_index 0 counts as an answer.
+sponsor_adjudicate_decided <- function(keys, mint_cache_keys, strings, cache) {
+  if (is.null(cache) || !nrow(cache)) return(rep(FALSE, length(keys)))
+  ans <- cache[!is.na(cache$chosen_index) & nzchar(cache$chosen_index), , drop = FALSE]
+  done_key <- unique(ans$cache_key)
+  done_str <- paste(ans$mint_cache_key, ans$raw_sponsor, sep = "\r")
+  by_string <- vapply(seq_along(keys), function(i)
+    length(strings[[i]]) > 0L && all(paste(mint_cache_keys[[i]], strings[[i]], sep = "\r") %in% done_str),
+    logical(1))
+  keys %in% done_key | by_string
+}

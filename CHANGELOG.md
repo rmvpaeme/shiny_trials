@@ -8,6 +8,11 @@
   answers by a vote (at least 3 of 5) and feeds one answer to the pass's own
   parser. Cache, registry and label files keep their exact columns. A split
   vote has confidence ≤ 0.6, so it lands in the review queue.
+- **A settled sponsor dispute is not asked again when the registry grows.**
+  The adjudication key includes the candidate names, so after the round-2 mint
+  the export re-asked 104 groups adjudicated in round 1 and would have left two
+  answers per string. A group now counts as decided when every string has an
+  answer for the same mint answer; a re-mint is still asked again.
 - **Sponsor mint strings go to review on the model's confidence, not the vote
   count.** Once 3 of 5 runs agree, a string is queued when the model's own
   confidence is below 0.95 (0.90 when all 5 agree); the high-impact rule

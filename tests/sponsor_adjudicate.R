@@ -123,6 +123,27 @@ check(identical(names(out), names(clusters)), "no helper columns left behind")
 check(identical(sponsor_adjudicate_apply(clusters, NULL), clusters), "no decisions -> unchanged")
 check(is.null(sponsor_adjudicate_read(tempfile())), "no file -> NULL")
 
+cat("sponsor_adjudicate_decided (export skips settled groups)\n")
+# Cache from an earlier round: group g1 (mint k1, strings A + B) answered under
+# key c_old; string Z answered 0 (keep the mint); one failed row (NA).
+cache <- tibble(cache_key = c("c_old", "c_old", "c_zero", "c_fail"),
+                mint_cache_key = c("k1", "k1", "k1", "k2"),
+                raw_sponsor = c("A", "B", "Z", "F"),
+                chosen_index = c("2", "2", "0", NA))
+dec <- sponsor_adjudicate_decided(
+  keys            = c("c_old", "c_new", "c_new2", "c_new3", "c_new4", "c_new5", "c_new6"),
+  mint_cache_keys = c("k1",    "k1",    "k9",     "k1",     "k1",     "k2",     "k1"),
+  strings         = list(c("A", "B"), c("A", "B"), c("A", "B"), c("A", "C"), "Z", "F", character()),
+  cache = cache)
+check(dec[[1]], "same cache key -> decided (old behaviour)")
+check(dec[[2]], "new candidate list, same mint answer, every string answered -> decided")
+check(!dec[[3]], "re-mint (other mint_cache_key) -> asked again")
+check(!dec[[4]], "one string not answered yet -> asked")
+check(dec[[5]], "an answer of 0 (keep the mint) counts as decided")
+check(!dec[[6]], "a failed call (NA) does not count")
+check(!dec[[7]], "an empty group is never decided")
+check(identical(sponsor_adjudicate_decided("x", "k1", list("A"), NULL), FALSE), "no cache -> nothing decided")
+
 cat("\n")
 if (length(failures)) { cat(length(failures), "check(s) failed\n"); quit(status = 1L) }
 cat("all adjudication checks passed\n")

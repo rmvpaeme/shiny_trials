@@ -265,11 +265,12 @@ if (!is.na(hpc$import)) {
              PROMPT_VERSION, MODEL_ID)))
 
   cache <- llm_cache_read(CACHE_PATH)
-  done  <- if (is.null(cache)) character() else unique(cache$cache_key[!is.na(cache$chosen_index)])
+  # Decided: same key, or every string answered for the same mint answer
+  # (the candidate list in the key grows with the registry; see adjudicate_apply.R).
+  decided <- sponsor_adjudicate_decided(work$key, work$mint_cache_key, work$strings, cache)
   message(sprintf("groups to ask: %d (%d strings, %.0f trials); %d already decided",
-                  nrow(work), sum(lengths(work$strings)), sum(work$n_trials),
-                  sum(work$key %in% done)))
-  work <- work |> filter(!key %in% done)
+                  nrow(work), sum(lengths(work$strings)), sum(work$n_trials), sum(decided)))
+  work <- work[!decided, ]
   if (!is.na(limit) && limit > 0L) work <- head(work, limit)
   if (!nrow(work)) { message("Nothing to adjudicate."); quit(save = "no", status = 0L) }
 }
