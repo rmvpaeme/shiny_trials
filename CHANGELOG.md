@@ -12,7 +12,7 @@
   value matching, `sponsor_long()`, search aliases, Chart Builder
   dimensions), `R/data_prep.R` (`prepare_trial_data()` and its helpers),
   `R/cache.R` (`cache_is_valid()`, `load_trial_data()` with the stale-cache
-  path).
+  path) and `R/startup.R` (`load_app_state()`).
   Each file is in `manifest.json`; the tests that parsed or grepped `app.R`
   for these definitions read the R/ files too
   (`tests/helpers/app_defs.R::app_source_files()`), and
