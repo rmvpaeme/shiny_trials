@@ -2,6 +2,11 @@
 
 ## Unreleased — dashboard refactor
 
+- **The Data Explorer tab is a Shiny module, `R/mod_data_explorer.R`.**
+  `data_explorer_ui()` / `data_explorer_server(id, filt)`, moved verbatim
+  with its row-click trial modal; the redundant `req(rv$data)` guard is
+  dropped. Ids are now `data_explorer-trials_table`, `data_explorer-dl_csv`,
+  `data_explorer-dl_excel`; the downloads keep their file names and raw values.
 - **The Result Reporting tab is a Shiny module, `R/mod_compliance.R`.**
   `compliance_ui()` / `compliance_server(id, filt, th)`, moved verbatim; the
   redundant `req(rv$data)` guards are dropped. The KPI cards keep their DOM
