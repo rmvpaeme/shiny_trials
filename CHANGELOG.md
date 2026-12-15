@@ -2,6 +2,10 @@
 
 ## Unreleased — dashboard refactor
 
+- **The PIP Analysis tab is a Shiny module, `R/mod_pip.R`.**
+  `pip_ui()` / `pip_server(id, data, filt, th)`, moved verbatim except that
+  the trial table is `data()` (was `rv$data`); the compound picker made in
+  `renderUI` is namespaced with `session$ns` (`pip-pip_compound_decision_token`).
 - **The Phase Analytics tab is a Shiny module, `R/mod_phase.R`.**
   `phase_ui()` / `phase_server(id, filt, th)`, moved verbatim; its four plots
   are now `phase-plot_phase` etc.

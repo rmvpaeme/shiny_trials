@@ -55,7 +55,8 @@ APP_LAYER_FILES <- c(
   "R/mod_about.R",
   "R/mod_therapeutic.R",
   "R/mod_geography.R",
-  "R/mod_phase.R"
+  "R/mod_phase.R",
+  "R/mod_pip.R"
 )
 
 source_files <- function(files) {

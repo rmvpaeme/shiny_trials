@@ -7,3 +7,4 @@
 input,module
 top_n_organ,therapeutic
 top_n_term,therapeutic
+pip_compound_decision_token,pip
