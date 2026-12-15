@@ -2,6 +2,9 @@
 
 ## Unreleased — dashboard refactor
 
+- **The General Statistics tab is a Shiny module, `R/mod_general_stats.R`.**
+  `general_stats_ui()` / `general_stats_server(id, filt, th)`, moved
+  verbatim; its five plots are now `general_stats-plot_general_trials_year` etc.
 - **The Active Substances tab is a Shiny module, `R/mod_substances.R`.**
   `substances_ui()` / `substances_server(id, filt, th)`, moved verbatim; the
   redundant `req(rv$data)` guard is dropped (`filt()` already requires the
