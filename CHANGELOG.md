@@ -2,6 +2,12 @@
 
 ## Unreleased — dashboard refactor
 
+- **The Result Reporting tab is a Shiny module, `R/mod_compliance.R`.**
+  `compliance_ui()` / `compliance_server(id, filt, th)`, moved verbatim; the
+  redundant `req(rv$data)` guards are dropped. The KPI cards keep their DOM
+  ids; the KPI strip is now `compliance-kpi_strip_compliance`, and the
+  small-screen CSS rule in `R/ui_assets.R` names that id. `dl_results_posted`
+  and `dl_overdue_list` keep their file names, columns and raw `sponsor_type`.
 - **The Register Migration tab is a Shiny module, `R/mod_migration.R`.**
   `migration_ui()` / `migration_server(id, filt, th)`, moved verbatim; its
   plots are now `migration-plot_migration_signal` and `migration-plot_migration_timeline`.

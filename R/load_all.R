@@ -59,7 +59,8 @@ APP_LAYER_FILES <- c(
   "R/mod_pip.R",
   "R/mod_substances.R",
   "R/mod_general_stats.R",
-  "R/mod_migration.R"
+  "R/mod_migration.R",
+  "R/mod_compliance.R"
 )
 
 source_files <- function(files) {
