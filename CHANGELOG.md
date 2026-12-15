@@ -17,6 +17,15 @@
   tables show readable labels for the ten types ("Cooperative group");
   every download keeps the raw value. The compliance KPI cards use the same
   rule. `tests/sponsor_type.R`.
+- **Chart axis titles, tick spacing, ranges and legend positions show.**
+  The theme helper `plt_layout()` passed its own `xaxis`/`yaxis`/`legend`
+  to `plotly::layout()` next to the chart's, and plotly keeps the first of
+  two same-named arguments, so every chart lost its axis titles, `dtick`,
+  `tickformat`, `range` and horizontal legend. The chart's settings are now
+  merged over the theme's (`utils::modifyList`). With legends below the
+  charts, the "provisional" year label sits inside the shaded band (it ran
+  into the mode bar) and Migration Timeline keeps room for its right axis.
+  `tests/plt_layout.R`.
 - **The dashboard starts with its data again on this branch.** `SPONSOR_SEP`
   was defined below the data load that needs it, so the load failed inside its
   `tryCatch` and the app came up empty (and a cache rebuild failed the same

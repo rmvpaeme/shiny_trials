@@ -3795,19 +3795,32 @@ server <- function(input, output, session) {
   }
   provisional_note <- function() {
     list(x = as.integer(format(Sys.Date(), "%Y")) - 0.5, y = 1, xref = "x", yref = "paper",
-         text = "provisional", showarrow = FALSE, yanchor = "bottom",
+         # Inside the shaded band: above the plot it ran into the mode bar
+         # once the legends moved below the charts.
+         text = "provisional", showarrow = FALSE, yanchor = "top",
          font = list(size = 10, color = tc()$chart_fg))
   }
 
+  # Theme styling plus the caller's layout. plotly::layout() keeps the FIRST
+  # of two arguments with the same name, so passing the theme's xaxis/yaxis/
+  # legend next to the caller's silently dropped every caller axis title,
+  # dtick, tickformat, range and legend position. The caller's lists are now
+  # merged over the theme's (utils::modifyList, recursive) and any other
+  # caller argument replaces the theme's.
+  plt_layout_args <- function(t, args) {
+    axis <- list(gridcolor=t$chart_grid,zerolinecolor=t$chart_grid,
+                 tickfont=list(color=t$chart_fg),titlefont=list(color=t$chart_fg))
+    theme <- list(paper_bgcolor=t$chart_bg,plot_bgcolor=t$chart_bg,
+                  font=list(color=t$chart_fg),
+                  xaxis=axis, yaxis=axis,
+                  legend=list(font=list(color=t$chart_fg)))
+    for (nm in intersect(names(theme), names(args)))
+      if (is.list(args[[nm]])) args[[nm]] <- utils::modifyList(theme[[nm]], args[[nm]])
+    c(theme[setdiff(names(theme), names(args))], args)
+  }
   plt_layout <- function(p, ...) {
-    t <- tc()
-    p %>% layout(paper_bgcolor=t$chart_bg,plot_bgcolor=t$chart_bg,
-                 font=list(color=t$chart_fg),
-                 xaxis=list(gridcolor=t$chart_grid,zerolinecolor=t$chart_grid,
-                            tickfont=list(color=t$chart_fg),titlefont=list(color=t$chart_fg)),
-                 yaxis=list(gridcolor=t$chart_grid,zerolinecolor=t$chart_grid,
-                            tickfont=list(color=t$chart_fg),titlefont=list(color=t$chart_fg)),
-                 legend=list(font=list(color=t$chart_fg)),...) %>%
+    p <- do.call(plotly::layout, c(list(p), plt_layout_args(tc(), list(...))))
+    p %>%
       config(displayModeBar=TRUE, displaylogo=FALSE,
              modeBarButtonsToRemove=list("lasso2d","select2d","autoScale2d",
                "zoom2d","pan2d","resetScale2d","hoverClosestCartesian",
@@ -4521,6 +4534,8 @@ server <- function(input, output, session) {
           tickfont = list(color = t$chart_fg),
           titlefont = list(color = t$chart_fg)
         ),
+        # Room for the right-hand axis now that the legend sits below.
+        margin = list(r = 60),
         legend = list(orientation = "h", y = -0.25)
       )
   })
