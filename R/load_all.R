@@ -45,7 +45,8 @@ DATA_LAYER_FILES <- c(
 
 # Loaded by app.R only, after the data layer.
 APP_LAYER_FILES <- c(
-  "R/theme.R"
+  "R/theme.R",
+  "R/trial_modal.R"
 )
 
 source_files <- function(files) {

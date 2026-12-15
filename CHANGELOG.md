@@ -2,6 +2,10 @@
 
 ## Unreleased — dashboard refactor
 
+- **The trial-detail modal lives in `R/trial_modal.R`.** Moved verbatim from
+  `app.R`: `trial_detail_ct()`, `trial_value_table()`, `trial_status_table()`,
+  `trial_detail_modal()` and the dashboard's field list
+  (`DASHBOARD_FIELD_SPEC`). Listed in `APP_LAYER_FILES` and `manifest.json`.
 - **The theme lives in `R/theme.R`, the first app-layer file.** Moved
   verbatim from `app.R`: the palette (`THEMES`), the fresh AdminLTE theme and
   supplement CSS, the sponsor-type palettes, `map_legend_bins()` and
