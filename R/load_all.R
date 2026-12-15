@@ -1,0 +1,43 @@
+# The R/ files of the dashboard, in the order they are loaded, and the loop
+# that loads them.
+#
+#   source("R/load_all.R")
+#   source_files(DATA_LAYER_FILES)    # app.R, rebuild_cache.R, tests
+#   source_files(APP_LAYER_FILES)     # app.R only
+#
+# ── One load path ─────────────────────────────────────────────────────────────
+#
+# Shiny would otherwise source every R/*.R file itself, alphabetically, before
+# app.R has attached its packages. R/_disable_autoload.R switches that off, so
+# these lists are the only way a file gets loaded, and a file that is in R/ but
+# in neither list is not loaded at all (tests/app_deploy_scope.R fails on one).
+#
+# ── Why plain source() ────────────────────────────────────────────────────────
+#
+# source() defaults to local = FALSE and evaluates each file into globalenv().
+# app.R's own top level is NOT globalenv: Shiny, even under a local runApp(),
+# and Posit Connect evaluate the app file in an environment of its own. So a
+# function defined in one of these files cannot see anything app.R assigns —
+# not trials_data, not the alias tables, not a constant. Whatever such a
+# function needs is either an argument or defined in a file listed here (the
+# rule curation_app/R/util.R states for the curation app).
+#
+# library() calls stay in the entry points (app.R, rebuild_cache.R), so each
+# says what it attaches; the data layer needs ctrdata, dplyr, tidyr, stringr
+# and lubridate, and no Shiny.
+#
+# Every file listed here must also be listed in manifest.json, or Posit does
+# not bundle it (tests/manifest_lists_sources.R).
+
+# Loaded by app.R, rebuild_cache.R and tests. No Shiny.
+DATA_LAYER_FILES <- c(
+  "R/derive.R"
+)
+
+# Loaded by app.R only, after the data layer.
+APP_LAYER_FILES <- character()
+
+source_files <- function(files) {
+  for (f in files) source(f)
+  invisible(files)
+}

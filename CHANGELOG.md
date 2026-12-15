@@ -2,6 +2,14 @@
 
 ## Unreleased — dashboard refactor
 
+- **R/ files load in one order, through one path.** `R/load_all.R` lists
+  the data-layer files (`DATA_LAYER_FILES`) and the app-layer files
+  (`APP_LAYER_FILES`, empty for now) and loads them with plain `source()`
+  into globalenv; `R/_disable_autoload.R` stops Shiny from also sourcing
+  `R/*.R` alphabetically before `app.R` has attached its packages. `R/derive.R`
+  is now loaded once (it was loaded by Shiny and again by `app.R`). Both new
+  files are in `manifest.json`, whose stale `R/derive.R` checksum is
+  refreshed. `tests/app_startup_order.R` follows the files `app.R` sources.
 - **Sponsor-type charts show Industry / Non-commercial / Unknown.**
   `sponsor_type` holds the sponsor pipeline's ten lowercase types (plus
   missing, and title-case "Academic"/"Industry" in a legacy cache), but six

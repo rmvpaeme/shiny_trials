@@ -3652,7 +3652,13 @@
       "checksum": "ebe6f187728d76154cc2a93f63627b62"
     },
     "R/derive.R": {
-      "checksum": "ae7069dab6fbe27c21dc51f71dabb23e"
+      "checksum": "0c19e04e5aed84b3ea8338e36ada1a96"
+    },
+    "R/_disable_autoload.R": {
+      "checksum": "4a91cf29ada08acc363b045199f58be7"
+    },
+    "R/load_all.R": {
+      "checksum": "f30ed171fe927fe91e4cc838686ae5c7"
     },
     "config/population_by_year.csv": {
       "checksum": "317595a3c480d7a835bee9a5776fa92b"

@@ -280,9 +280,11 @@ FIELD_SPEC_PATH <- Sys.getenv("FIELD_SPEC_PATH",
                               unset = "curation_app/R/field_spec.R")
 source(FIELD_SPEC_PATH)
 
-# Derived-column definitions (year, participants, phase, orphan, PIP), kept
-# apart from app.R so tests/derive.R can check them without loading the cache.
-source("R/derive.R")
+# The data layer in R/, loaded in the order R/load_all.R lists it: derived-
+# column definitions (R/derive.R, kept apart so tests/derive.R can check them
+# without loading the cache), and more as code moves out of this file.
+source("R/load_all.R")
+source_files(DATA_LAYER_FILES)
 
 # ── The trial-detail modal ────────────────────────────────────────────────────
 #
