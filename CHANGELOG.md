@@ -2,6 +2,19 @@
 
 ## Unreleased — dashboard refactor
 
+- **Tests for the data layer's deployment.** `tests/app_deploy_scope.R`:
+  every R/ file is in a layer list, no R/ definition reads a name assigned
+  only in `app.R` (trials_data, the alias tables, a constant), the data-layer
+  functions run from a scope that is not globalenv, the data layer loads in
+  a fresh session without loading Shiny, and `rebuild_cache.R` does not
+  source `app.R`. `tests/manifest_lists_sources.R`: every sourced R/ file,
+  `R/_disable_autoload.R` and `config/population_by_year.csv` are in
+  `manifest.json` with their current checksums, and shinytest2/chromote are
+  not. `tests/app_rebuild_equivalence.R` (slow, opt-in with
+  `APP_REBUILD_EQUIV=1`, only through `tests/with_scratch_app.sh`) rebuilds
+  the cache from scratch copies of `data/trials_small.sqlite` with the
+  baseline app (twice) and with the working tree's `rebuild_cache.R`, and
+  compares caches and logs.
 - **The Docker image carries what `app.R` sources.** The `Dockerfile` copies
   `R/`, `curation_app/R/field_spec.R` (missing before, so the image could not
   start the app) and `config/population_by_year.csv` (without it per-million
