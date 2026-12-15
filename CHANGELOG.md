@@ -2,6 +2,10 @@
 
 ## Unreleased — dashboard refactor
 
+- **The Docker image carries what `app.R` sources.** The `Dockerfile` copies
+  `R/`, `curation_app/R/field_spec.R` (missing before, so the image could not
+  start the app) and `config/population_by_year.csv` (without it per-million
+  rates fell back to the static `EU_CHILD_POP` snapshot).
 - **`rebuild_cache.R` no longer sources `app.R`.** It attaches ctrdata,
   dplyr, tidyr, stringr and lubridate, loads the data layer
   (`source_files(DATA_LAYER_FILES)`) and runs `load_trial_data()` in the

@@ -97,6 +97,12 @@ WORKDIR /app
 
 # Copy application files
 COPY app.R           /app/app.R
+# The data and app layers app.R sources (R/load_all.R), and the field spec
+# R/config.R sources; without either the app stops at startup.
+COPY R/              /app/R/
+COPY curation_app/R/field_spec.R /app/curation_app/R/field_spec.R
+# Without it the per-million rates silently fall back to EU_CHILD_POP.
+COPY config/population_by_year.csv /app/config/population_by_year.csv
 COPY rmarkdown/      /app/rmarkdown/
 COPY update_data.R   /app/update_data.R
 COPY nightly_update/nightly_deploy.sh /app/nightly_deploy.sh
