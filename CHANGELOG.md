@@ -26,6 +26,15 @@
   charts, the "provisional" year label sits inside the shaded band (it ran
   into the mode bar) and Migration Timeline keeps room for its right axis.
   `tests/plt_layout.R`.
+- **Sidebar filters match the chosen values literally.** The organ class,
+  condition, country and phase filters built a regex from the selections, so
+  "Neoplasms benign, malignant and unspecified (incl cysts and polyps)"
+  matched no trial (the parentheses are a regex group) and "Ireland" also
+  matched "Northern Ireland". A selection is now matched as a whole value
+  against the " / "-separated values of its column (`matches_any_value()`,
+  which the product and sponsor filters already used in spirit). The
+  free-text search stays a case-insensitive substring search but no longer
+  stops with a regex error on "(", "[" or "+". `tests/trial_filters.R`.
 - **The dashboard starts with its data again on this branch.** `SPONSOR_SEP`
   was defined below the data load that needs it, so the load failed inside its
   `tryCatch` and the app came up empty (and a cache rebuild failed the same

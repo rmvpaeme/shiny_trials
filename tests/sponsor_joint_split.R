@@ -77,7 +77,7 @@ check(identical(out$raw_sponsor[1:2], c("University of Edinburgh", "NHS Lothian"
 
 # ── app.R functions ───────────────────────────────────────────────────────────
 cat("app.R\n")
-want <- c("SPONSOR_SEP", "sponsor_long", "matches_sponsor_label", "matches_substance_label",
+want <- c("SPONSOR_SEP", "sponsor_long", "matches_sponsor_label", "matches_substance_label", "matches_any_value",
           "extract_choices", "choices_with_aliases", "sponsor_filter_choices",
           "build_alias_lookup", "build_sponsor_alias_lookup", "attach_sponsor_labels",
           "read_human_sponsor_decisions", "fold_alias", "MAX_ALIASES_PER_LABEL", "ALIAS_SEP")

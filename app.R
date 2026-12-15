@@ -2588,13 +2588,23 @@ extract_choices <- function(x, sep = " / ") {
   v <- str_trim(v); sort(unique(v[v != "" & !is.na(v)]))
 }
 
-matches_substance_label <- function(substance_label, selected, sep = " / ") {
+# TRUE where one of the `sep`-separated values of x is exactly one of
+# `selected` (after trimming). A literal, whole-value match: "Phase I" does not
+# match "Phase II", and parentheses or other regex characters in a value
+# ("Neoplasms benign, malignant and unspecified (incl cysts and polyps)") are
+# just characters. Used by every multi-value sidebar filter.
+matches_any_value <- function(x, selected, sep = " / ") {
   selected <- str_trim(selected[!is.na(selected) & selected != ""])
-  if (length(selected) == 0) return(rep(TRUE, length(substance_label)))
-  vapply(coalesce(substance_label, ""), function(sl) {
-    any(str_trim(unlist(str_split(sl, fixed(sep)))) %in% selected)
-  }, logical(1))
+  if (length(selected) == 0) return(rep(TRUE, length(x)))
+  parts <- strsplit(coalesce(as.character(x), ""), sep, fixed = TRUE)
+  hit <- str_trim(unlist(parts, use.names = FALSE)) %in% selected
+  out <- logical(length(x))
+  out[unique(rep.int(seq_along(parts), lengths(parts))[hit])] <- TRUE
+  out
 }
+
+matches_substance_label <- function(substance_label, selected, sep = " / ")
+  matches_any_value(substance_label, selected, sep = sep)
 
 # A trial can have more than one sponsor ("University of Edinburgh / NHS
 # Lothian" is split into two by the sponsor pipeline). sponsor_label then holds
@@ -3945,23 +3955,18 @@ server <- function(input, output, session) {
            (is.na(analysis_year) |
               (analysis_year >= year(dr[1]) & analysis_year <= year(dr[2])))))
     }
+    # The choice lists are the " / "-separated values of these columns
+    # (extract_choices), so a selection is matched literally against those
+    # values. A regex built from the selections matched nothing for values
+    # with parentheses and matched substrings ("Phase I" in "Phase II").
     if (has_filter_values(s$organ_class_filter))
-      df <- df %>% filter(str_detect(MEDDRA_organ_class,
-        regex(paste(s$organ_class_filter, collapse = "|"), ignore_case = TRUE)))
+      df <- df %>% filter(matches_any_value(MEDDRA_organ_class, s$organ_class_filter))
     if (has_filter_values(s$condition_filter))
-      df <- df %>% filter(str_detect(MEDDRA_term,
-        regex(paste(s$condition_filter, collapse = "|"), ignore_case = TRUE)))
-    if (has_filter_values(s$country_filter)) {
-      pat <- paste(str_replace_all(s$country_filter, "([.()\\[\\]{}+*?^$|\\\\])", "\\\\\\1"), collapse = "|")
-      df <- df %>% filter(str_detect(Member_state, regex(pat, ignore_case = TRUE)))
-    }
-    if (has_filter_values(s$phase_filter)) {
-      # Anchored on the " / " separator: an unanchored "Phase I" also matched
-      # Phase II, III and IV.
-      esc <- str_replace_all(s$phase_filter, "([.()\\[\\]{}+*?^$|\\\\])", "\\\\\\1")
-      pat <- paste0("(^| / )(", paste(esc, collapse = "|"), ")( / |$)")
-      df <- df %>% filter(str_detect(coalesce(phase, ""), regex(pat, ignore_case = TRUE)))
-    }
+      df <- df %>% filter(matches_any_value(MEDDRA_term, s$condition_filter))
+    if (has_filter_values(s$country_filter))
+      df <- df %>% filter(matches_any_value(Member_state, s$country_filter))
+    if (has_filter_values(s$phase_filter))
+      df <- df %>% filter(matches_any_value(phase, s$phase_filter))
     if (!is.null(s$pip_filter) && !identical(s$pip_filter, "All"))
       df <- df %>% filter(has_PIP == s$pip_filter)
     if (!is.null(s$orphan_filter) && !identical(s$orphan_filter, "All") && "is_orphan" %in% names(df))
@@ -3983,7 +3988,9 @@ server <- function(input, output, session) {
 
     search_txt <- first_filter_value(s$text_search)
     if (nzchar(search_txt)) {
-      pat <- regex(search_txt, ignore_case = TRUE)
+      # A case-insensitive substring, never a regex: "(", "[" or "+" in the
+      # search box used to stop filt() with a regex error.
+      pat <- fixed(search_txt, ignore_case = TRUE)
       df <- df %>% filter(str_detect(Full_title, pat) |
                             str_detect(DIMP_product_name, pat) |
                             str_detect(coalesce(DIMP_inn_name, ""), pat) |
