@@ -124,6 +124,12 @@ section("1. the app starts with data", {
   check(isTRUE(tot >= n), sprintf("total (%s) >= filtered count", tot))
   check(!grepl("No data loaded", e2e_text(d, "#shiny-tab-overview")), "no 'No data loaded' banner")
   check(grepl("^\\?f=", e2e_search(d)), "the URL carries ?f= after the first debounce")
+  # Default filters: no group badge counts a filter (Search & Date showed 1
+  # because it compared the start date with 2004-01-01, not the data's
+  # earliest date that the app sets).
+  badges <- d$get_js("Array.from(document.querySelectorAll('.main-sidebar .filter-badge')).map(function(e){return e.parentElement.id + '=' + e.textContent;}).join(' ')")
+  check(!nzchar(badges), sprintf("no filter-group badge with default filters%s",
+                                 if (nzchar(badges)) paste0(" -- ", badges) else ""))
 })
 
 # ── 2 ─────────────────────────────────────────────────────────────────────────

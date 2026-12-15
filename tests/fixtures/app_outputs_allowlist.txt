@@ -82,3 +82,7 @@ plot_trial_duration
 # Fix D: the Chart Builder per-million checkbox re-renders with its current
 # value (narrow_filters ticks it).
 explore_per_million_ui
+
+# Fix H: the Search & Date badge compares with the real default date range
+# (earliest date in the data to today), not 2004-01-01.
+badge_search_date

@@ -4135,10 +4135,11 @@ server <- function(input, output, session) {
     req(input$date_range)
     n <- 0L
     if (!is.null(input$date_range)) {
-      default_start <- as.Date("2004-01-01")
-      default_end   <- Sys.Date()
-      if (!isTRUE(as.Date(input$date_range[1]) == default_start)) n <- n + 1L
-      if (!isTRUE(as.Date(input$date_range[2]) == default_end))   n <- n + 1L
+      # The real default (earliest date in the data), not 2004-01-01: with
+      # default filters the badge showed 1.
+      dflt <- default_date_range()
+      if (!isTRUE(as.Date(input$date_range[1]) == dflt[1])) n <- n + 1L
+      if (!isTRUE(as.Date(input$date_range[2]) == dflt[2])) n <- n + 1L
     }
     if (nchar(trimws(if (is.null(input$text_search)) "" else input$text_search)) > 0) n <- n + 1L
     if (length(input$product_search) > 0) n <- n + 1L
@@ -4171,7 +4172,7 @@ server <- function(input, output, session) {
   output$active_filters_row <- renderUI({
     req(rv$data)
     chips <- list()
-    default_date_start <- min(rv$data$first_registration_date, na.rm = TRUE)
+    dflt_dates <- default_date_range()
 
     mk_chip <- function(key, val)
       span(class = "filter-chip",
@@ -4192,9 +4193,9 @@ server <- function(input, output, session) {
       chips <- c(chips, list(mk_chip("Register", paste(input$register_filter, collapse = ", "))))
 
     if (!is.null(input$date_range)) {
-      if (!is.na(input$date_range[1]) && input$date_range[1] != default_date_start)
+      if (!is.na(input$date_range[1]) && input$date_range[1] != dflt_dates[1])
         chips <- c(chips, list(mk_chip("From", format(input$date_range[1]))))
-      if (!is.na(input$date_range[2]) && input$date_range[2] != Sys.Date())
+      if (!is.na(input$date_range[2]) && input$date_range[2] != dflt_dates[2])
         chips <- c(chips, list(mk_chip("To", format(input$date_range[2]))))
     }
 
@@ -4249,10 +4250,8 @@ server <- function(input, output, session) {
                              selected = STATUS_DEFAULT)
     updateSelectizeInput(session, "register_filter",
                              selected = c("EUCTR", "CTIS"))
-    d <- rv$data$first_registration_date[!is.na(rv$data$first_registration_date)]
-    updateDateRangeInput(session, "date_range",
-                         start = if (length(d) > 0) min(d) else "2004-01-01",
-                         end   = Sys.Date())
+    dr <- default_date_range()
+    updateDateRangeInput(session, "date_range", start = dr[1], end = dr[2])
     updateSelectizeInput(session, "organ_class_filter", selected = character(0))
     updateSelectizeInput(session, "condition_filter",   selected = character(0))
     updateSelectizeInput(session, "country_filter",     selected = character(0))

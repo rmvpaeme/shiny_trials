@@ -62,6 +62,11 @@
   sponsor whose trials carry more than one type appeared twice and the
   chart's factor levels clashed; it now has one row per sponsor with the
   most common known type. The report's sponsor-type handling is unchanged.
+- **The "Search & Date" badge is empty with default filters.** It compared
+  the start date with 2004-01-01, while the app's default start is the
+  earliest registration date in the data, so it always showed 1. The badge,
+  the active-filter chips and "Reset all" now use one `default_date_range()`.
+  The `?f=` and saved-filter format is unchanged.
 - **The dashboard starts with its data again on this branch.** `SPONSOR_SEP`
   was defined below the data load that needs it, so the load failed inside its
   `tryCatch` and the app came up empty (and a cache rebuild failed the same
