@@ -38,6 +38,18 @@
 - **Chart Builder's per-million checkbox stays ticked.** It is rendered
   again whenever the X axis, grouping or age group changes, and always came
   back unticked; it now keeps its current value.
+- **Sponsors and products come back from a shared link or a filter file.**
+  The six data-driven sidebar boxes search their choices on the server, and
+  each update clears the box and replaces the server's copy of the choices;
+  the selection is returned only if it was passed in that same update, and
+  otherwise only the first 1,000 choices are. Restoring re-ran the choices
+  observer once with the selection and once more without it, so the
+  sponsor and product boxes (thousands of choices) came back empty; the
+  same observer also re-ran when Chart Builder's axes were first set,
+  wiping selections and the date range. The observer now runs once per data
+  load, and a restore sends each box its choices and selection in one
+  update — including a sponsor that is only the second sponsor of a joint
+  trial.
 - **The dashboard starts with its data again on this branch.** `SPONSOR_SEP`
   was defined below the data load that needs it, so the load failed inside its
   `tryCatch` and the app came up empty (and a cache rebuild failed the same

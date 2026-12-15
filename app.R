@@ -3866,49 +3866,53 @@ server <- function(input, output, session) {
     pal
   }
   
-  # Selections pending restore from a ?f= URL state for the dynamic
-  # (server=TRUE) selectize inputs below. Those inputs have choices=NULL at
-  # UI-definition time, so a `selected=` value can only be applied once the
-  # choices are populated — setting it from a separate, later-firing
-  # observer races the choices update and silently no-ops. Stashing the
-  # pending selection here lets the choices-populating observer apply
-  # `selected=` in the same updateSelectizeInput() call that sets `choices=`.
-  pending_restore <- reactiveVal(NULL)
+  # The six sidebar selectize inputs whose choices come from the data
+  # (choices=NULL in the UI, server-side search). Each update re-sends the
+  # choices: the browser then CLEARS the box and fetches the choices from one
+  # data object per input, which the next update for that input replaces.
+  # The server includes the selected values in what it returns only when they
+  # were passed in that same call, and otherwise only the first 1,000
+  # (selectize's maxOptions). So a selection can be applied only together with
+  # its choices, in the LAST update the input receives:
+  #   * the startup observer below sends the choices once (it depends on
+  #     rv$data only; it used to also read input$explore_x/explore_group, so
+  #     it ran again after startup and wiped every selection);
+  #   * restore_filter_settings() sends choices + selection in one call.
+  # Before, a restore set a pending value that re-ran the startup observer
+  # with the selection and then, clearing it, once more without: the last
+  # data object had no selection, and sponsors and products (over 1,000
+  # choices) never came back from a ?f= link or a filter file.
+  dynamic_filter_choices <- reactive({
+    req(rv$data)
+    list(organ_class_filter = extract_choices(rv$data$MEDDRA_organ_class),
+         condition_filter   = extract_choices(rv$data$MEDDRA_term),
+         country_filter     = extract_choices(rv$data$Member_state, sep = " / "),
+         phase_filter       = extract_choices(rv$data$phase),
+         sponsor_filter     = sponsor_filter_choices(rv$data),
+         product_search     = substance_filter_choices(rv$data))
+  })
+  update_dynamic_filters <- function(s = NULL) {
+    ch <- dynamic_filter_choices()
+    for (id in names(ch))
+      updateSelectizeInput(session, id, choices = ch[[id]],
+                           selected = if (has_filter_values(s[[id]])) as.character(s[[id]]) else NULL,
+                           server = TRUE)
+  }
 
   observe({
     req(rv$data)
-    pr <- pending_restore()
-    pr_sel <- function(field) if (!is.null(pr) && has_filter_values(pr[[field]])) pr[[field]] else NULL
-    updateSelectizeInput(session,"organ_class_filter",
-                         choices=extract_choices(rv$data$MEDDRA_organ_class),
-                         selected=pr_sel("organ_class_filter"),server=TRUE)
-    updateSelectizeInput(session,"condition_filter",
-                         choices=extract_choices(rv$data$MEDDRA_term),
-                         selected=pr_sel("condition_filter"),server=TRUE)
-    updateSelectizeInput(session,"country_filter",
-                         choices=extract_choices(rv$data$Member_state,sep=" / "),
-                         selected=pr_sel("country_filter"),server=TRUE)
-    updateSelectizeInput(session,"phase_filter",
-                         choices=extract_choices(rv$data$phase),
-                         selected=pr_sel("phase_filter"),server=TRUE)
-    updateSelectizeInput(session,"sponsor_filter",
-                         choices=sponsor_filter_choices(rv$data),
-                         selected=pr_sel("sponsor_filter"),server=TRUE)
-    updateSelectizeInput(session, "product_search",
-                         choices = substance_filter_choices(rv$data),
-                         selected=pr_sel("product_search"),
-                         server = TRUE)
-    if (!is.null(pr)) pending_restore(NULL)
+    update_dynamic_filters()
     x_choices <- chart_dimension_choices(rv$data)
     grp_choices <- chart_dimension_choices(rv$data, include_none = TRUE)
+    cur_x <- isolate(input$explore_x); cur_grp <- isolate(input$explore_group)
     updateSelectInput(session, "explore_x",
                       choices = x_choices,
-                      selected = if (isTruthy(input$explore_x) && input$explore_x %in% unname(x_choices))
-                        input$explore_x else "analysis_year")
+                      selected = if (isTruthy(cur_x) && cur_x %in% unname(x_choices))
+                        cur_x else "analysis_year")
     updateSelectInput(session, "explore_group",
                       choices = grp_choices,
-                      selected = if (isTruthy(input$explore_group) && input$explore_group %in% unname(grp_choices))
-                        input$explore_group else "None")
+                      selected = if (isTruthy(cur_grp) && cur_grp %in% unname(grp_choices))
+                        cur_grp else "None")
     d<-rv$data$first_registration_date[!is.na(rv$data$first_registration_date)]
     if(length(d)>0)updateDateRangeInput(session,"date_range",start=min(d),end=Sys.Date())
   })
@@ -4004,12 +4008,10 @@ server <- function(input, output, session) {
   }
 
   restore_filter_settings <- function(s) {
-    # Dynamic (choices=NULL, server=TRUE) selectize inputs — organ_class_filter,
-    # condition_filter, country_filter, phase_filter, sponsor_filter,
-    # product_search — are NOT restored here. Their choices are populated
-    # asynchronously from rv$data, so setting `selected=` before that happens
-    # silently no-ops; see pending_restore() above, which applies these in
-    # the same updateSelectizeInput() call that sets `choices=`.
+    # The six data-driven selectize inputs get their selection together with
+    # their choices (see update_dynamic_filters()); every one is re-sent, so
+    # a key missing from `s` clears that box, as a fresh session would.
+    update_dynamic_filters(s)
     if (!is.null(s$status_filter))
       updateSelectizeInput(session, "status_filter", selected = s$status_filter)
     if (!is.null(s$register_filter))
@@ -4028,7 +4030,6 @@ server <- function(input, output, session) {
       updateTextInput(session, "text_search", value = s$text_search)
     if (!is.null(s$mononational_filter))
       mono_active(isTRUE(s$mononational_filter))
-    pending_restore(s)
   }
 
   report_filter_values <- function(s) {
