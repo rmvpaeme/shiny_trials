@@ -26,6 +26,13 @@
   `suspendWhenHidden = TRUE` on a hard-coded list of ~80 output ids. That is
   already Shiny's default, so it changed nothing, and `outputOptions()` stops
   with an error for an id that is not a defined output. The block is gone.
+- **Ten charts that no tab displayed are no longer computed.**
+  `plot_cumulative`, `plot_status_pie`, `plot_yearly`, `plot_register`,
+  `plot_substance_register`, `plot_substance_age`,
+  `plot_substance_condition`, `plot_timeline_q`, `plot_sponsor_top` and
+  `plot_sponsor` had a server output but no element in the UI, so no user
+  could see them. They are deleted, with `gg_theme()`, which only
+  `plot_cumulative` used.
 
 ## Unreleased — normalisation on the UGent HPC
 

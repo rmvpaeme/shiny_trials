@@ -3,3 +3,17 @@
 # or to exist on one side only. One bare output id per line (no module prefix),
 # '#' starts a comment. An id listed here that turns out identical in every
 # fixture fails the test, so remove it once the change is in the baseline.
+
+# Phase 1 step 2: server outputs with no UI element anywhere (no *Output(),
+# renderUI, JS or CSS reference), deleted from app.R. They exist only in the
+# baseline until the pin moves.
+plot_cumulative
+plot_status_pie
+plot_yearly
+plot_register
+plot_substance_register
+plot_substance_age
+plot_substance_condition
+plot_timeline_q
+plot_sponsor_top
+plot_sponsor

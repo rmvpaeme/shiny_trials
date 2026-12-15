@@ -3894,19 +3894,6 @@ server <- function(input, output, session) {
                "hoverCompareCartesian","toggleSpikelines"))
   }
   
-  gg_theme <- function() {
-    t <- tc()
-    theme_minimal(base_size=13) %+replace% theme(
-      text=element_text(colour=t$chart_fg),
-      plot.background=element_rect(fill=t$chart_bg,colour=NA),
-      panel.background=element_rect(fill=t$chart_bg,colour=NA),
-      panel.grid.major=element_line(colour=t$chart_grid,linewidth=0.3),
-      panel.grid.minor=element_blank(),
-      axis.text=element_text(colour=t$chart_fg),
-      legend.background=element_rect(fill=t$chart_bg,colour=NA),
-      legend.text=element_text(colour=t$chart_fg),legend.position="bottom")
-  }
-  
   status_cols <- reactive(c(
     "Ongoing" = tc()$s_ongoing,
     "Completed" = tc()$s_completed,
@@ -4517,42 +4504,6 @@ server <- function(input, output, session) {
     showModal(trial_detail_modal(recent_trials_src()[idx, ]))
   })
 
-  output$plot_cumulative <- renderPlotly({
-    df<-filt()%>%filter(!is.na(start_date))
-    validate(need(nrow(df)>0,"No trials with known start date."))
-    p<-ggplot(df,aes(x=start_date,colour=status))+stat_ecdf(linewidth=0.9)+
-      scale_colour_manual(values=status_cols())+labs(x="Start date",y="Cumulative proportion",colour="Status")+gg_theme()
-    ggplotly(p)%>%plt_layout(legend=list(orientation="h",y=-0.15))
-  })
-  
-  output$plot_status_pie <- renderPlotly({
-    df<-filt()%>%
-      filter(!is.na(status))%>%
-      mutate(status = factor(status, levels = STATUS_CHOICES))%>%
-      count(status)%>%
-      filter(n > 0)%>%
-      arrange(status)
-    validate(need(nrow(df)>0,"No data."))
-    t<-tc()
-    pal <- plot_status_cols(df$status)
-    slice_cols <- unname(pal[as.character(df$status)])
-    plot_ly(df,labels=~status,values=~n,type="pie",hole=0.45,
-            marker=list(colors=slice_cols,line=list(color=t$chart_bg,width=2)),
-            textfont=list(color=t$chart_bg),textinfo="label",hoverinfo="label+value+percent")%>%
-      plt_layout(showlegend=TRUE,legend=list(orientation="v"))
-  })
-  
-	  output$plot_yearly <- renderPlotly({
-	    df<-filt()%>%
-	      filter(!is.na(analysis_year))%>%
-	      mutate(register = coalesce(analysis_register, register)) %>%
-	      count(analysis_year, register)
-    validate(need(nrow(df)>0,"No data."))
-    plot_ly(df,x=~analysis_year,y=~n,color=~register,colors=register_cols(),type="bar")%>%
-	      plt_layout(barmode="stack",legend=list(orientation="h",y=-0.2),
-	                 shapes=list(provisional_shape()),annotations=list(provisional_note()))
-	  })
-
   output$plot_general_trials_year <- renderPlotly({
     df <- filt() %>%
       filter(!is.na(analysis_year)) %>%
@@ -4654,19 +4605,6 @@ server <- function(input, output, session) {
       )
   })
 
-  output$plot_register <- renderPlotly({
-    base <- filt() %>% filter(!is.na(status))
-    validate(need(nrow(base) > 0, "No data."))
-    df2 <- base %>%
-      mutate(status = factor(status, levels = STATUS_CHOICES)) %>%
-      count(register, status) %>%
-      filter(n > 0)
-    pal <- plot_status_cols(df2$status)
-    plot_ly(df2, x = ~register, y = ~n, color = ~status,
-            colors = pal, type = "bar") %>%
-      plt_layout(barmode = "stack", legend = list(orientation = "h", y = -0.2))
-  })
-  
   output$trials_table <- DT::renderDataTable({
     req(rv$data)
     df<-filt()%>%
@@ -5159,55 +5097,6 @@ server <- function(input, output, session) {
                  legend = list(orientation = "h", y = -0.25, title = list(text = "Active substance")))
   })
 
-  output$plot_substance_register <- renderPlotly({
-    top10 <- head(top_active_substances(), 10L)
-    df <- active_substance_rows() %>%
-      filter(active_substance %in% top10) %>%
-      count(active_substance, register) %>%
-      group_by(active_substance) %>%
-      mutate(total = sum(n), pct = round(100 * n / total, 1)) %>%
-      ungroup() %>%
-      mutate(active_substance = factor(active_substance, levels = rev(top10)))
-    validate(need(nrow(df) > 0, "No register mix data for current filters."))
-    plot_ly(df, x = ~pct, y = ~active_substance, color = ~register,
-            colors = register_cols(), type = "bar", orientation = "h",
-            customdata = ~paste0(n, " / ", total, " trials"),
-            hovertemplate = "<b>%{y}</b><br>Register: %{fullData.name}<br>%{customdata}<br>%{x}%<extra></extra>") %>%
-      plt_layout(barmode = "stack",
-                 xaxis = list(title = "% of trials", range = c(0, 100)),
-                 yaxis = list(title = ""),
-                 legend = list(orientation = "h", y = -0.2, title = list(text = "Register")),
-                 margin = list(l = 180))
-  })
-
-  output$plot_substance_age <- renderPlotly({
-    top10 <- head(top_active_substances(), 10L)
-    age_pal <- c(
-      "Paediatric" = tc()$frost1,
-      "Adult" = tc()$orange,
-      "Paediatric & Adult" = tc()$green,
-      "Unknown" = tc()$bg3
-    )
-    df <- active_substance_rows() %>%
-      filter(active_substance %in% top10) %>%
-      mutate(age_group = coalesce(age_group, "Unknown")) %>%
-      count(active_substance, age_group) %>%
-      group_by(active_substance) %>%
-      mutate(total = sum(n), pct = round(100 * n / total, 1)) %>%
-      ungroup() %>%
-      mutate(active_substance = factor(active_substance, levels = rev(top10)))
-    validate(need(nrow(df) > 0, "No age group data for current filters."))
-    plot_ly(df, x = ~pct, y = ~active_substance, color = ~age_group,
-            colors = age_pal, type = "bar", orientation = "h",
-            customdata = ~paste0(n, " / ", total, " trials"),
-            hovertemplate = "<b>%{y}</b><br>Age group: %{fullData.name}<br>%{customdata}<br>%{x}%<extra></extra>") %>%
-      plt_layout(barmode = "stack",
-                 xaxis = list(title = "% of trials", range = c(0, 100)),
-                 yaxis = list(title = ""),
-                 legend = list(orientation = "h", y = -0.2, title = list(text = "Age group")),
-                 margin = list(l = 180))
-  })
-
   output$plot_substance_debut <- renderPlotly({
     topN <- top_active_substances()
     df <- active_substance_rows() %>%
@@ -5226,29 +5115,6 @@ server <- function(input, output, session) {
       plt_layout(xaxis = list(title = "First year appeared", tickformat = "d"),
                  yaxis = list(title = ""),
                  margin = list(l = 180))
-  })
-
-  output$plot_substance_condition <- renderPlotly({
-    top5 <- head(top_active_substances(), 5L)
-    df <- active_substance_rows() %>%
-      filter(active_substance %in% top5) %>%
-      left_join(filt() %>% select(`_id`, MEDDRA_term), by = "_id") %>%
-      filter(!is.na(MEDDRA_term), nzchar(str_trim(MEDDRA_term))) %>%
-      count(active_substance, MEDDRA_term, name = "n") %>%
-      group_by(active_substance) %>%
-      slice_max(n, n = 5, with_ties = FALSE) %>%
-      ungroup() %>%
-      mutate(MEDDRA_term = str_trunc(MEDDRA_term, 40))
-    validate(need(nrow(df) > 0, "No condition data for current filters."))
-    pal <- colorRampPalette(c(tc()$frost1, tc()$green, tc()$purple, tc()$orange))(length(top5))
-    plot_ly(df, x = ~n, y = ~MEDDRA_term, color = ~active_substance,
-            colors = setNames(pal, top5), type = "bar", orientation = "h",
-            hovertemplate = "<b>%{y}</b><br>Substance: %{fullData.name}<br>Trials: %{x}<extra></extra>") %>%
-      plt_layout(barmode = "group",
-                 xaxis = list(title = "Trials"),
-                 yaxis = list(title = ""),
-                 legend = list(orientation = "h", y = -0.2, title = list(text = "Substance")),
-                 margin = list(l = 260))
   })
 
   output$plot_phase <- renderPlotly({
@@ -5471,14 +5337,6 @@ server <- function(input, output, session) {
         yaxis = list(title = "Number of Trials"),
         legend = list(orientation = "h", y = -0.18)) %>%
       config(responsive = TRUE)
-  })
-
-  output$plot_timeline_q <- renderPlotly({
-    df<-filt()%>%filter(!is.na(start_date))%>%mutate(quarter=floor_date(start_date,"quarter"))%>%
-      count(quarter,register)
-    validate(need(nrow(df)>0,"No data."))
-    plot_ly(df,x=~quarter,y=~n,color=~register,colors=register_cols(),type="bar")%>%
-      plt_layout(barmode="stack",legend=list(orientation="h",y=-0.2))
   })
 
   output$plot_decision_time <- renderPlotly({
@@ -6627,30 +6485,6 @@ server <- function(input, output, session) {
                  yaxis = list(title = y_lbl,
                               range = if (use_pct) list(0, 110) else NULL),
                  legend = list(orientation = "h", y = -0.2))
-  })
-
-  output$plot_sponsor_top <- renderPlotly({
-    df<-filt()%>%filter(!is.na(sponsor_type))%>%count(sponsor_type,register)
-    validate(need(nrow(df)>0,"No sponsor type data available."))
-    all_rows<-df%>%group_by(sponsor_type)%>%summarise(n=sum(n),.groups="drop")%>%mutate(register="All")
-    df<-bind_rows(df,all_rows)%>%mutate(register=factor(register,levels=c("CTIS","EUCTR","All")))
-    t<-tc()
-    pal<-c("Academic"=t$frost1,"Industry"=t$orange)
-    plot_ly(df,x=~register,y=~n,color=~sponsor_type,colors=pal,type="bar",
-            hovertemplate="%{x}<br>%{y} trials<extra>%{fullData.name}</extra>")%>%
-      plt_layout(barmode="group",xaxis=list(title=""),yaxis=list(title="Number of Trials"))
-  })
-
-  output$plot_sponsor <- renderPlotly({
-    df<-filt()%>%filter(!is.na(sponsor_type))%>%count(sponsor_type,register)
-    validate(need(nrow(df)>0,"No sponsor type data available."))
-    all_rows<-df%>%group_by(sponsor_type)%>%summarise(n=sum(n),.groups="drop")%>%mutate(register="All")
-    df<-bind_rows(df,all_rows)%>%mutate(register=factor(register,levels=c("CTIS","EUCTR","All")))
-    t<-tc()
-    pal<-c("Academic"=t$frost1,"Industry"=t$orange)
-    plot_ly(df,x=~register,y=~n,color=~sponsor_type,colors=pal,type="bar",
-            hovertemplate="%{x}<br>%{y} trials<extra>%{fullData.name}</extra>")%>%
-      plt_layout(barmode="group",xaxis=list(title=""),yaxis=list(title="Number of Trials"))
   })
 
   output$meddra_soc_table <- DT::renderDataTable({
