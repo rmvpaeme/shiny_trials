@@ -290,6 +290,21 @@ namespaced <- function(inputs) {
   inputs
 }
 bare <- function(id) sub("^.*-", "", id)
+# An input that a module creates inside renderUI carries its namespaced id in
+# the rendered HTML (id="pip-pip_compound_decision_token"), where the baseline
+# has the bare id. Map back exactly the ids listed in the namespace map, and
+# only as whole ids; every other difference stays a difference.
+denamespace <- function(v) {
+  if (is.null(ns_map) || !nrow(ns_map)) return(v)
+  if (is.character(v)) {
+    for (i in seq_len(nrow(ns_map)))
+      v <- gsub(sprintf("(?<![A-Za-z0-9_-])%s-%s(?![A-Za-z0-9_])", ns_map$module[i], ns_map$input[i]),
+                ns_map$input[i], v, perl = TRUE)
+    return(v)
+  }
+  if (is.list(v)) v[] <- lapply(v, denamespace)
+  v
+}
 
 # The initial values of the select, radio and checkbox inputs in a piece of
 # rendered HTML, as a browser would report them. Action buttons and links are
@@ -385,6 +400,7 @@ for (fx in names(fixtures)) {
       read_output(session, id),
       error = function(e) paste0("<", class(e)[1], "> ", conditionMessage(e))))
     names(vals) <- bare(ids)
+    vals <- lapply(vals, denamespace)
     captured <<- vals
   })))
   stopifnot(!anyDuplicated(names(captured)))

@@ -2,6 +2,13 @@
 
 ## Unreleased — dashboard refactor
 
+- **The About tab is a Shiny module, `R/mod_about.R`.** `about_ui("about")`
+  and `about_server("about")`, moved verbatim from `app.R`; the only change
+  is the MedDRA SOC table's id, now `about-meddra_soc_table`. The rendered
+  page is otherwise byte-identical. New `tests/module_namespacing.R` fails on
+  any input/output id in `R/mod_*.R` that does not go through `ns()` /
+  `session$ns`, on a module `conditionalPanel()` without `ns = ns`, and on
+  JavaScript that sets an un-namespaced input other than the four root ones.
 - **The PDF reports live in `R/reports.R`.** `reports_server()` defines
   `dl_report` and the two comparison-report downloads, moved verbatim from
   `server`; it gets the trial table, the filters and the Chart Builder's data
