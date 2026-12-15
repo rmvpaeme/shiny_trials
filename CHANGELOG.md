@@ -2,6 +2,10 @@
 
 ## Unreleased — dashboard refactor
 
+- **The Active Substances tab is a Shiny module, `R/mod_substances.R`.**
+  `substances_ui()` / `substances_server(id, filt, th)`, moved verbatim; the
+  redundant `req(rv$data)` guard is dropped (`filt()` already requires the
+  data). Ids are now `substances-sub_top_n`, `substances-plot_top_substances`, etc.
 - **The PIP Analysis tab is a Shiny module, `R/mod_pip.R`.**
   `pip_ui()` / `pip_server(id, data, filt, th)`, moved verbatim except that
   the trial table is `data()` (was `rv$data`); the compound picker made in
