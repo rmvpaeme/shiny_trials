@@ -66,8 +66,11 @@ utils::write.csv(data.frame(
 d2 <- attach_trial_overrides(d)
 
 check(identical(d2$phase[1], "Phase III"), "a character override is applied")
-check(identical(d2$participants_n[2], 999), "a numeric override is cast, not left a string")
-check(is.numeric(d2$participants_n), "the numeric column stays numeric")
+# Row 2 still names the column by its pre-v0.22.4 name. The rename map in
+# attach_trial_overrides() must carry it onto participants_planned.
+check(identical(d2$participants_planned[2], 999),
+      "a numeric override is cast, and an old column name (participants_n) still applies")
+check(is.numeric(d2$participants_planned), "the numeric column stays numeric")
 check(identical(d2$Member_state[3], "Belgium / France / Spain"), "a country override is applied")
 check(identical(as.integer(d2$n_countries[3]), 3L), "n_countries is recomputed from the override")
 check(grepl("phase", d2$override_fields[1]), "override_fields records what was overridden")

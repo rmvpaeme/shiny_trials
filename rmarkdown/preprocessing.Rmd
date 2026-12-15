@@ -412,6 +412,17 @@ tibble(
 
 # 2. Deduplication Pipeline
 
+Since v0.22.5 the EudraCT country record that represents a trial is chosen by
+one rule for every trial: the **first-entered** record (lowest `_id` on ties).
+ctrdata keeps the Belgian record when there is one and a random one otherwise,
+which made rebuilds irreproducible and gave Belgian trials their fields from a
+different record than all others. Fields that differ between country records
+are combined instead of taken from that one record: the year (earliest
+entry), countries, MedDRA terms, the age flags and "sites outside the EEA"
+(any record). A last pass drops EudraCT records re-registered in CTIS without
+any transition link: identical long title, plus the same first sponsor or a
+shared INN, and no completed/ended declaration in EudraCT.
+
 The dedup audit compares raw SQLite row identifiers with the final cache. EUCTR country variants and CTIS amendments are counted directly from raw IDs; cross-register and final removals are the remaining difference between the deduplicated raw universe and the cache.
 
 ```{r dedup-compute}
@@ -690,6 +701,9 @@ if (!db_available) {
 
 ## Age Group
 
+EudraCT age flags are the union over all of a trial's country records (since
+v0.22.5): a trial includes children if any country record says so.
+
 ```{r age-kpis, results='asis'}
 age_counts <- df |> count(age_group, name = "n") |> mutate(pct = n / sum(n) * 100)
 n_paediatric <- sum(df$age_group %in% c("Paediatric", "Paediatric & Adult"), na.rm = TRUE)
@@ -723,6 +737,11 @@ age_counts |>
 
 ## Phase
 
+EUCTR has four Yes/No phase fields, so a trial can be several phases at once
+("Phase I / Phase II"). CTIS states combined phases in one string ("Phase I
+and Phase II (Integrated)"); since v0.22.4 every phase it names is kept, in
+the same format. Before, CTIS combined phases collapsed to a single phase.
+
 ```{r phase-chart, fig.height=4}
 df |>
   mutate(phase = coalesce(phase, "Unknown")) |>
@@ -749,6 +768,23 @@ if (!is.null(log_phase) && has_cols(log_phase, c("raw", "normalised", "n_trials"
 ```
 
 ## Status
+
+Since v0.22.5:
+
+- An EudraCT trial's status comes from **all** its country records, not the
+  one record dedup kept, plus its CTIS record when it moved to CTIS
+  (v0.22.6). In order: a CTIS status saying it runs (Authorised, In progress,
+  Under evaluation, Suspended) is **Ongoing**; any end (Completed,
+  Prematurely Ended, CTIS Ended / Terminated) is **Completed**; EudraCT
+  Ongoing, Restarted, Temporarily halted or Suspended by CA on a trial that
+  never moved is **Unknown** (EudraCT closed to new trials in 2023 and
+  running trials had to move to CTIS by 30 January 2025, so that status is
+  out of date); then Not Authorised (incl. Revoked, Expired, Cancelled),
+  Withdrawn, Administrative (only transitioned / GB records). A missing
+  status is no longer filled in as Ongoing. `status_raw` keeps the register's
+  wording.
+- A status the pipeline does not recognise is Unknown, not Not Authorised.
+- The dashboard's status filter leaves out Not Authorised trials by default.
 
 ```{r status-chart, fig.height=3.8}
 df |>
@@ -777,6 +813,31 @@ if (!is.null(log_status_c) && has_cols(log_status_c, c("raw", "normalised", "n_t
 
 ## Dates and Decision Lag
 
+Since v0.22.4 a trial's year is its **year of first registration**, defined
+once for both registers (`first_registration_date`, `analysis_year`):
+
+- **EUCTR:** the earliest "date first entered in EudraCT" (`x6`) over *all*
+  of the trial's country records, computed before deduplication keeps one
+  record. A single record's `x6` is only the date that country was added.
+- **Transitioned to CTIS:** the same EudraCT first entry, looked up through
+  the transition EudraCT number.
+- **CTIS-native:** the first CTIS submission.
+- **No first-entry date in the database:** the year printed in the EudraCT
+  number (`first_registration_source` says so).
+
+`submission_date_parsed` stays the kept record's own submission date and is
+used only for days to decision, where it pairs with the same record's decision
+date.
+
+```{r year-source-table}
+if ("first_registration_source" %in% names(df)) {
+  df |>
+    count(register, first_registration_source, name = "Trials") |>
+    arrange(register, desc(Trials)) |>
+    dt_tbl(caption = "Where each trial's year comes from", page = 10)
+}
+```
+
 ```{r date-kpis, results='asis'}
 n_decision_missing <- sum(is.na(df$decision_date))
 n_completed_no_decision <- sum(df$status == "Completed" & is.na(df$decision_date), na.rm = TRUE)
@@ -791,6 +852,7 @@ cat(kpi_row(
 
 ```{r year-chart, fig.height=4.2}
 df |>
+  mutate(year = analysis_year) |>
   filter(!is.na(year), year >= 1990, year <= year(Sys.Date())) |>
   count(year, analysis_register, name = "n") |>
   ggplot(aes(year, n, fill = analysis_register)) +
@@ -798,7 +860,7 @@ df |>
   scale_fill_manual(values = REG_COLS, na.value = GRAY) +
   scale_x_continuous(breaks = pretty_breaks()) +
   scale_y_continuous(labels = comma) +
-  labs(title = "Trials by submission/analysis year", x = NULL, y = "Trials") +
+  labs(title = "Trials by year of first registration", x = NULL, y = "Trials") +
   theme_pre()
 ```
 
@@ -817,6 +879,17 @@ df |>
 # 4. Field Normalisation Audits
 
 ## Country
+
+Since v0.22.5 a CTIS Member State whose own status is Not authorised, Expired
+or Cancelled is left out of `Member_state` and `n_countries`;
+`member_state_status_ctis` keeps every country with its status code, and
+`Member_state_raw` the register's full list. EudraCT country records with a
+refusal status would be left out the same way (none occur at present). The
+United Kingdom stays listed on EudraCT trials: it was a Member State when they
+ran. `n_countries` counts EEA countries (plus the UK) only;
+`has_non_eea_sites` says whether the trial also has sites outside the EEA
+(EudraCT E.8.6.1/E.8.6.2 on any record; CTIS rest-of-world planned
+participants > 0).
 
 ```{r country-kpis, results='asis'}
 if (!is.null(log_country) && has_cols(log_country, c("raw", "normalised", "n_trials"))) {
@@ -1227,7 +1300,7 @@ active_by_trial <- if (sub_has_v2 && !is.null(sub_raw) && has_cols(sub_raw, c("_
       by = "raw_substance"
     ) |>
     distinct(`_id`, substance_clean) |>
-    left_join(df |> select(`_id`, register, year, age_group), by = "_id")
+    left_join(df |> select(`_id`, register, year = analysis_year, age_group), by = "_id")
 } else {
   tibble()
 }
@@ -1406,6 +1479,22 @@ if (sub_has_v2) {
 
 # 5. PIP, Results, and Orphan Flags
 
+Since v0.22.4 "No" means the same thing in both registers wherever the data
+allows it:
+
+- **PIP:** EUCTR states it (Yes/No; missing is Unknown). CTIS lists the PIPs a
+  trial is part of: none listed is No, and a trial whose only PIP number is the
+  placeholder `EMEA-000000-PIP00-00` is also No. EUCTR can still be Unknown and
+  CTIS cannot.
+- **Orphan designation:** any product designated counts as Yes in both
+  registers. In CTIS, products listed without any designation number are No
+  (before v0.22.4 CTIS could only be Yes or Unknown).
+
+Planned participants (`participants_planned`) are **worldwide** in both
+registers: EUCTR's whole-trial number, or for CTIS the planned number per
+Member State summed plus the rest-of-world number. `participants_planned_eea`
+keeps the CTIS EEA part.
+
 ```{r boolean-flag-charts, fig.height=4}
 flag_cols <- intersect(c("has_PIP", "has_results", "is_orphan"), names(df))
 if (length(flag_cols) > 0) {
@@ -1437,6 +1526,40 @@ if (length(flag_cols) > 0) {
 }
 ```
 
+## Registry-level flags
+
+Since v0.22.6 two flags mark what lies behind the 2021 peak in EudraCT
+first entries, which the registry itself shows (it is not a pipeline
+artefact):
+
+- `is_covid19`: "COVID-19" / "SARS-CoV-2" / "2019-nCoV" in the title or the
+  MedDRA term.
+- `late_first_eea_record`: the trial's first EEA record is three or more
+  years after the year in its EudraCT number (EudraCT-era trials only;
+  "Not applicable" otherwise).
+
+```{r flag-2021-table}
+if (all(c("is_covid19", "late_first_eea_record") %in% names(df))) {
+  df |>
+    filter(analysis_register == "EUCTR", analysis_year %in% 2018:2023) |>
+    count(analysis_year,
+          covid = is_covid19 == "Yes",
+          late = late_first_eea_record == "Yes") |>
+    tidyr::pivot_wider(names_from = analysis_year, values_from = n, values_fill = 0) |>
+    dt_tbl(caption = "EudraCT-era trials by year: COVID-19 and late first EEA record", page = 10)
+}
+```
+
+## Population denominators
+
+Per-million rates use, for EU/EEA countries, the population on 1 January of
+each trial's registration year (Eurostat `demo_pjan`, children = ages 0–17,
+adults = total minus children; `config/population_by_year.csv`, built by
+`helper_scripts/build_population_by_year.R`). Years after the last Eurostat
+year use the latest available year. Other countries use one recent UN-based
+estimate. A country's rate is the sum over its trials of
+1 / population(country, year), in millions.
+
 # 6. Completeness
 
 ```{r completeness-table}
@@ -1456,7 +1579,8 @@ heat_cols <- intersect(c(
   "CT_number", "Full_title", "MEDDRA_term", "MEDDRA_organ_class", "Member_state",
   "sponsor_label", "sponsor_type", "phase", "status", "has_PIP", "has_results",
   "is_orphan", "submission_date_parsed", "decision_date", "start_date",
-  "days_to_decision", "year", "DIMP_product_name", "substance_label"
+  "days_to_decision", "analysis_year", "first_registration_date",
+  "participants_planned", "DIMP_product_name", "substance_label"
 ), names(df))
 
 if (length(heat_cols) > 0) {
@@ -1527,8 +1651,9 @@ days_extreme_examples <- df |>
 n_days_extreme <- nrow(days_extreme_examples)
 
 year_implaus_ex <- df |>
-  filter(!is.na(year), year < 1990 | year > year(Sys.Date())) |>
-  select(any_of(c("_id", "register", "submission_date", "submission_date_parsed", "year", "sponsor_label"))) |>
+  filter(!is.na(analysis_year), analysis_year < 1990 | analysis_year > year(Sys.Date())) |>
+  select(any_of(c("_id", "register", "first_registration_date", "first_registration_source",
+                  "analysis_year", "sponsor_label"))) |>
   slice_head(n = 30)
 n_year_implaus <- nrow(year_implaus_ex)
 

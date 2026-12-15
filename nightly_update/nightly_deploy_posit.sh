@@ -102,6 +102,31 @@ git reset --hard "$REMOTE/$SOURCE_BRANCH" >> "$LOG_FILE" 2>&1 || {
     exit 1
 }
 
+# Put back last night's generated files that the reset just deleted.
+#
+# They are tracked on deploy but gitignored on main, so `reset --hard` to main
+# REMOVES them from the work tree. A pipeline that succeeds rewrites them; one
+# that fails (or a regression gate that blocks) does not, and step 3 only stages
+# files that exist — so the deploy silently shipped WITHOUT them. That is what
+# happened 2026-12-02: the sponsor step failed, data/trial_sponsor_labels.csv
+# was gone, and the app crashed on the missing sponsor_type. "Yesterday's
+# labels are kept" was only true if nothing had deleted them first.
+#
+# Restore from the last PUBLISHED deploy, so a failed step ships yesterday's
+# copy instead of nothing. A successful step overwrites it as before.
+PREV_DEPLOY="$REMOTE/$DEPLOY_BRANCH"
+if git rev-parse --verify --quiet "$PREV_DEPLOY" > /dev/null; then
+    for _f in "${GENERATED_FILES[@]}"; do
+        if [ ! -e "$_f" ] && git cat-file -e "$PREV_DEPLOY:$_f" 2>/dev/null; then
+            mkdir -p "$(dirname "$_f")"
+            git show "$PREV_DEPLOY:$_f" > "$_f"
+            log "Restored $_f from $PREV_DEPLOY (kept if tonight's run does not rewrite it)."
+        fi
+    done
+else
+    log "WARNING: $PREV_DEPLOY not found — cannot restore last night's generated files."
+fi
+
 # 1. Update the SQLite database
 log "Step 1/4: Updating database..."
 docker exec "$INSTANCE_NAME" Rscript /shiny_trials/shiny_trials/update_data.R >> "$LOG_FILE" 2>&1

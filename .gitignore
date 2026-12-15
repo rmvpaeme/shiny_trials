@@ -160,3 +160,7 @@ id_ed25519*
 *_rsa
 *_ecdsa
 *.ppk
+
+# Accumulated by prepare_trial_data() before it deletes EUCTR -3RD records
+# from the SQLite file. Server-local state, like the logs above.
+data/euctr_third_country_ids.csv

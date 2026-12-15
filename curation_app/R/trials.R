@@ -21,7 +21,7 @@
 # participant count all appear in the detail panel beside their raw values, so
 # repeating them here only makes every row tall enough to hide the panel. The
 # title is truncated rather than dropped: it is how a human recognises a trial.
-TRIAL_TABLE_COLS <- c("CT_number", "title_short", "sponsor_label", "phase", "status", "year")
+TRIAL_TABLE_COLS <- c("CT_number", "title_short", "sponsor_label", "phase", "status", "analysis_year")
 
 trials_ui <- function(id) {
   ns <- shiny::NS(id)

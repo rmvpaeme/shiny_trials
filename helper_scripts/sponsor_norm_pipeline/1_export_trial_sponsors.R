@@ -47,6 +47,19 @@ if (!dir.exists(data_dir)) dir.create(data_dir, recursive = TRUE)
 message("Reading cache: ", cache_path)
 cache <- readRDS(cache_path)
 
+# First sponsor's commercial flag from a register value: TRUE/FALSE strings,
+# or "Commercial" / "Non-Commercial" text, possibly " / "-joined across
+# sponsors. Anything else is NA.
+parse_commercial_flag <- function(x) {
+  first <- stringr::str_trim(sub(" / .*$", "", as.character(x)))
+  dplyr::case_when(
+    grepl("^(TRUE|T)$", first, ignore.case = TRUE)        ~ TRUE,
+    grepl("^(FALSE|F)$", first, ignore.case = TRUE)       ~ FALSE,
+    grepl("^Non[- ]?Commercial", first, ignore.case = TRUE) ~ FALSE,
+    grepl("^Commercial", first, ignore.case = TRUE)       ~ TRUE,
+    TRUE                                                  ~ NA)
+}
+
 extract_sponsor <- function(df) {
   df %>%
     dplyr::mutate(
@@ -65,23 +78,21 @@ extract_sponsor <- function(df) {
           .data[["sponsor_name"]]
         } else NA_character_
       ),
+      # The FIRST sponsor's flag, in every register (EUCTR raw_sponsor is the
+      # first sponsor too). CTIS `commercial` is the text "Commercial" /
+      # "Non-Commercial", flattened with " / " when a trial has several
+      # sponsors — as.logical() turned every one of those into NA, so CTIS
+      # sponsor types came from the model alone (fixed v0.22.5).
       is_commercial = dplyr::coalesce(
-        # CTIS: direct boolean flag
         if ("authorizedApplication.authorizedPartI.sponsors.isCommercial" %in% names(df)) {
-          as.logical(.data[["authorizedApplication.authorizedPartI.sponsors.isCommercial"]])
+          parse_commercial_flag(.data[["authorizedApplication.authorizedPartI.sponsors.isCommercial"]])
         } else NA,
         if ("authorizedApplication.authorizedPartI.sponsors.commercial" %in% names(df)) {
-          as.logical(.data[["authorizedApplication.authorizedPartI.sponsors.commercial"]])
+          parse_commercial_flag(.data[["authorizedApplication.authorizedPartI.sponsors.commercial"]])
         } else NA,
-        # EUCTR: "Commercial organisation" → TRUE, "Non-Commercial organisation" → FALSE
+        # EUCTR: "Commercial" → TRUE, "Non-Commercial" → FALSE
         if ("b1_sponsor.b31_and_b32_status_of_the_sponsor" %in% names(df)) {
-          dplyr::case_when(
-            grepl("^Non-Commercial", .data[["b1_sponsor.b31_and_b32_status_of_the_sponsor"]],
-                  ignore.case = TRUE) ~ FALSE,
-            grepl("Commercial", .data[["b1_sponsor.b31_and_b32_status_of_the_sponsor"]],
-                  ignore.case = TRUE) ~ TRUE,
-            TRUE ~ NA
-          )
+          parse_commercial_flag(.data[["b1_sponsor.b31_and_b32_status_of_the_sponsor"]])
         } else NA
       )
     ) %>%

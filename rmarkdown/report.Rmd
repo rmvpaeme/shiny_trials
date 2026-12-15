@@ -64,6 +64,16 @@ f  <- params$filters
 
 if (!"trial_duration_days" %in% names(df)) df$trial_duration_days <- NA_real_
 
+# sponsor_type arrives as the sponsor pipeline's lowercase entity type
+# (industry, hospital, academic, cooperative_group, ...). This report compares
+# commercial with non-commercial sponsors, so collapse it to those two;
+# "unknown" and blanks become NA.
+df$sponsor_type <- dplyr::case_when(
+  tolower(df$sponsor_type) == "industry"                     ~ "Industry",
+  is.na(df$sponsor_type) |
+    tolower(df$sponsor_type) %in% c("", "unknown")           ~ NA_character_,
+  TRUE                                                           ~ "Non-commercial")
+
 if (N == 0) {
   cat("\\textbf{No trials match the current filter criteria.}")
   knitr::knit_exit()
@@ -182,8 +192,8 @@ cond_tab <- df %>%
   mutate(pct = round(n / N * 100, 1))
 
 year_reg <- df %>%
-  filter(!is.na(submission_date_parsed)) %>%
-  mutate(year = year(submission_date_parsed)) %>%
+  filter(!is.na(analysis_year)) %>%
+  mutate(year = analysis_year) %>%
   count(year, register, name = "n") %>%
   arrange(year)
 
@@ -408,11 +418,11 @@ nk(cont_df,
 
 ```{r participants-distribution, fig.height=3.6, fig.cap="Distribution of planned or enrolled participants per trial. Bins are log-spaced but labelled on the original participant-count scale."}
 part_df <- df %>%
-  filter(!is.na(participants_n), is.finite(participants_n), participants_n > 0) %>%
+  filter(!is.na(participants_planned), is.finite(participants_planned), participants_planned > 0) %>%
   mutate(
     register = coalesce(analysis_register, register),
     bin = cut(
-      participants_n,
+      participants_planned,
       breaks = c(0, 10, 100, 1000, 10000, Inf),
       labels = c("1-9", "10-99", "100-999", "1,000-9,999", "10,000+"),
       right = FALSE
@@ -479,7 +489,7 @@ if (nrow(completion_sponsor_df) > 0) {
                colour = sponsor_type, group = sponsor_type)) +
     geom_line(linewidth = 0.8) +
     geom_point(size = 1.8) +
-    scale_colour_manual(values = c(Academic = GREEN, Industry = BLUE, Unknown = GRAY)) +
+    scale_colour_manual(values = c(`Non-commercial` = GREEN, Industry = BLUE, Unknown = GRAY)) +
     scale_x_continuous(breaks = pretty_breaks(8)) +
     scale_y_continuous(limits = c(0, 105),
                        labels = function(x) paste0(x, "%")) +
@@ -817,7 +827,7 @@ df %>%
   theme_rep()
 ```
 
-```{r phase-by-sponsor, fig.height=3.2, fig.cap="Phase distribution by sponsor type (Academic vs Industry)."}
+```{r phase-by-sponsor, fig.height=3.2, fig.cap="Phase distribution by sponsor type (Non-commercial vs Industry)."}
 df %>%
   filter(!is.na(phase), phase != "", !is.na(sponsor_type)) %>%
   separate_rows(phase, sep = " / ") %>%
@@ -826,7 +836,7 @@ df %>%
   count(phase, sponsor_type) %>%
   ggplot(aes(x = phase, y = n, fill = sponsor_type)) +
   geom_col(position = position_dodge(0.72), width = 0.65) +
-  scale_fill_manual(values = c(Academic = GREEN, Industry = BLUE)) +
+  scale_fill_manual(values = c(`Non-commercial` = GREEN, Industry = BLUE)) +
   scale_y_continuous(expand = expansion(mult = c(0, 0.10)), labels = comma) +
   labs(title = "Phase by Sponsor Type", x = NULL, y = "Number of trials") +
   theme_rep()
@@ -849,7 +859,7 @@ sponsor_tab %>%
   geom_col(width = 0.55, show.legend = FALSE) +
   geom_text(aes(label = paste0(fmt_n(n), "\n(", fmt_pct(pct), ")")),
             hjust = -0.1, size = 2.8, color = GRAY) +
-  scale_fill_manual(values = c(Academic = GREEN, Industry = BLUE)) +
+  scale_fill_manual(values = c(`Non-commercial` = GREEN, Industry = BLUE)) +
   scale_y_continuous(expand = expansion(mult = c(0, 0.28)), labels = comma) +
   coord_flip() +
   labs(title = "Sponsor Type", x = NULL, y = "Trials") +
@@ -883,7 +893,7 @@ if (nrow(top_sponsor_tab) > 0) {
     geom_col(width = 0.65) +
     geom_text(aes(label = paste0(fmt_n(n), " (", fmt_pct(pct), ")")),
               hjust = -0.1, size = 2.6, color = GRAY) +
-    scale_fill_manual(values = c(Academic = GREEN, Industry = BLUE, Unknown = GRAY),
+    scale_fill_manual(values = c(`Non-commercial` = GREEN, Industry = BLUE, Unknown = GRAY),
                       name = "Sponsor Type") +
     scale_x_continuous(expand = expansion(mult = c(0, 0.25)), labels = comma) +
     labs(title = "Top 20 Sponsors", x = "Trials", y = NULL) +
