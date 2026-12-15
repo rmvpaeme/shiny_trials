@@ -32,7 +32,8 @@
 # Loaded by app.R, rebuild_cache.R and tests. No Shiny.
 DATA_LAYER_FILES <- c(
   "R/config.R",
-  "R/derive.R"
+  "R/derive.R",
+  "R/meddra.R"
 )
 
 # Loaded by app.R only, after the data layer.
