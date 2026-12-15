@@ -6,7 +6,9 @@
   status choices, `DATA_PROCESSING_VERSION`, `SPONSOR_SEP`, the field spec),
   `R/meddra.R` (CTIS organ-class lookup, MedDRA term cleaning), `R/pip.R`
   (PIP substance matching and indexes), `R/countries.R` (country lookup,
-  coordinates, population tables, member-state cleaning).
+  coordinates, population tables, member-state cleaning), `R/labels.R`
+  (sponsor-label precedence, sponsor-type groups, per-trial overrides and
+  their deny list, review queue).
   Each file is in `manifest.json`; the tests that parsed or grepped `app.R`
   for these definitions read the R/ files too
   (`tests/helpers/app_defs.R::app_source_files()`), and
