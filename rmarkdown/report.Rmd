@@ -213,9 +213,17 @@ conds_per_trial <- df %>%
   mutate(nc = length(str_trim(str_split(MEDDRA_term, " / ")[[1]]))) %>%
   pull(nc)
 
+# One row per sponsor: a sponsor whose trials carry more than one type (or
+# no type on some) used to appear once per type, which broke the bar chart's
+# factor levels. Its type is the most common known one.
 top_sponsor_tab <- df %>%
   filter(!is.na(sponsor_name)) %>%
-  count(sponsor_name, sponsor_type, sort = TRUE) %>%
+  group_by(sponsor_name) %>%
+  summarise(n = n(),
+            sponsor_type = if (all(is.na(sponsor_type))) NA_character_ else
+              names(sort(table(sponsor_type), decreasing = TRUE))[1],
+            .groups = "drop") %>%
+  arrange(desc(n)) %>%
   slice_head(n = 20) %>%
   mutate(pct = round(n / N * 100, 1))
 
@@ -730,7 +738,7 @@ nk(cond_tab %>% head(30) %>% mutate(n = fmt_n(n), pct = fmt_pct(pct)),
 substance_rows <- if ("substance_label" %in% names(df)) {
   df %>%
     filter(!is.na(substance_label), nchar(str_trim(substance_label)) > 0) %>%
-    select(`_id`, register, year, substance_label) %>%
+    select(`_id`, register, year = analysis_year, substance_label) %>%
     separate_rows(substance_label, sep = " / ") %>%
     mutate(active_substance = str_squish(substance_label)) %>%
     filter(nchar(active_substance) > 0)

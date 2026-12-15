@@ -55,6 +55,13 @@
   from a link or file and overwrote the restored range. The default is now
   set once, in the same observer as the link restore and before it; a link
   recorded on an earlier day keeps its end date.
+- **"Download PDF" works again.** The report's active-substance chart
+  selected a `year` column that the cache no longer has (since v0.22.4 it
+  carries only `analysis_year`), so the render stopped and the download
+  answered 404. Its Top Sponsors table counted (sponsor, type) pairs, so a
+  sponsor whose trials carry more than one type appeared twice and the
+  chart's factor levels clashed; it now has one row per sponsor with the
+  most common known type. The report's sponsor-type handling is unchanged.
 - **The dashboard starts with its data again on this branch.** `SPONSOR_SEP`
   was defined below the data load that needs it, so the load failed inside its
   `tryCatch` and the app came up empty (and a cache rebuild failed the same
