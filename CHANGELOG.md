@@ -2,6 +2,21 @@
 
 ## Unreleased — dashboard refactor
 
+- **The sidebar lives in `R/sidebar.R`.** `sidebar_ui()` is the sidebar,
+  moved verbatim (filter input ids unchanged, not namespaced; the rendered
+  page is byte-identical). `filters_server()`, a plain function on the root
+  session, owns the sidebar filters moved verbatim out of `server` (the
+  single-country toggle, data-driven choices, `?f=` restore and rewrite, the
+  trial count bar and "Include them", badges, chips, "Reset all",
+  `data_info`) and returns `filt`, the filter state, `restore()`, `reset()`,
+  a new `set_filters()` for partial updates, and the age-group, sponsor and
+  country selections. `nav_server()` owns the KPI cards, quick-start cards
+  and presets; it changes filters only through `reset()`/`set_filters()` and
+  the tab only through `go_to_tab()`, sending the same update messages in the
+  same order as before (checked call by call for every preset, KPI card,
+  reset and filter upload). The filter file Save/Load handlers stay in
+  `server`, where they were, so no observer registers ahead of the KPI,
+  preset and table-row observers it used to follow.
 - **The filter state's pure functions live in `R/filters.R` (data layer).**
   Moved verbatim out of `server`: `has_filter_values()`,
   `first_filter_value()`, `apply_trial_filters()`, `report_filter_values()`.
