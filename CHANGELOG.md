@@ -2,6 +2,11 @@
 
 ## Unreleased — dashboard refactor
 
+- **The PDF reports live in `R/reports.R`.** `reports_server()` defines
+  `dl_report` and the two comparison-report downloads, moved verbatim from
+  `server`; it gets the trial table, the filters and the Chart Builder's data
+  and chart type as arguments (read only when a report is downloaded). The
+  parameters each report is rendered with are unchanged.
 - **The sidebar lives in `R/sidebar.R`.** `sidebar_ui()` is the sidebar,
   moved verbatim (filter input ids unchanged, not namespaced; the rendered
   page is byte-identical). `filters_server()`, a plain function on the root

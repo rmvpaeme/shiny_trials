@@ -35,8 +35,8 @@ source("R/load_all.R")
 source_files(DATA_LAYER_FILES)
 
 # The app layer, after it (app.R only): the theme, palettes and chart helpers,
-# the trial-detail modal, the page's inline CSS/JS, and the sidebar (its UI, the
-# filters' server side, navigation).
+# the trial-detail modal, the page's inline CSS/JS, the sidebar (its UI, the
+# filters' server side, navigation) and the PDF reports.
 # The same scoping rule holds: what these files need is passed as arguments.
 source_files(APP_LAYER_FILES)
 
@@ -540,6 +540,8 @@ ui <- tagList(
 
 server <- function(input, output, session) {
   rv <- reactiveValues(data = trials_data)
+  # The trial table as a reactive, for the R/ server functions.
+  data <- reactive(rv$data)
 
   tc <- reactive(THEMES[[input$theme_select]])
   output$active_theme <- renderUI({
@@ -559,7 +561,7 @@ server <- function(input, output, session) {
   # the ?f= link, badges, chips and reset. Their outputs and observers
   # register here in their old order; only the single-country toggle's
   # output and observer, which came just before the theme output, now follow it.
-  filters <- filters_server(input, output, session, data = reactive(rv$data),
+  filters <- filters_server(input, output, session, data = data,
                             sponsor_aliases = SPONSOR_ALIASES,
                             substance_aliases = SUBSTANCE_ALIASES)
   filt             <- filters$filt
@@ -822,128 +824,11 @@ server <- function(input, output, session) {
       jsonlite::write_json(settings,f,auto_unbox=TRUE)
     })
 
-  output$dl_report <- downloadHandler(
-    filename = function() paste0("paediatric_trials_report_", Sys.Date(), ".pdf"),
-    content  = function(file) {
-      notif <- showNotification("Generating PDF report\u2026 this may take 20\u201330 seconds.",
-                                duration = NULL, type = "message")
-      on.exit(removeNotification(notif), add = TRUE)
-
-      tmp_data <- tempfile(fileext = ".rds")
-      saveRDS(filt(), tmp_data)
-      on.exit(unlink(tmp_data), add = TRUE)
-
-      tmp_chart <- tempfile(fileext = ".rds")
-      saveRDS(explore_data(), tmp_chart)
-      on.exit(unlink(tmp_chart), add = TRUE)
-
-      filters <- report_filter_values(isolate(filter_state_raw()))
-
-      # Ensure pdflatex is on PATH (handles TinyTeX on macOS where it isn't
-      # in the system PATH, but is a no-op on shinyapps.io / Docker where
-      # system texlive puts pdflatex in /usr/bin directly)
-      if (!nzchar(Sys.which("pdflatex"))) {
-        tl_candidates <- c(
-          path.expand("~/Library/TinyTeX/bin"),
-          path.expand("~/.TinyTeX/bin"),
-          "/opt/TinyTeX/bin"
-        )
-        for (d in tl_candidates) {
-          subs <- list.files(d, full.names = TRUE)
-          if (length(subs) > 0 && file.exists(file.path(subs[[1]], "pdflatex"))) {
-            orig_path <- Sys.getenv("PATH")
-            Sys.setenv(PATH = paste(c(subs[[1]], orig_path), collapse = ":"))
-            on.exit(Sys.setenv(PATH = orig_path), add = TRUE)
-            break
-          }
-        }
-      }
-
-      if (!nzchar(Sys.which("pdflatex"))) {
-        showNotification("pdflatex not found. Install TinyTeX or a system LaTeX distribution.",
-                         type = "error", duration = 10)
-        return()
-      }
-
-      tryCatch(
-        rmarkdown::render(
-          input       = file.path(getwd(), "rmarkdown", "report.Rmd"),
-          output_file = file,
-          params      = list(data_path = tmp_data, filters = filters,
-                             chart_data_path = tmp_chart,
-                             chart_type      = input$explore_chart_type),
-          envir       = new.env(parent = globalenv()),
-          quiet       = TRUE
-        ),
-        error = function(e) {
-          showNotification(paste("PDF generation failed:", conditionMessage(e)),
-                           type = "error", duration = 15)
-        }
-      )
-    }
-  )
-
-  make_comparison_report_handler <- function() {
-    downloadHandler(
-    filename = function() paste0("paediatric_adult_comparison_", Sys.Date(), ".pdf"),
-    content  = function(file) {
-      notif <- showNotification(
-        "Generating comparison PDF… this may take 30–45 seconds.",
-        duration = NULL, type = "message")
-      on.exit(removeNotification(notif), add = TRUE)
-
-      req(rv$data)
-      fs <- isolate(filter_state_raw())
-      df_comp <- apply_trial_filters(rv$data, fs, include_age = FALSE)
-
-      tmp_data <- tempfile(fileext = ".rds")
-      saveRDS(df_comp, tmp_data)
-      on.exit(unlink(tmp_data), add = TRUE)
-
-      filters <- report_filter_values(fs)
-
-      if(!nzchar(Sys.which("pdflatex"))){
-        tl_candidates <- c(
-          path.expand("~/Library/TinyTeX/bin"),
-          path.expand("~/.TinyTeX/bin"),
-          "/opt/TinyTeX/bin"
-        )
-        for(d in tl_candidates){
-          subs <- list.files(d, full.names=TRUE)
-          if(length(subs)>0 && file.exists(file.path(subs[[1]],"pdflatex"))){
-            orig_path <- Sys.getenv("PATH")
-            Sys.setenv(PATH=paste(c(subs[[1]],orig_path),collapse=":"))
-            on.exit(Sys.setenv(PATH=orig_path),add=TRUE)
-            break
-          }
-        }
-      }
-
-      if(!nzchar(Sys.which("pdflatex"))){
-        showNotification("pdflatex not found. Install TinyTeX or a system LaTeX distribution.",
-                         type="error", duration=10)
-        return()
-      }
-
-      tryCatch(
-        rmarkdown::render(
-          input       = file.path(getwd(), "rmarkdown", "comparison_report.Rmd"),
-          output_file = file,
-          params      = list(data_path = tmp_data, filters = filters),
-          envir       = new.env(parent = globalenv()),
-          quiet       = TRUE
-        ),
-        error = function(e) {
-          showNotification(paste("Comparison PDF failed:", conditionMessage(e)),
-                           type = "error", duration = 15)
-        }
-      )
-    }
-    )
-  }
-
-  output$dl_comparison_report <- make_comparison_report_handler()
-  output$dl_comparison_report_sidebar <- make_comparison_report_handler()
+  # The PDF reports (R/reports.R), with the Chart Builder's data and chart
+  # type. explore_data is defined further down; reports_server() only reads it
+  # when a report is downloaded.
+  reports_server(output, data = data, filters = filters, explore_data = explore_data,
+                 chart_type = reactive(input$explore_chart_type))
 
   observeEvent(input$ul_filters,{
     req(input$ul_filters)

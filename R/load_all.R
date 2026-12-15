@@ -49,7 +49,8 @@ APP_LAYER_FILES <- c(
   "R/theme.R",
   "R/trial_modal.R",
   "R/ui_assets.R",
-  "R/sidebar.R"
+  "R/sidebar.R",
+  "R/reports.R"
 )
 
 source_files <- function(files) {
