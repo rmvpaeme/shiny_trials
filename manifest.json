@@ -3658,7 +3658,7 @@
       "checksum": "4a91cf29ada08acc363b045199f58be7"
     },
     "R/load_all.R": {
-      "checksum": "6099c263c282afc8c3012ec1887b58ec"
+      "checksum": "84a1b9f8a3fe9b3cc31f2ef3c4f867ae"
     },
     "R/config.R": {
       "checksum": "37f0e13526b15c0ddd93356a89f50d8b"
@@ -3668,6 +3668,9 @@
     },
     "R/pip.R": {
       "checksum": "1fa220eb03a726cae59db9536bb6e804"
+    },
+    "R/countries.R": {
+      "checksum": "dcfbe813f45a27c83cefa0c5c5789e3c"
     },
     "config/population_by_year.csv": {
       "checksum": "317595a3c480d7a835bee9a5776fa92b"
