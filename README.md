@@ -206,8 +206,10 @@ Pipeline-specific variables are listed in each pipeline's README.
 ```text
 .
 ├── app.R                    Shiny app: UI and server; sources R/ in order
-├── R/                       Data layer: config, cache build and load, labels,
-│                            choices (load order in R/load_all.R)
+├── R/                       Data layer (config, cache build and load, labels,
+│                            choices, filter state) and app layer (theme,
+│                            trial modal, UI assets, sidebar, reports);
+│                            load order in R/load_all.R
 ├── update_data.R            Register ingestion into SQLite
 ├── rebuild_cache.R          Cache rebuild, labels, report
 ├── CHANGELOG.md             Release history
@@ -259,6 +261,9 @@ into globalenv. A function in `R/` therefore cannot see what `app.R` assigns,
 so it takes the data and alias tables as arguments. `R/_disable_autoload.R`
 stops Shiny from sourcing `R/` by itself. A new `R/` file goes into a list in
 `R/load_all.R` and into `manifest.json`, or Posit does not bundle it.
+`app.R` then loads the app layer (`source_files(APP_LAYER_FILES)`: theme and
+chart helpers, trial modal, inline CSS/JS, the sidebar with `filters_server()`
+and `nav_server()`, and `reports_server()`) under the same rule.
 
 Anything that loads the app (`app.R`, the equivalence tests,
 `tests/trial_overrides.R`) runs only through `tests/with_scratch_app.sh`: next to
