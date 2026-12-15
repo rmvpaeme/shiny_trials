@@ -37,7 +37,8 @@ DATA_LAYER_FILES <- c(
   "R/pip.R",
   "R/countries.R",
   "R/labels.R",
-  "R/choices.R"
+  "R/choices.R",
+  "R/data_prep.R"
 )
 
 # Loaded by app.R only, after the data layer.

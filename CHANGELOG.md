@@ -10,7 +10,7 @@
   (sponsor-label precedence, sponsor-type groups, per-trial overrides and
   their deny list, review queue), `R/choices.R` (filter choices, literal
   value matching, `sponsor_long()`, search aliases, Chart Builder
-  dimensions).
+  dimensions), `R/data_prep.R` (`prepare_trial_data()` and its helpers).
   Each file is in `manifest.json`; the tests that parsed or grepped `app.R`
   for these definitions read the R/ files too
   (`tests/helpers/app_defs.R::app_source_files()`), and
