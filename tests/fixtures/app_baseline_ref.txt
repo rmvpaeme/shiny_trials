@@ -1,0 +1,2 @@
+# The commit the dashboard equivalence tests (tests/app_*_equivalence.R) compare the working tree against. Its app.R, R/, curation_app/R/field_spec.R and rmarkdown/ are extracted with git archive; move the pin forward only at a phase boundary of the refactor plan, once the allowlist is empty again.
+a05357d

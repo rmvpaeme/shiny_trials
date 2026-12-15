@@ -1,0 +1,5 @@
+# Inputs that moved into a Shiny module. tests/app_outputs_equivalence.R sets
+# every fixture input by its pre-refactor id; for an id listed here the working
+# tree gets "<module>-<input>" instead. Each module created in the refactor
+# adds its inputs here in the same commit.
+input,module

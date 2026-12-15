@@ -8,6 +8,19 @@
   way). The constant now sits with the other configuration.
   `tests/app_startup_order.R` checks, without running the app, that nothing
   `app.R` executes while it is sourced uses a name assigned further down.
+- **Two tests compare the dashboard with a pinned commit before and after
+  each refactor step.** `tests/app_load_equivalence.R` runs the startup load
+  of the baseline commit (`tests/fixtures/app_baseline_ref.txt`) and of the
+  working tree on the same scratch data, in data scenarios from "no sidecar
+  files" to ledger, override and legacy-cache variants, and requires the trial
+  table, alias tables, review queue and load messages to be identical.
+  `tests/app_outputs_equivalence.R` runs both servers under
+  `shiny::testServer` for a set of filter fixtures and compares every output
+  (plotly/leaflet JSON, HTML, text downloads) and the data frames handed to
+  `DT::datatable()`. Intended differences go into
+  `tests/fixtures/app_outputs_allowlist.txt`, which fails when an entry stops
+  differing. Both run only through `tests/with_scratch_app.sh`
+  (`APP_EQUIV_SET=quick|full`).
 
 ## Unreleased — normalisation on the UGent HPC
 

@@ -1,0 +1,5 @@
+# Outputs that tests/app_outputs_equivalence.R expects to DIFFER between the
+# baseline commit (tests/fixtures/app_baseline_ref.txt) and the working tree,
+# or to exist on one side only. One bare output id per line (no module prefix),
+# '#' starts a comment. An id listed here that turns out identical in every
+# fixture fails the test, so remove it once the change is in the baseline.
