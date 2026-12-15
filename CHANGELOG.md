@@ -2,6 +2,11 @@
 
 ## Unreleased — dashboard refactor
 
+- **The page's inline CSS and JavaScript live in `R/ui_assets.R`.** The six
+  blocks the `ui` carried inline (first-paint colours, KPI and preset cards,
+  the header click handlers, the loading overlay's CSS and script, the
+  sidebar filter styles) are constants, moved verbatim; the rendered page is
+  byte-identical.
 - **The trial-detail modal lives in `R/trial_modal.R`.** Moved verbatim from
   `app.R`: `trial_detail_ct()`, `trial_value_table()`, `trial_status_table()`,
   `trial_detail_modal()` and the dashboard's field list
