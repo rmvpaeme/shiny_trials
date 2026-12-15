@@ -50,6 +50,11 @@
   load, and a restore sends each box its choices and selection in one
   update — including a sponsor that is only the second sponsor of a joint
   trial.
+- **A restored date range stays.** The default range (earliest registration
+  to today) was set by the choices observer, which ran again after a restore
+  from a link or file and overwrote the restored range. The default is now
+  set once, in the same observer as the link restore and before it; a link
+  recorded on an earlier day keeps its end date.
 - **The dashboard starts with its data again on this branch.** `SPONSOR_SEP`
   was defined below the data load that needs it, so the load failed inside its
   `tryCatch` and the app came up empty (and a cache rebuild failed the same

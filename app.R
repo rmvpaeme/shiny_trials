@@ -3913,8 +3913,15 @@ server <- function(input, output, session) {
                       choices = grp_choices,
                       selected = if (isTruthy(cur_grp) && cur_grp %in% unname(grp_choices))
                         cur_grp else "None")
-    d<-rv$data$first_registration_date[!is.na(rv$data$first_registration_date)]
-    if(length(d)>0)updateDateRangeInput(session,"date_range",start=min(d),end=Sys.Date())
+  })
+
+  # The default date range: earliest first-registration date in the data to
+  # today (2004-01-01 to today with no dates). Set at startup, by "Reset all",
+  # and compared against by the badge and the active-filter chips.
+  default_date_range <- reactive({
+    d <- rv$data$first_registration_date
+    d <- d[!is.na(d)]
+    c(if (length(d) > 0) min(d) else as.Date("2004-01-01"), Sys.Date())
   })
   
   has_filter_values <- function(x) !is.null(x) && length(x) > 0 && !all(is.na(x))
@@ -4061,6 +4068,12 @@ server <- function(input, output, session) {
   # ── URL-based state ──────────────────────────────────────────────────────
   # Restore filters from ?f= query param once data is loaded
   observeEvent(rv$data, {
+    # The default date range first, in the same observer as the restore, so
+    # a restored range always comes after it. (It used to be set by the
+    # choices observer, which re-ran after a restore and overwrote the
+    # restored range with the default.)
+    dr <- default_date_range()
+    updateDateRangeInput(session, "date_range", start = dr[1], end = dr[2])
     qs <- parseQueryString(session$clientData$url_search)
     if (!is.null(qs$f) && nzchar(qs$f)) {
       tryCatch({

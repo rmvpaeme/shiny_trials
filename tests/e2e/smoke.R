@@ -176,6 +176,19 @@ section("4. opening that ?f= link in a fresh session restores the filters", {
   check(identical(e2e_count(d2), attr(f_expected, "count")),
         sprintf("same trial count (%s vs %s)", e2e_count(d2), attr(f_expected, "count")))
   close_driver(d2)
+  # A link with a past end date (as every link recorded on an earlier day
+  # has) keeps that date: nothing resets it to today after the restore.
+  st <- f_expected; attributes(st) <- attributes(st)["names"]
+  st$date_range <- c("2012-03-01", "2019-06-30")
+  enc <- base64enc::base64encode(charToRaw(as.character(jsonlite::toJSON(st, auto_unbox = TRUE))))
+  d4 <- new_driver(paste0(app$url, "/?f=", enc))
+  Sys.sleep(DEBOUNCE_WAIT); e2e_idle(d4)
+  got <- norm_val(d4$get_value(input = "date_range"))
+  check(identical(got, c("2012-03-01", "2019-06-30")),
+        sprintf("a link's past date range survives the restore (got %s)", paste(got, collapse = " to ")))
+  check(setequal(norm_val(d4$get_value(input = "sponsor_filter")), c("GSK", "Novartis")),
+        "... together with its sponsors")
+  close_driver(d4)
 })
 
 # ── 5 ─────────────────────────────────────────────────────────────────────────
@@ -339,8 +352,10 @@ section("10. recorded ?f= fixtures", {
           sprintf("%s: ?f= string and saved JSON hold the same state", nm))
     dr <- new_driver(paste0(app$url, "/", s))
     Sys.sleep(DEBOUNCE_WAIT); e2e_idle(dr)
-    # date_range on its own line: the recorded end date is the recording day,
-    # so a date-restore defect would otherwise drown every other key's result.
+    # date_range on its own line, so a date-restore defect does not drown
+    # every other key's result. A fixture recorded with the default range
+    # stores the recording day as its end date; an old link restores that as
+    # an explicit end date (not today's), so this keeps passing on later days.
     bad <- input_mismatches(dr, want)
     bad_date <- grep("^date_range:", bad, value = TRUE)
     bad <- setdiff(bad, bad_date)
