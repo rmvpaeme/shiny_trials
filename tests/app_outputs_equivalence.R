@@ -111,7 +111,14 @@ for (fx in intersect(names(base), names(work))) {
         if (length(differ) - length(bad)) sprintf(" (+%d allowlisted that differ)", length(differ) - length(bad)) else ""))
   for (id in bad) cat(sprintf("          %s: %s\n", id, describe_diff(b[[id]], w[[id]])))
 
-  # Tables credited to an allowlisted output are left out on both sides.
+  # Tables credited to an allowlisted output are left out on both sides. A
+  # DT output's own JSON can be identical while its table differs, so a
+  # differing table also counts as that allowlisted output differing.
+  tab_keys <- function(tabs, id)
+    sort(unname(vapply(Filter(function(t) identical(t$output, id), tabs), table_key, character(1))))
+  for (id in allow)
+    if (!identical(tab_keys(base[[fx]]$tables, id), tab_keys(work[[fx]]$tables, id)))
+      allow_hit <- c(allow_hit, id)
   keep <- function(tabs) Filter(function(t) !(t$output %in% allow), tabs)
   tb <- keep(base[[fx]]$tables); tw <- keep(work[[fx]]$tables)
   kb <- sort(vapply(tb, table_key, character(1))); kw <- sort(vapply(tw, table_key, character(1)))

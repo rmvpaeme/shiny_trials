@@ -377,6 +377,25 @@ THEMES <- list(
     spinner="#81A1C1")
 )
 
+# Sponsor-type colours (see sponsor_type_group() / sponsor_type_label()).
+# Groups: three clearly distinct colours, Unknown a neutral grey. `values`
+# adds a grey for any value outside the palette so plotly never runs short.
+SPONSOR_TYPE_GREY <- "#A3A8B0"
+sponsor_group_cols <- function(t, values = NULL) {
+  pal <- c("Industry" = t$orange, "Non-commercial" = t$frost3, "Unknown" = SPONSOR_TYPE_GREY)
+  extra <- setdiff(unique(as.character(values[!is.na(values)])), names(pal))
+  c(pal, setNames(rep(SPONSOR_TYPE_GREY, length(extra)), extra))
+}
+# The ten pipeline types, keyed by sponsor_type_label().
+sponsor_type_label_cols <- function(t, values = NULL) {
+  pal <- c("Industry" = t$orange, "Hospital" = t$frost3, "Academic" = t$frost1,
+           "Cooperative group" = t$green, "Foundation" = t$purple,
+           "Public body" = t$yellow, "Individual" = t$red, "Network" = t$frost0,
+           "Charity" = "#7B6A94", "Unknown" = SPONSOR_TYPE_GREY)
+  extra <- setdiff(unique(as.character(values[!is.na(values)])), names(pal))
+  c(pal, setNames(rep(SPONSOR_TYPE_GREY, length(extra)), extra))
+}
+
 # ── fresh AdminLTE themes ───────────────────────────────────────────────────
 # Written once at startup into www/; served as static linked stylesheets.
 # fresh compiles AdminLTE SASS variables so box headers, sidebar, body colours
@@ -952,6 +971,43 @@ attach_sponsor_labels <- function(d, data_dir) {
   message(sprintf("Applied human curation: %d decision(s), %d trial row(s)",
                   nrow(human), sum(!is.na(d$human_action))))
   d
+}
+
+# ── Sponsor type: groups for the charts, readable labels for tables ─────────
+# sponsor_type holds the sponsor pipeline's lowercase entity type (industry,
+# hospital, academic, cooperative_group, foundation, public_body, individual,
+# network, charity, unknown), NA or "" — and a legacy cache has title-case
+# "Academic"/"Industry". The value itself is never rewritten (downloads keep
+# it); charts and tables map it through these two functions.
+SPONSOR_TYPE_LABELS <- c(
+  industry = "Industry", hospital = "Hospital", academic = "Academic",
+  cooperative_group = "Cooperative group", foundation = "Foundation",
+  public_body = "Public body", individual = "Individual", network = "Network",
+  charity = "Charity", unknown = "Unknown")
+SPONSOR_TYPE_GROUPS <- c("Industry", "Non-commercial", "Unknown")
+
+# Industry / Non-commercial / Unknown. Case-insensitive; missing, blank and
+# "unknown" are Unknown; every other type (legacy "Academic" too) is
+# Non-commercial.
+sponsor_type_group <- function(x) {
+  k <- tolower(trimws(as.character(x)))
+  out <- rep("Non-commercial", length(k))
+  out[!is.na(k) & k == "industry"] <- "Industry"
+  out[is.na(k) | k %in% c("", "unknown")] <- "Unknown"
+  out
+}
+
+# "cooperative_group" -> "Cooperative group"; NA / "" -> "Unknown"; a value
+# outside the ten known types passes through with its first letter capitalised.
+sponsor_type_label <- function(x) {
+  raw <- trimws(as.character(x))
+  k <- tolower(raw)
+  out <- unname(SPONSOR_TYPE_LABELS[k])
+  other <- is.na(out) & !is.na(k) & k != ""
+  out[other] <- paste0(toupper(substr(raw[other], 1, 1)),
+                       substr(gsub("_", " ", raw[other]), 2, nchar(raw[other])))
+  out[is.na(out)] <- "Unknown"
+  out
 }
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -3441,7 +3497,7 @@ ui <- tagList(
                                       withSpinner(plotlyOutput("plot_general_trials_year",height="340px"),type=6))),
                                 fluidRow(class = "general-stat-split-row",
                                   box(title="Completion Rate by Sponsor Type",status="warning",solidHeader=TRUE,width=6,height=460,
-                                      p(em("% completed per authorization year, split by Academic vs Industry sponsor."),
+                                      p(em("% completed per authorization year, split by Industry, Non-commercial and Unknown sponsor type."),
                                         style="font-size:11px;opacity:0.7;margin-bottom:6px;"),
                                       withSpinner(plotlyOutput("plot_completion_sponsor",height="370px"),type=6)),
                                   box(title="Completion Rate by Authorization Cohort",status="info",solidHeader=TRUE,width=6,height=460,
@@ -4472,7 +4528,8 @@ server <- function(input, output, session) {
   output$trials_table <- DT::renderDataTable({
     req(rv$data)
     df<-filt()%>%
-      mutate(`CT Number`=case_when(
+      mutate(sponsor_type=sponsor_type_label(sponsor_type),
+             `CT Number`=case_when(
         register=="EUCTR"~paste0('<a href="https://www.clinicaltrialsregister.eu/ctr-search/trial/',CT_number,'/',str_extract(`_id`,"[A-Z]{2,3}$"),'" target="_blank">',CT_number,'</a>'),
         register=="CTIS" ~{ct1=str_trim(str_split_fixed(CT_number," / ",2)[,1]);paste0('<a href="https://euclinicaltrials.eu/ctis-public/view/',ct1,'" target="_blank">',ct1,'</a>')},
         TRUE~CT_number))%>%
@@ -5018,17 +5075,17 @@ server <- function(input, output, session) {
 
   output$plot_phase_sponsor <- renderPlotly({
     df <- filt() %>%
-      filter(!is.na(phase) & nzchar(str_trim(phase)), !is.na(sponsor_type)) %>%
+      filter(!is.na(phase) & nzchar(str_trim(phase))) %>%
+      mutate(sponsor_type = factor(sponsor_type_group(sponsor_type), levels = SPONSOR_TYPE_GROUPS)) %>%
       separate_rows(phase, sep = " / ") %>%
       mutate(phase = str_trim(phase)) %>%
       filter(nzchar(phase)) %>%
       count(phase, sponsor_type) %>%
       mutate(phase = factor(phase, levels = c("Phase I","Phase II","Phase III","Phase IV")))
     validate(need(nrow(df) > 0, "No phase / sponsor type data available."))
-    t <- tc()
-    pal <- c("Academic" = t$frost1, "Industry" = t$orange)
+    pal <- sponsor_group_cols(tc())
     plot_ly(df, x = ~phase, y = ~n, color = ~sponsor_type, colors = pal, type = "bar",
-            customdata = ~sponsor_type,
+            customdata = ~as.character(sponsor_type),
             hovertemplate = "%{customdata}: %{y} trials<extra></extra>") %>%
       plt_layout(barmode = "stack",
                  xaxis = list(title = "Trial Phase"),
@@ -5069,8 +5126,9 @@ server <- function(input, output, session) {
 
   output$plot_completion_sponsor <- renderPlotly({
     df <- filt() %>%
-      filter(!is.na(decision_date), !is.na(status), !is.na(sponsor_type)) %>%
-      mutate(auth_year = year(decision_date)) %>%
+      filter(!is.na(decision_date), !is.na(status)) %>%
+      mutate(auth_year = year(decision_date),
+             sponsor_type = factor(sponsor_type_group(sponsor_type), levels = SPONSOR_TYPE_GROUPS)) %>%
       filter(auth_year >= 2004, auth_year < year(Sys.Date())) %>%
       group_by(auth_year, sponsor_type) %>%
       summarise(n_total = n(),
@@ -5082,8 +5140,7 @@ server <- function(input, output, session) {
       title = list(text = "No data for current filters", font = list(size = 14, color = "#888")),
       annotations = list(text = "Adjust the sidebar filters to see data here.",
                          showarrow = FALSE, font = list(size = 12, color = "#aaa"))))
-    t <- tc()
-    pal <- c("Academic" = t$frost1, "Industry" = t$orange)
+    pal <- sponsor_group_cols(tc())
     plot_ly(df, x = ~auth_year, y = ~pct_completed,
             color = ~sponsor_type, colors = pal,
             type = "scatter", mode = "lines+markers",
@@ -5237,9 +5294,9 @@ server <- function(input, output, session) {
   output$plot_decision_time_sponsor <- renderPlotly({
     base <- filt() %>%
       filter(!is.na(days_to_decision), is.finite(days_to_decision),
-             days_to_decision >= 0, days_to_decision < 3650,
-             !is.na(sponsor_type)) %>%
-      mutate(log_days = log10(pmax(days_to_decision, 1)))
+             days_to_decision >= 0, days_to_decision < 3650) %>%
+      mutate(log_days = log10(pmax(days_to_decision, 1)),
+             sponsor_type = factor(sponsor_type_group(sponsor_type), levels = SPONSOR_TYPE_GROUPS))
     if (nrow(base) == 0) return(plotly_empty() %>% layout(
       title = list(text = "No data for current filters", font = list(size = 14, color = "#888")),
       annotations = list(text = "Adjust the sidebar filters to see data here.",
@@ -5306,16 +5363,20 @@ server <- function(input, output, session) {
       group_by(sponsor_label) %>%
       summarise(
         n = n(),
+        # Grouped first, so 2 academic + 2 hospital + 3 industry trials make a
+        # Non-commercial sponsor (4 vs 3). Ties go to the first group in
+        # SPONSOR_TYPE_GROUPS order.
         sponsor_type = {
-          tbl <- sort(table(coalesce(sponsor_type, "Unknown")), decreasing = TRUE)
-          names(tbl)[1]
+          tbl <- table(factor(sponsor_type_group(sponsor_type), levels = SPONSOR_TYPE_GROUPS))
+          names(tbl)[which.max(tbl)]
         },
         .groups = "drop"
       ) %>%
       arrange(desc(n)) %>%
       slice_head(n = input$top_n_sponsor) %>%
       mutate(sponsor_label = factor(sponsor_label, levels = rev(sponsor_label)))
-    pal <- c(Academic = t$frost1, Industry = t$orange, Unknown = t$fg)
+    sp$sponsor_type <- factor(sp$sponsor_type, levels = intersect(SPONSOR_TYPE_GROUPS, sp$sponsor_type))
+    pal <- sponsor_group_cols(t)
     plot_ly(sp, x = ~n, y = ~sponsor_label, color = ~sponsor_type, colors = pal,
             type = "bar", orientation = "h",
             customdata = ~paste0(sponsor_label, "<br>", n, " trial(s) — ", sponsor_type),
@@ -6119,7 +6180,7 @@ server <- function(input, output, session) {
     req(length(input$country_filter) >= 2)
     use_pct <- isTRUE(input$country_compare_pct == "pct")
     df <- cc_data() %>%
-      filter(!is.na(sponsor_type)) %>%
+      mutate(sponsor_type = factor(sponsor_type_group(sponsor_type), levels = SPONSOR_TYPE_GROUPS)) %>%
       count(Member_state, sponsor_type) %>%
       group_by(Member_state) %>%
       mutate(pct = round(n / sum(n) * 100, 1)) %>%
@@ -6128,8 +6189,7 @@ server <- function(input, output, session) {
     y_col <- if (use_pct) ~pct else ~n
     y_lbl <- if (use_pct) "% of Trials" else "Trials"
     txt   <- if (use_pct) ~paste0(pct, "%") else ~as.character(n)
-    t <- tc()
-    stype_pal <- c("Academic" = t$frost1, "Industry" = t$orange)
+    stype_pal <- sponsor_group_cols(tc())
     plot_ly(df, x = ~Member_state, y = y_col, color = ~sponsor_type, colors = stype_pal,
             type = "bar", hoverinfo = "x+y+name") %>%
       plt_layout(barmode = if (use_pct) "stack" else "group",
@@ -6530,10 +6590,14 @@ server <- function(input, output, session) {
     if (!"participants_planned" %in% names(df)) df$participants_planned <- NA_real_
     if (!"trial_duration_days" %in% names(df)) df$trial_duration_days <- NA_real_
     if (!"decision_date_spread_days" %in% names(df)) df$decision_date_spread_days <- NA_real_
+    if (!"sponsor_type" %in% names(df)) df$sponsor_type <- NA_character_
 
     df %>%
       mutate(
         analysis_register = coalesce(analysis_register, register),
+        # Readable labels for the ten pipeline types ("Cooperative group");
+        # missing becomes "Unknown".
+        sponsor_type = sponsor_type_label(sponsor_type),
         has_results_label = case_when(
           has_results == TRUE ~ "Results reported",
           has_results == FALSE ~ "No results reported",
@@ -6758,7 +6822,7 @@ server <- function(input, output, session) {
     }
 
     groups <- sort(unique(d$grp_val))
-    pal    <- setNames(
+    pal    <- if (grp == "sponsor_type") sponsor_type_label_cols(t, groups)[as.character(groups)] else setNames(
       colorRampPalette(c(t$frost1, t$frost3, t$orange, t$green, t$purple, t$red, t$yellow))(length(groups)),
       groups)
 
@@ -6881,12 +6945,13 @@ server <- function(input, output, session) {
     n_posted <- if (has_res) sum(df$has_results, na.rm = TRUE) else NA_integer_
     # sponsor_type is the pipeline's lowercase entity type (industry, hospital,
     # academic, cooperative_group, ...), attached by attach_sponsor_labels().
-    # The two cards split it commercial vs non-commercial; the old comparison
-    # against "Academic"/"Industry" matched nothing and always showed 0.
+    # The two cards split it commercial vs non-commercial with
+    # sponsor_type_group() (case-insensitive, so a legacy title-case cache
+    # counts too); the Unknown group is in neither card.
     # Denominators are completed trials of that kind, not all filtered trials.
-    known  <- !is.na(df$sponsor_type) & !df$sponsor_type %in% c("", "unknown")
-    d_acad <- if (has_res) df[known & df$sponsor_type != "industry", , drop = FALSE] else NULL
-    d_ind  <- if (has_res) df[known & df$sponsor_type == "industry", , drop = FALSE] else NULL
+    grp    <- sponsor_type_group(df$sponsor_type)
+    d_acad <- if (has_res) df[grp == "Non-commercial", , drop = FALSE] else NULL
+    d_ind  <- if (has_res) df[grp == "Industry", , drop = FALSE] else NULL
     n_acad       <- if (has_res) sum(!d_acad$has_results, na.rm = TRUE) else NA_integer_
     n_acad_total <- if (has_res) nrow(d_acad) else NA_integer_
     n_ind        <- if (has_res) sum(!d_ind$has_results,  na.rm = TRUE) else NA_integer_
@@ -6949,7 +7014,7 @@ server <- function(input, output, session) {
 
   output$plot_results_by_sponsor <- renderPlotly({
     df <- compliance_base() %>%
-      filter(!is.na(sponsor_type)) %>%
+      mutate(sponsor_type = factor(sponsor_type_group(sponsor_type), levels = SPONSOR_TYPE_GROUPS)) %>%
       { if ("has_results" %in% names(.))
           mutate(., results_status = ifelse(has_results, "Results reported", "No results reported"))
         else
@@ -7017,7 +7082,8 @@ server <- function(input, output, session) {
           register == "CTIS" ~ { ct1 <- str_trim(str_split_fixed(CT_number, " / ", 2)[, 1]);
             paste0('<a href="https://euclinicaltrials.eu/ctis-public/view/', ct1,
                    '" target="_blank">', ct1, '</a>') },
-          TRUE ~ CT_number)) %>%
+          TRUE ~ CT_number),
+        sponsor_type = sponsor_type_label(sponsor_type)) %>%
       select(`CT Number`, register, Full_title, sponsor_label, sponsor_type,
              MEDDRA_organ_class, decision_date) %>%
       rename(Register = register, Title = Full_title,
@@ -7055,7 +7121,8 @@ server <- function(input, output, session) {
           register == "CTIS" ~ { ct1 <- str_trim(str_split_fixed(CT_number, " / ", 2)[, 1]);
             paste0('<a href="https://euclinicaltrials.eu/ctis-public/view/', ct1,
                    '" target="_blank">', ct1, '</a>') },
-          TRUE ~ CT_number)) %>%
+          TRUE ~ CT_number),
+        sponsor_type = sponsor_type_label(sponsor_type)) %>%
       select(`CT Number`, register, Full_title, sponsor_label, sponsor_type,
              MEDDRA_organ_class, decision_date) %>%
       rename(Register = register, Title = Full_title,

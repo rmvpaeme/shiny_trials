@@ -17,3 +17,20 @@ plot_substance_condition
 plot_timeline_q
 plot_sponsor_top
 plot_sponsor
+
+# Fix A (sponsor types): the six sponsor-type charts show Industry /
+# Non-commercial / Unknown; the Data Explorer and compliance tables show
+# readable labels for the ten pipeline types, as does Chart Builder when
+# sponsor_type is an axis or the grouping.
+plot_phase_sponsor
+plot_completion_sponsor
+plot_decision_time_sponsor
+plot_cc_sponsor_type
+plot_results_by_sponsor
+plot_top_sponsors
+trials_table
+table_results_posted
+table_overdue
+plot_explore
+table_explore
+stats_explore

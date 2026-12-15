@@ -2,6 +2,21 @@
 
 ## Unreleased — dashboard refactor
 
+- **Sponsor-type charts show Industry / Non-commercial / Unknown.**
+  `sponsor_type` holds the sponsor pipeline's ten lowercase types (plus
+  missing, and title-case "Academic"/"Industry" in a legacy cache), but six
+  charts assumed the two title-case values: palettes matched nothing, bars
+  were empty and legends listed raw types. `sponsor_type_group()`
+  (case-insensitive; `industry` → Industry; missing, blank and `unknown` →
+  Unknown; anything else → Non-commercial) now feeds Trial Phase, Completion
+  Rate and Days to Decision by Sponsor Type, the Country Comparison sponsor
+  chart, Result Reporting by Sponsor Type and Top Sponsors. Missing types are
+  no longer dropped from those charts but shown as Unknown, and Top Sponsors
+  takes each sponsor's most common group (it used a colour that did not
+  exist for Unknown). Chart Builder, the Data Explorer and the compliance
+  tables show readable labels for the ten types ("Cooperative group");
+  every download keeps the raw value. The compliance KPI cards use the same
+  rule. `tests/sponsor_type.R`.
 - **The dashboard starts with its data again on this branch.** `SPONSOR_SEP`
   was defined below the data load that needs it, so the load failed inside its
   `tryCatch` and the app came up empty (and a cache rebuild failed the same
