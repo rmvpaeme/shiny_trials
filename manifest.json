@@ -3658,7 +3658,7 @@
       "checksum": "4a91cf29ada08acc363b045199f58be7"
     },
     "R/load_all.R": {
-      "checksum": "81c0d3ee51b9ee10252f80e646c5fcfa"
+      "checksum": "af9a7409a9a1db13018f0bdbd327b93c"
     },
     "R/config.R": {
       "checksum": "37f0e13526b15c0ddd93356a89f50d8b"
@@ -3713,6 +3713,9 @@
     },
     "R/mod_geography.R": {
       "checksum": "f14028ad523aeb9cb24f053bdb4abb09"
+    },
+    "R/mod_phase.R": {
+      "checksum": "91a0b62ed494755697db5efe40db498f"
     },
     "config/population_by_year.csv": {
       "checksum": "317595a3c480d7a835bee9a5776fa92b"

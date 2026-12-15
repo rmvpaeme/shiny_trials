@@ -2,6 +2,9 @@
 
 ## Unreleased — dashboard refactor
 
+- **The Phase Analytics tab is a Shiny module, `R/mod_phase.R`.**
+  `phase_ui()` / `phase_server(id, filt, th)`, moved verbatim; its four plots
+  are now `phase-plot_phase` etc.
 - **The Geography tab is a Shiny module, `R/mod_geography.R`.**
   `geography_ui()` / `geography_server(id, filt, th)`, moved verbatim; its
   plots are now `geography-plot_country` and `geography-plot_country_cooccur`.

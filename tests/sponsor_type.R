@@ -84,14 +84,22 @@ check(all(c("Industry", "Non-commercial", "Unknown", "Odd") %in% names(app$spons
       "a value outside the palette still gets a colour")
 
 # ── the source ────────────────────────────────────────────────────────────────
-cat("app.R source\n")
-src <- readLines("app.R", warn = FALSE)
+# app.R and the R/ files it loads: the tabs' outputs move into R/mod_*.R.
+cat("app.R and R/ source\n")
+srcs <- lapply(app_source_files(), readLines, warn = FALSE)
+src <- unlist(srcs)
+# The output's definition, up to the next output in the same file.
 block <- function(id) {
-  i <- grep(sprintf("^\\s*output\\$%s\\s*<-", id), src)
-  if (length(i) != 1) return(NA_character_)
-  nxt <- grep("^\\s*output\\$[A-Za-z0-9_]+\\s*<-", src)
-  end <- min(c(nxt[nxt > i], length(src) + 1)) - 1
-  paste(src[i:end], collapse = "\n")
+  hits <- character()
+  for (s in srcs) {
+    i <- grep(sprintf("^\\s*output\\$%s\\s*<-", id), s)
+    if (!length(i)) next
+    if (length(i) > 1) return(NA_character_)
+    nxt <- grep("^\\s*output\\$[A-Za-z0-9_]+\\s*<-", s)
+    end <- min(c(nxt[nxt > i], length(s) + 1)) - 1
+    hits <- c(hits, paste(s[i:end], collapse = "\n"))
+  }
+  if (length(hits) != 1) NA_character_ else hits
 }
 for (id in c("plot_phase_sponsor", "plot_completion_sponsor", "plot_decision_time_sponsor",
              "plot_cc_sponsor_type", "plot_results_by_sponsor", "plot_top_sponsors")) {
