@@ -2,6 +2,14 @@
 
 ## Unreleased — dashboard refactor
 
+- **`rebuild_cache.R` no longer sources `app.R`.** It attaches ctrdata,
+  dplyr, tidyr, stringr and lubridate, loads the data layer
+  (`source_files(DATA_LAYER_FILES)`) and runs `load_trial_data()` in the
+  same `tryCatch`, so the nightly no longer loads Shiny, plotly and leaflet
+  or builds the UI and server. The decision tree (current cache, stale cache
+  without a database, rebuild, no data) and every file written are
+  unchanged; the nightly log loses the review-queue and alias-count lines,
+  which only the app needs.
 - **The data layer lives in `R/`, moved verbatim.** `R/config.R` (paths,
   status choices, `DATA_PROCESSING_VERSION`, `SPONSOR_SEP`, the field spec),
   `R/meddra.R` (CTIS organ-class lookup, MedDRA term cleaning), `R/pip.R`

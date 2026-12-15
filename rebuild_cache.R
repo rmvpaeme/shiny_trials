@@ -4,11 +4,24 @@
 
 message("=== Rebuilding RDS cache ===")
 
-# Source app.R to load all data-prep functions and trigger cache rebuild.
-# After update_data.R runs, the SQLite DB is newer than the cache, so
-# load_trial_data() will automatically rebuild and save the .rds file.
+# Load the dashboard's data layer (R/, listed in R/load_all.R) and run the trial
+# load. After update_data.R runs, the SQLite DB is newer than the cache, so
+# load_trial_data() rebuilds and saves the .rds file; with a current cache it
+# just reads it, and with no database it serves the stale cache. The data layer
+# needs no Shiny: this script used to source app.R for these functions, which
+# also loaded Shiny, plotly and leaflet and built the whole UI and server.
 try(setwd("/shiny_trials/shiny_trials"), silent = TRUE)
-source("app.R")
+suppressPackageStartupMessages({
+  library(ctrdata)
+  library(dplyr)
+  library(tidyr)
+  library(stringr)
+  library(lubridate)
+})
+source("R/load_all.R")
+source_files(DATA_LAYER_FILES)
+trials_data <- tryCatch(load_trial_data(),
+                        error = function(e) { message("Data load error: ", e$message); NULL })
 
 rscript_bin <- function() {
   bin <- file.path(R.home("bin"), "Rscript")
@@ -204,7 +217,7 @@ tryCatch({
                                     substance_label = readr::col_character()))
     d <- dplyr::left_join(d, sub_labels, by = "_id")
   }
-  # Use app.R's own precedence rather than a second copy of it.
+  # Use the app's own precedence (R/labels.R) rather than a second copy of it.
   #
   # This block used to re-derive sponsor_label as coalesce(sponsor_clean,
   # sponsor_name), which is attach_sponsor_labels() minus the human-curation
