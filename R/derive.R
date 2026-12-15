@@ -2,8 +2,8 @@
 #
 # Pure functions: vectors in, vectors out, no database and no globals, so
 # tests/derive.R can check them without sourcing app.R (which would load or
-# rebuild the cache). app.R sources this file; Shiny would also auto-load it
-# from R/, which is harmless because nothing here has side effects.
+# rebuild the cache). app.R and rebuild_cache.R load it through R/load_all.R
+# (DATA_LAYER_FILES); Shiny does not auto-load R/ (R/_disable_autoload.R).
 #
 # Each function exists because the two registers state the same thing in
 # different ways, and one definition has to hold across both. See

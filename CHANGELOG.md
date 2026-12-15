@@ -2,6 +2,8 @@
 
 ## Unreleased — dashboard refactor
 
+- **`R/derive.R`'s header says how it is loaded:** through `R/load_all.R`
+  (`DATA_LAYER_FILES`), not by Shiny's auto-loading, which is off. Comment only.
 - **Docs follow the data layer.** `README.md`: `R/` in the repository map,
   `rebuild_cache.R` building through the data layer, how `R/load_all.R`
   loads it, and the new tests; `app.R`'s comment at the source loop lists
