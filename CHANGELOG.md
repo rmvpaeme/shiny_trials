@@ -2,6 +2,16 @@
 
 ## Unreleased — dashboard refactor
 
+- **The theme lives in `R/theme.R`, the first app-layer file.** Moved
+  verbatim from `app.R`: the palette (`THEMES`), the fresh AdminLTE theme and
+  supplement CSS, the sponsor-type palettes, `map_legend_bins()` and
+  `plt_layout_args()`. New wrappers around code that sat inside `server`:
+  `active_theme_ui()` (what `output$active_theme` renders) and
+  `chart_helpers(tc)`, which builds the per-theme plot helpers
+  (`plt_layout`, `provisional_shape`/`_note`, status/register/phase palettes)
+  as one list that Phase 4 modules receive as `th`. `app.R` loads
+  `APP_LAYER_FILES` after the data layer. `tests/app_deploy_scope.R` now also
+  fails an R/ function that reads a name assigned inside `server()`.
 - **`R/derive.R`'s header says how it is loaded:** through `R/load_all.R`
   (`DATA_LAYER_FILES`), not by Shiny's auto-loading, which is off. Comment only.
 - **Docs follow the data layer.** `README.md`: `R/` in the repository map,

@@ -2,12 +2,12 @@
 #
 #   Rscript tests/plt_layout.R
 #
-# plt_layout() (in app.R's server) passed the theme's xaxis/yaxis/legend to
+# plt_layout() (then in app.R's server, now chart_helpers() in R/theme.R) passed the theme's xaxis/yaxis/legend to
 # plotly::layout() together with the caller's; plotly keeps the first of two
 # same-named arguments, so every axis title, dtick, tickformat, range and
 # legend position given by a chart was silently dropped. plt_layout_args()
-# now merges the caller's lists over the theme's. Evaluated from app.R
-# without sourcing it.
+# now merges the caller's lists over the theme's. Evaluated from R/theme.R
+# (tests/helpers/app_defs.R) without sourcing the app.
 #
 # Exit 0 = pass, 1 = fail.
 

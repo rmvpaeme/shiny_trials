@@ -39,6 +39,15 @@ top_names <- function(f) unique(stats::na.omit(vapply(as.list(parse(f, keep.sour
                                                       assigned_name, character(1))))
 app_names <- top_names("app.R")
 r_names   <- unique(unlist(lapply(r_files, top_names)))
+# The names server() assigns at its own top level (rv, filt, tc, the chart
+# helpers, ...). An app-layer function that reads one of them as a global
+# (instead of receiving it as an argument) fails the same way on the server.
+server_names <- local({
+  srv <- Filter(function(e) identical(assigned_name(e), "server"), as.list(parse("app.R", keep.source = FALSE)))
+  body <- if (length(srv)) srv[[1]][[3]][[3]] else NULL
+  if (is.call(body) && identical(body[[1]], as.name("{")))
+    unique(stats::na.omit(vapply(as.list(body)[-1], assigned_name, character(1)))) else character()
+})
 
 cat("1. one load path\n")
 check(file.exists("R/_disable_autoload.R"),
@@ -66,13 +75,17 @@ for (f in r_files) {
   for (e in as.list(parse(f, keep.source = FALSE))) {
     nm <- assigned_name(e)
     if (is.na(nm)) next
+    # findGlobals() also walks the functions and reactives defined inside a
+    # definition's body (closures in chart_helpers(), observers in a
+    # *_server() function), so their free names are checked too.
     g <- codetools::findGlobals(eval(call("function", NULL, e[[3]]), baseenv()), merge = TRUE)
-    hit <- setdiff(intersect(g, app_names), r_names)
+    hit <- setdiff(intersect(g, c(app_names, server_names)), r_names)
     if (length(hit)) orphans <- c(orphans, sprintf("%s: %s reads %s", f, nm, paste(hit, collapse = ", ")))
   }
 }
 if (length(orphans)) cat(paste0("        ", orphans, "\n"), sep = "")
-check(!length(orphans), "every name an R/ definition reads is defined in R/ or comes from a package")
+check(length(server_names) > 0, sprintf("server()'s own assignments are found (%d names)", length(server_names)))
+check(!length(orphans), "every name an R/ definition reads is defined in R/ or comes from a package (not by app.R or server())")
 # The same, by name, for the startup state, whether or not app.R assigns it
 # under that name at the moment (a local variable of that name is fine).
 state <- c("trials_data", "SPONSOR_ALIASES", "SUBSTANCE_ALIASES", "APP_STATE", "sponsor_review_queue")

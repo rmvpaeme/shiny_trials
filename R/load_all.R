@@ -44,7 +44,9 @@ DATA_LAYER_FILES <- c(
 )
 
 # Loaded by app.R only, after the data layer.
-APP_LAYER_FILES <- character()
+APP_LAYER_FILES <- c(
+  "R/theme.R"
+)
 
 source_files <- function(files) {
   for (f in files) source(f)

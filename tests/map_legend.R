@@ -5,8 +5,8 @@
 # leaflet's continuous legend right-aligns its labels with widths measured
 # in the page font before the legend gets its own (wider) font, so on the
 # dashboard "1,000" slid over its tick mark and read "-1,000". The map now
-# draws a binned legend from map_legend_bins(). Evaluated from app.R without
-# sourcing it.
+# draws a binned legend from map_legend_bins() (R/theme.R), evaluated without
+# sourcing the app; the addLegend() call is checked in app.R.
 #
 # Exit 0 = pass, 1 = fail.
 
