@@ -2,6 +2,14 @@
 
 ## Unreleased — dashboard refactor
 
+- **The startup load is one function, and its results are passed, not
+  read as globals.** `load_app_state()` runs the trial load, the review
+  queue and the two alias tables with the same messages and fallbacks, and
+  returns them as a list. `chart_dimension_choices()`,
+  `sponsor_filter_choices()` and `substance_filter_choices()` take the data
+  and the alias lookup as required arguments instead of defaulting to
+  `trials_data` / `SPONSOR_ALIASES` / `SUBSTANCE_ALIASES`, which a function
+  sourced from `R/` could not see.
 - **R/ files load in one order, through one path.** `R/load_all.R` lists
   the data-layer files (`DATA_LAYER_FILES`) and the app-layer files
   (`APP_LAYER_FILES`, empty for now) and loads them with plain `source()`

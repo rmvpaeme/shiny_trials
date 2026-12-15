@@ -2588,19 +2588,6 @@ load_trial_data <- function(force_rebuild = FALSE) {
   saveRDS(d, CACHE_PATH); return(d)
 }
 
-trials_data <- tryCatch(load_trial_data(),
-                        error = function(e) { message("Data load error: ", e$message); NULL })
-
-# Sponsors the pipeline was not confident about. NULL when the queue is absent,
-# so every consumer must tolerate that. These are proposals awaiting a human,
-# not decisions: nothing here changes a displayed label until it is curated and
-# lands in the review ledger, at which point attach_sponsor_labels() picks it up.
-sponsor_review_queue <- load_sponsor_review_queue()
-if (!is.null(sponsor_review_queue)) {
-  message(sprintf("Sponsor review queue: %d row(s) awaiting curation",
-                  nrow(sponsor_review_queue)))
-}
-
 extract_choices <- function(x, sep = " / ") {
   v <- unlist(str_split(x[!is.na(x)], fixed(sep)))
   v <- str_trim(v); sort(unique(v[v != "" & !is.na(v)]))
@@ -2730,18 +2717,51 @@ build_sponsor_alias_lookup <- function(d) {
   build_alias_lookup(str_trim(unlist(lab)), unlist(raw))
 }
 
-SUBSTANCE_ALIASES <- tryCatch(build_substance_alias_lookup(),
+# ══════════════════════════════════════════════════════════════════════════════
+# STARTUP LOAD — the trial table, the review queue and the two alias tables
+# ══════════════════════════════════════════════════════════════════════════════
+#
+# Everything the app reads once per process, returned as one list instead of
+# assigned as globals: a function sourced from R/ lives in globalenv and cannot
+# see what app.R assigns at its top level (see R/load_all.R), so whoever needs
+# these values gets them passed in. The messages, their order and the
+# tryCatch fallbacks are the ones the startup load has always had.
+load_app_state <- function() {
+  trials_data <- tryCatch(load_trial_data(),
+                          error = function(e) { message("Data load error: ", e$message); NULL })
+
+  # Sponsors the pipeline was not confident about. NULL when the queue is absent,
+  # so every consumer must tolerate that. These are proposals awaiting a human,
+  # not decisions: nothing here changes a displayed label until it is curated and
+  # lands in the review ledger, at which point attach_sponsor_labels() picks it up.
+  sponsor_review_queue <- load_sponsor_review_queue()
+  if (!is.null(sponsor_review_queue)) {
+    message(sprintf("Sponsor review queue: %d row(s) awaiting curation",
+                    nrow(sponsor_review_queue)))
+  }
+
+  substance_aliases <- tryCatch(build_substance_alias_lookup(),
+                                error = function(e) {
+                                  message("Substance alias build failed: ", e$message)
+                                  build_alias_lookup(NULL, NULL)
+                                })
+  sponsor_aliases <- tryCatch(build_sponsor_alias_lookup(trials_data),
                               error = function(e) {
-                                message("Substance alias build failed: ", e$message)
+                                message("Sponsor alias build failed: ", e$message)
                                 build_alias_lookup(NULL, NULL)
                               })
-SPONSOR_ALIASES <- tryCatch(build_sponsor_alias_lookup(trials_data),
-                            error = function(e) {
-                              message("Sponsor alias build failed: ", e$message)
-                              build_alias_lookup(NULL, NULL)
-                            })
-message(sprintf("Search aliases: %d substance label(s), %d sponsor label(s)",
-                nrow(SUBSTANCE_ALIASES), nrow(SPONSOR_ALIASES)))
+  message(sprintf("Search aliases: %d substance label(s), %d sponsor label(s)",
+                  nrow(substance_aliases), nrow(sponsor_aliases)))
+
+  list(trials_data = trials_data, sponsor_review_queue = sponsor_review_queue,
+       substance_aliases = substance_aliases, sponsor_aliases = sponsor_aliases)
+}
+
+APP_STATE <- load_app_state()
+trials_data          <- APP_STATE$trials_data
+sponsor_review_queue <- APP_STATE$sponsor_review_queue
+SUBSTANCE_ALIASES    <- APP_STATE$substance_aliases
+SPONSOR_ALIASES      <- APP_STATE$sponsor_aliases
 
 # Choices in the shape server-side selectize wants: label and value are the
 # normalised string, alias is the hidden haystack (empty string, never NULL,
@@ -2758,10 +2778,10 @@ choices_with_aliases <- function(labels, lookup) {
   out
 }
 
-sponsor_filter_choices <- function(d, lookup = SPONSOR_ALIASES)
+sponsor_filter_choices <- function(d, lookup)
   choices_with_aliases(extract_choices(d$sponsor_label, sep = SPONSOR_SEP), lookup)
 
-substance_filter_choices <- function(d, lookup = SUBSTANCE_ALIASES)
+substance_filter_choices <- function(d, lookup)
   choices_with_aliases(extract_choices(d$substance_label), lookup)
 
 CHART_DIMENSION_LABELS <- c(
@@ -2793,7 +2813,7 @@ OPTIONAL_CHART_DIMENSIONS <- c(
   "pip_waiver_status" = "PIP Waiver Status"
 )
 
-chart_dimension_choices <- function(data = trials_data, include_none = FALSE) {
+chart_dimension_choices <- function(data, include_none = FALSE) {
   labels <- CHART_DIMENSION_LABELS
   if (!is.null(data)) {
     optional <- OPTIONAL_CHART_DIMENSIONS[names(OPTIONAL_CHART_DIMENSIONS) %in% names(data)]
@@ -3396,11 +3416,11 @@ ui <- tagList(
                                       fluidRow(
                                         column(3,
                                                selectInput("explore_x","X axis:",
-                                                           choices=chart_dimension_choices(),
+                                                           choices=chart_dimension_choices(trials_data),
                                                            selected="analysis_year")),
                                         column(3,
                                                selectInput("explore_group","Group by (optional):",
-                                                           choices=chart_dimension_choices(include_none=TRUE),
+                                                           choices=chart_dimension_choices(trials_data, include_none=TRUE),
                                                            selected="None")),
                                         column(3,
                                                selectInput("explore_chart_type","Chart type:",
@@ -3906,8 +3926,8 @@ server <- function(input, output, session) {
          condition_filter   = extract_choices(rv$data$MEDDRA_term),
          country_filter     = extract_choices(rv$data$Member_state, sep = " / "),
          phase_filter       = extract_choices(rv$data$phase),
-         sponsor_filter     = sponsor_filter_choices(rv$data),
-         product_search     = substance_filter_choices(rv$data))
+         sponsor_filter     = sponsor_filter_choices(rv$data, SPONSOR_ALIASES),
+         product_search     = substance_filter_choices(rv$data, SUBSTANCE_ALIASES))
   })
   update_dynamic_filters <- function(s = NULL) {
     ch <- dynamic_filter_choices()
@@ -4429,7 +4449,7 @@ server <- function(input, output, session) {
     } else if (p == "novartis_compare") {
       req(rv$data)
       updateSelectizeInput(session, "sponsor_filter",
-                           choices  = sponsor_filter_choices(rv$data),
+                           choices  = sponsor_filter_choices(rv$data, SPONSOR_ALIASES),
                            selected = "Novartis",
                            server   = TRUE)
     } else if (p == "belgium_croatia_compare") {
@@ -4437,7 +4457,7 @@ server <- function(input, output, session) {
       updateTabItems(session, "tabs", "country_compare")
     } else if (p == "gsk_novartis_compare") {
       req(rv$data)
-      all_sponsors <- sponsor_filter_choices(rv$data)
+      all_sponsors <- sponsor_filter_choices(rv$data, SPONSOR_ALIASES)
       updateSelectizeInput(session, "sponsor_filter",
                            choices  = all_sponsors,
                            selected = c("GSK", "Novartis", "Roche"),
