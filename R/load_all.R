@@ -31,6 +31,7 @@
 
 # Loaded by app.R, rebuild_cache.R and tests. No Shiny.
 DATA_LAYER_FILES <- c(
+  "R/config.R",
   "R/derive.R"
 )
 

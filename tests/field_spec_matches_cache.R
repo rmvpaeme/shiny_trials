@@ -40,7 +40,7 @@ cols   <- names(cached)
 # establishes: 1 means a problem was measured, 2 means the check did not run.
 # The caller has to be able to tell those apart.
 app_version <- local({
-  ln <- grep("^DATA_PROCESSING_VERSION <-", readLines("app.R", warn = FALSE), value = TRUE)
+  ln <- grep("^DATA_PROCESSING_VERSION <-", readLines("R/config.R", warn = FALSE), value = TRUE)
   if (length(ln)) sub('.*"(.*)".*', "\\1", ln[[1]]) else NA_character_
 })
 cache_version <- unique(cached$data_processing_version)
@@ -48,7 +48,7 @@ cache_version <- unique(cached$data_processing_version)
 if (!is.na(app_version) && !identical(cache_version, app_version)) {
   message("COULD NOT MEASURE: ", cache_path, " predates the current spec.")
   message("  cache built by : ", paste(cache_version, collapse = ", "))
-  message("  app.R expects  : ", app_version)
+  message("  R/config.R expects : ", app_version)
   message("  Rebuild it, or point CACHE_PATH at a current one:")
   message("    Rscript rebuild_cache.R")
   message("  Skipping rather than failing — the spec may well be correct.")

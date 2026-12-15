@@ -2,6 +2,13 @@
 
 ## Unreleased — dashboard refactor
 
+- **The data layer lives in `R/`, moved verbatim.** `R/config.R` (paths,
+  status choices, `DATA_PROCESSING_VERSION`, `SPONSOR_SEP`, the field spec).
+  Each file is in `manifest.json`; the tests that parsed or grepped `app.R`
+  for these definitions read the R/ files too
+  (`tests/helpers/app_defs.R::app_source_files()`), and
+  `tests/trial_overrides.R` refuses to run when it cannot find
+  `DATA_PROCESSING_VERSION`.
 - **The startup load is one function, and its results are passed, not
   read as globals.** `load_app_state()` runs the trial load, the review
   queue and the two alias tables with the same messages and fallbacks, and

@@ -8,9 +8,9 @@
 # "Academic" / "Industry". The charts used to assume the two title-case values,
 # so their palettes matched nothing, bars were empty and legends showed raw
 # types. Checks sponsor_type_group(), sponsor_type_label() and the palettes,
-# evaluated from app.R WITHOUT sourcing it (no data is loaded), and checks in
-# the source that every sponsor-type chart goes through the group and every
-# download keeps the raw value.
+# evaluated from app.R and its R/ files WITHOUT sourcing them (no data is
+# loaded), and checks in the source that every sponsor-type chart goes through
+# the group and every download keeps the raw value.
 #
 # Exit 0 = pass, 1 = fail.
 
@@ -23,14 +23,16 @@ check <- function(cond, msg) {
 want <- c("SPONSOR_TYPE_LABELS", "SPONSOR_TYPE_GROUPS", "sponsor_type_group",
           "sponsor_type_label", "SPONSOR_TYPE_GREY", "sponsor_group_cols",
           "sponsor_type_label_cols", "THEMES")
-exprs <- parse("app.R", keep.source = FALSE)
+source("tests/helpers/app_defs.R")   # app_source_files(): R/ files + app.R
+exprs <- unlist(lapply(app_source_files(), function(f) as.list(parse(f, keep.source = FALSE))),
+                recursive = FALSE)
 app <- new.env()
 for (e in exprs) {
   if (is.call(e) && (identical(e[[1]], as.name("<-")) || identical(e[[1]], as.name("="))) &&
       is.name(e[[2]]) && as.character(e[[2]]) %in% want) eval(e, app)
 }
 check(!length(setdiff(want, ls(app))),
-      paste("definitions found in app.R:", paste(setdiff(want, ls(app)), collapse = ", ")))
+      paste("definitions found in app.R / R/:", paste(setdiff(want, ls(app)), collapse = ", ")))
 for (f in ls(app)) if (is.function(app[[f]])) environment(app[[f]]) <- app
 grp <- app$sponsor_type_group; lab <- app$sponsor_type_label
 

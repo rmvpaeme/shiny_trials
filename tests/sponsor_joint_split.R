@@ -4,8 +4,8 @@
 #
 # Covers the split vote (consensus_split), applying splits to the export
 # (sponsor_split_apply), and the app side (attach_sponsor_labels and friends,
-# evaluated from app.R WITHOUT sourcing it, so no data is loaded). Temp files
-# only.
+# evaluated from app.R and its R/ files WITHOUT sourcing them, so no data is
+# loaded). Temp files only.
 
 suppressPackageStartupMessages({
   library(dplyr); library(stringr); library(tidyr); library(readr); library(tibble)
@@ -75,13 +75,15 @@ check(nrow(out) == 5L && identical(out$`_id`, c("t1", "t1", "t2", "t3", "t3")),
 check(identical(out$raw_sponsor[1:2], c("University of Edinburgh", "NHS Lothian")) &&
         all(out$raw_sponsor_full[1:2] == raw), "parts in string order, original kept")
 
-# ── app.R functions ───────────────────────────────────────────────────────────
-cat("app.R\n")
+# ── app functions (app.R and the R/ files it loads) ──────────────────────────
+cat("app.R and R/\n")
 want <- c("SPONSOR_SEP", "sponsor_long", "matches_sponsor_label", "matches_substance_label", "matches_any_value",
           "extract_choices", "choices_with_aliases", "sponsor_filter_choices",
           "build_alias_lookup", "build_sponsor_alias_lookup", "attach_sponsor_labels",
           "read_human_sponsor_decisions", "fold_alias", "MAX_ALIASES_PER_LABEL", "ALIAS_SEP")
-exprs <- parse("app.R", keep.source = FALSE)
+source("tests/helpers/app_defs.R")   # app_source_files(): R/ files + app.R
+exprs <- unlist(lapply(app_source_files(), function(f) as.list(parse(f, keep.source = FALSE))),
+                recursive = FALSE)
 app <- new.env()
 for (e in exprs) {
   if (is.call(e) && (identical(e[[1]], as.name("<-")) || identical(e[[1]], as.name("="))) &&

@@ -20,13 +20,19 @@ db_path    <- Sys.getenv("DB_PATH",    unset = "./data/trials.sqlite")
 # the convention E_emit.R sets.
 if (file.exists(cache_path)) {
   cv <- unique(readRDS(cache_path)$data_processing_version)
-  ln <- grep("^DATA_PROCESSING_VERSION <-", readLines("app.R", warn = FALSE), value = TRUE)
+  ln <- grep("^DATA_PROCESSING_VERSION <-", readLines("R/config.R", warn = FALSE), value = TRUE)
   av <- if (length(ln)) sub('.*"(.*)".*', "\\1", ln[[1]]) else NA_character_
-  if (!is.na(av) && !identical(cv, av) && file.exists(db_path)) {
+  # Without the version this guard cannot tell a stale cache from a current
+  # one, and sourcing app.R next to a database could then rebuild from it.
+  if (is.na(av)) {
+    message("COULD NOT MEASURE: DATA_PROCESSING_VERSION not found in R/config.R.")
+    quit(save = "no", status = 2L)
+  }
+  if (!is.na(av) &&!identical(cv, av) && file.exists(db_path)) {
     message("COULD NOT MEASURE: ", cache_path, " is stale and a database exists,")
     message("  so sourcing app.R would trigger a full rebuild.")
     message("    cache : ", paste(cv, collapse = ", "))
-    message("    app.R : ", av)
+    message("    R/config.R : ", av)
     message("  Point CACHE_PATH/DB_PATH at a current pair, or run rebuild_cache.R.")
     quit(save = "no", status = 2L)
   }
