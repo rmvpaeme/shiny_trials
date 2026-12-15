@@ -5,3 +5,5 @@
 # back into "<input>" in the working tree's rendered output (an input created
 # inside a module's renderUI), so it is compared with the baseline's HTML.
 input,module
+top_n_organ,therapeutic
+top_n_term,therapeutic

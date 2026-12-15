@@ -52,7 +52,8 @@ APP_LAYER_FILES <- c(
   "R/sidebar.R",
   "R/reports.R",
   # One Shiny module per tab: <tab>_ui(id) / <tab>_server(id, ...).
-  "R/mod_about.R"
+  "R/mod_about.R",
+  "R/mod_therapeutic.R"
 )
 
 source_files <- function(files) {

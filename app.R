@@ -211,14 +211,7 @@ ui <- tagList(
                                              withSpinner(DT::dataTableOutput("trials_table"),type=6)))
                         ),
                         tabItem(tabName="analytics_therapeutic",
-                                fluidRow(
-                                  box(title="Top MedDRA Organ Classes",status="primary",solidHeader=TRUE,width=12,
-                                      sliderInput("top_n_organ","Top N:",min=5,max=30,value=15),
-                                      withSpinner(plotlyOutput("plot_organ",height="420px"),type=6))),
-                                fluidRow(
-                                  box(title="Top Conditions / MedDRA Terms",status="info",solidHeader=TRUE,width=12,
-                                      sliderInput("top_n_term","Top N:",min=5,max=30,value=15),
-                                      withSpinner(plotlyOutput("plot_term",height="420px"),type=6)))
+                                therapeutic_ui("therapeutic")
                         ),
                         tabItem(tabName="analytics_geography",
                                 fluidRow(
@@ -698,33 +691,7 @@ server <- function(input, output, session) {
     },error=function(e)showNotification(paste("Could not load filters:",e$message),type="error"))
   })
   
-  output$plot_organ <- renderPlotly({
-    df <- filt() %>%
-      filter(!is.na(MEDDRA_organ_class)) %>%
-      separate_rows(MEDDRA_organ_class, sep = " / ") %>%
-      mutate(MEDDRA_organ_class = str_trim(MEDDRA_organ_class)) %>%
-      filter(MEDDRA_organ_class != "") %>%
-      count(MEDDRA_organ_class, sort = TRUE) %>%
-      head(input$top_n_organ)
-    if (nrow(df) == 0) return(plotly_empty() %>%
-      layout(title = list(text = "No data for current filters", font = list(size = 14, color = "#888")),
-             annotations = list(text = "Adjust the sidebar filters to see data here.",
-                                showarrow = FALSE, font = list(size = 12, color = "#aaa"))))
-    plot_ly(df, y = ~reorder(MEDDRA_organ_class, n), x = ~n,
-            type = "bar", orientation = "h",
-            marker = list(color = tc()$frost2)) %>%
-      plt_layout(margin = list(l = 220))
-  })
-  
-  output$plot_term <- renderPlotly({
-    df<-filt()%>%filter(!is.na(MEDDRA_term))%>%
-      separate_rows(MEDDRA_term,sep=" / ")%>%
-      mutate(MEDDRA_term=str_trim(MEDDRA_term))%>%
-      filter(MEDDRA_term!="")%>%count(MEDDRA_term,sort=TRUE)%>%head(input$top_n_term)
-    if(nrow(df)==0) return(plotly_empty()%>%layout(title=list(text="No data for current filters",font=list(size=14,color="#888")),annotations=list(text="Adjust the sidebar filters to see data here.",showarrow=FALSE,font=list(size=12,color="#aaa"))))
-    plot_ly(df,y=~reorder(MEDDRA_term,n),x=~n,type="bar",orientation="h",
-            marker=list(color=tc()$green))%>%plt_layout(margin=list(l=260))
-  })
+  therapeutic_server("therapeutic", filt = filt, th = th)
   
   output$plot_country <- renderPlotly({
     df<-filt()%>%filter(!is.na(Member_state))%>%

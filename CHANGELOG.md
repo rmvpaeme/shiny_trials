@@ -2,6 +2,9 @@
 
 ## Unreleased — dashboard refactor
 
+- **The Therapeutic Areas tab is a Shiny module, `R/mod_therapeutic.R`.**
+  `therapeutic_ui()` / `therapeutic_server(id, filt, th)`, moved verbatim;
+  its ids are now `therapeutic-plot_organ`, `therapeutic-top_n_organ`, etc.
 - **The About tab is a Shiny module, `R/mod_about.R`.** `about_ui("about")`
   and `about_server("about")`, moved verbatim from `app.R`; the only change
   is the MedDRA SOC table's id, now `about-meddra_soc_table`. The rendered
