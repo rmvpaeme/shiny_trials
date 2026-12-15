@@ -92,6 +92,12 @@ for (side in c("baseline", "working tree")) {
     check(grepl('value="trials_per_million_children" checked', r$map_per_million$outputs$map_metric_ui, fixed = TRUE),
           sprintf("%s, map_per_million: the per-million map metric is selected", side))
 }
+# Working tree only (fixed after the first baseline pin): the Chart Builder
+# per-million checkbox re-renders with its current value, not unticked.
+if (!is.null(work$narrow_filters))
+  check(grepl('<input id="explore_per_million" type="checkbox"[^>]*checked',
+              paste(unlist(work$narrow_filters$outputs$explore_per_million_ui), collapse = " ")),
+        "working tree, narrow_filters: the per-million checkbox keeps its ticked value when re-rendered")
 
 cat("\n2. every output is the same on both sides\n")
 allow_hit <- character()

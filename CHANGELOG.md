@@ -35,6 +35,9 @@
   which the product and sponsor filters already used in spirit). The
   free-text search stays a case-insensitive substring search but no longer
   stops with a regex error on "(", "[" or "+". `tests/trial_filters.R`.
+- **Chart Builder's per-million checkbox stays ticked.** It is rendered
+  again whenever the X axis, grouping or age group changes, and always came
+  back unticked; it now keeps its current value.
 - **The dashboard starts with its data again on this branch.** `SPONSOR_SEP`
   was defined below the data load that needs it, so the load failed inside its
   `tryCatch` and the app came up empty (and a cache rebuild failed the same

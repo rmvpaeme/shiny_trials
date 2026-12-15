@@ -6750,9 +6750,11 @@ server <- function(input, output, session) {
     if (x_var == "Member_state" || (isTruthy(grp) && grp == "Member_state")) {
       pop <- explore_population_metric()
       div(style="margin-bottom:8px;",
+        # Re-rendered whenever the axes or age group change: keep the
+        # current tick instead of resetting it.
         checkboxInput("explore_per_million",
           pop$checkbox_label,
-          value = FALSE))
+          value = isTRUE(isolate(input$explore_per_million))))
     }
   })
 
