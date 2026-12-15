@@ -8,7 +8,9 @@
   (PIP substance matching and indexes), `R/countries.R` (country lookup,
   coordinates, population tables, member-state cleaning), `R/labels.R`
   (sponsor-label precedence, sponsor-type groups, per-trial overrides and
-  their deny list, review queue).
+  their deny list, review queue), `R/choices.R` (filter choices, literal
+  value matching, `sponsor_long()`, search aliases, Chart Builder
+  dimensions).
   Each file is in `manifest.json`; the tests that parsed or grepped `app.R`
   for these definitions read the R/ files too
   (`tests/helpers/app_defs.R::app_source_files()`), and
