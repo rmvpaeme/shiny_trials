@@ -2,6 +2,17 @@
 
 ## Unreleased — dashboard refactor
 
+- **The filter state's pure functions live in `R/filters.R` (data layer).**
+  Moved verbatim out of `server`: `has_filter_values()`,
+  `first_filter_value()`, `apply_trial_filters()`, `report_filter_values()`.
+  New: `FILTER_KEYS` (the sidebar input ids a filter state is keyed on) and
+  `encode_filter_state()` / `decode_filter_state()`, the `?f=` link's base64
+  JSON, taken from the server code without changing the format. New
+  `tests/filter_state.R`: the recorded links and saved files in
+  `tests/fixtures/filter_state/` decode to the same state, re-encode byte for
+  byte, a state built from input values encodes to the recorded link, an old
+  link without the newer keys still decodes and filters, and `FILTER_KEYS` is
+  exactly what the server writes.
 - **The page's inline CSS and JavaScript live in `R/ui_assets.R`.** The six
   blocks the `ui` carried inline (first-paint colours, KPI and preset cards,
   the header click handlers, the loading overlay's CSS and script, the

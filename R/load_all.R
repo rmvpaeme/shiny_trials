@@ -38,6 +38,7 @@ DATA_LAYER_FILES <- c(
   "R/countries.R",
   "R/labels.R",
   "R/choices.R",
+  "R/filters.R",
   "R/data_prep.R",
   "R/cache.R",
   "R/startup.R"

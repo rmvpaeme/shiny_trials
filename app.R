@@ -27,7 +27,8 @@ try(setwd("/shiny_trials/shiny_trials"), silent = TRUE)
 # The data layer in R/, loaded in the order R/load_all.R lists it: path settings
 # and constants (R/config.R, which also sources the shared field spec), derived
 # columns, MedDRA and PIP cleaning, countries, sponsor labels and overrides,
-# filter choices and aliases, the cache build and load, and the startup load.
+# filter choices and aliases, the filter state (apply, report, ?f= encoding),
+# the cache build and load, and the startup load.
 # Everything lands in globalenv, so nothing there can read what this file
 # assigns (see R/load_all.R). rebuild_cache.R loads the same files.
 source("R/load_all.R")
@@ -759,11 +760,6 @@ server <- function(input, output, session) {
     c(if (length(d) > 0) min(d) else as.Date("2004-01-01"), Sys.Date())
   })
   
-  has_filter_values <- function(x) !is.null(x) && length(x) > 0 && !all(is.na(x))
-  first_filter_value <- function(x, default = "") {
-    if (!has_filter_values(x)) default else as.character(x[[1]])
-  }
-
   make_filter_settings <- function() {
     list(
       status_filter        = input$status_filter,
@@ -782,71 +778,6 @@ server <- function(input, output, session) {
       product_search       = input$product_search,
       mononational_filter  = mono_active()
     )
-  }
-
-  apply_trial_filters <- function(df, s, include_age = TRUE) {
-    if (has_filter_values(s$status_filter))
-      df <- df %>% filter(status %in% s$status_filter)
-    if (has_filter_values(s$register_filter))
-      df <- df %>% filter(register %in% s$register_filter)
-    if (!is.null(s$date_range) && length(s$date_range) == 2 &&
-        all(!is.na(s$date_range)) && all(nzchar(s$date_range))) {
-      dr <- as.Date(s$date_range)
-      # Same variable as every year axis. A trial with only a year (EudraCT
-      # number fallback, no first-entry date) is kept when that year is in range.
-      df <- df %>% filter(
-        (!is.na(first_registration_date) &
-           first_registration_date >= dr[1] & first_registration_date <= dr[2]) |
-        (is.na(first_registration_date) &
-           (is.na(analysis_year) |
-              (analysis_year >= year(dr[1]) & analysis_year <= year(dr[2])))))
-    }
-    # The choice lists are the " / "-separated values of these columns
-    # (extract_choices), so a selection is matched literally against those
-    # values. A regex built from the selections matched nothing for values
-    # with parentheses and matched substrings ("Phase I" in "Phase II").
-    if (has_filter_values(s$organ_class_filter))
-      df <- df %>% filter(matches_any_value(MEDDRA_organ_class, s$organ_class_filter))
-    if (has_filter_values(s$condition_filter))
-      df <- df %>% filter(matches_any_value(MEDDRA_term, s$condition_filter))
-    if (has_filter_values(s$country_filter))
-      df <- df %>% filter(matches_any_value(Member_state, s$country_filter))
-    if (has_filter_values(s$phase_filter))
-      df <- df %>% filter(matches_any_value(phase, s$phase_filter))
-    if (!is.null(s$pip_filter) && !identical(s$pip_filter, "All"))
-      df <- df %>% filter(has_PIP == s$pip_filter)
-    if (!is.null(s$orphan_filter) && !identical(s$orphan_filter, "All") && "is_orphan" %in% names(df))
-      df <- df %>% filter(is_orphan == s$orphan_filter)
-    # Registry-level patterns behind the 2021 spike (flaw 20).
-    if (!is.null(s$covid_filter) && !identical(s$covid_filter, "All") && "is_covid19" %in% names(df))
-      df <- df %>% filter((is_covid19 == "Yes") == identical(s$covid_filter, "Only"))
-    if (isTRUE(include_age) && !is.null(s$age_group_filter) &&
-        !identical(s$age_group_filter, "All") && "age_group" %in% names(df)) {
-      if (identical(s$age_group_filter, "< 18 years"))
-        df <- df %>% filter(age_group %in% c("Paediatric", "Paediatric & Adult"))
-      else if (identical(s$age_group_filter, "≥ 18 years"))
-        df <- df %>% filter(age_group %in% c("Adult", "Paediatric & Adult"))
-    }
-    if (isTRUE(s$mononational_filter) && "n_countries" %in% names(df))
-      df <- df %>% filter(n_countries == 1)
-    if (has_filter_values(s$sponsor_filter))
-      df <- df %>% filter(matches_sponsor_label(sponsor_label, s$sponsor_filter))
-
-    search_txt <- first_filter_value(s$text_search)
-    if (nzchar(search_txt)) {
-      # A case-insensitive substring, never a regex: "(", "[" or "+" in the
-      # search box used to stop filt() with a regex error.
-      pat <- fixed(search_txt, ignore_case = TRUE)
-      df <- df %>% filter(str_detect(Full_title, pat) |
-                            str_detect(DIMP_product_name, pat) |
-                            str_detect(coalesce(DIMP_inn_name, ""), pat) |
-                            str_detect(coalesce(trial_identifiers, CT_number), pat) |
-                            str_detect(MEDDRA_term, pat) |
-                            str_detect(coalesce(sponsor_label, ""), pat))
-    }
-    if (has_filter_values(s$product_search))
-      df <- df %>% filter(matches_substance_label(substance_label, s$product_search))
-    df
   }
 
   restore_filter_settings <- function(s) {
@@ -874,25 +805,6 @@ server <- function(input, output, session) {
       mono_active(isTRUE(s$mononational_filter))
   }
 
-  report_filter_values <- function(s) {
-    list(
-      status      = s$status_filter,
-      register    = s$register_filter,
-      date_range  = s$date_range,
-      organ_class = if (has_filter_values(s$organ_class_filter)) s$organ_class_filter else "All",
-      condition   = if (has_filter_values(s$condition_filter)) s$condition_filter else "All",
-      country     = if (has_filter_values(s$country_filter)) s$country_filter else "All",
-      phase       = if (has_filter_values(s$phase_filter)) s$phase_filter else "All",
-      pip         = s$pip_filter,
-      orphan      = if (!is.null(s$orphan_filter)) s$orphan_filter else "All",
-      covid19     = if (!is.null(s$covid_filter)) s$covid_filter else "All",
-      sponsor     = if (has_filter_values(s$sponsor_filter)) s$sponsor_filter else "All",
-      product     = if (has_filter_values(s$product_search)) s$product_search else "All",
-      mononational = if (isTRUE(s$mononational_filter)) "Single EEA country only" else "All",
-      text_search = if (nzchar(first_filter_value(s$text_search))) first_filter_value(s$text_search) else "(none)"
-    )
-  }
-
   filter_state_raw <- reactive(make_filter_settings())
 
   filt <- reactive({
@@ -912,8 +824,7 @@ server <- function(input, output, session) {
     qs <- parseQueryString(session$clientData$url_search)
     if (!is.null(qs$f) && nzchar(qs$f)) {
       tryCatch({
-        raw <- rawToChar(base64enc::base64decode(qs$f))
-        s   <- jsonlite::fromJSON(raw, simplifyVector = TRUE)
+        s <- decode_filter_state(qs$f)
         restore_filter_settings(s)
       }, error = function(e) message("URL state restore failed: ", e$message))
     }
@@ -925,7 +836,7 @@ server <- function(input, output, session) {
   observe({
     fs <- filter_state()
     tryCatch({
-      encoded <- base64enc::base64encode(charToRaw(jsonlite::toJSON(fs, auto_unbox = TRUE)))
+      encoded <- encode_filter_state(fs)
       updateQueryString(paste0("?f=", encoded), mode = "replace", session = session)
     }, error = function(e) NULL)
   })

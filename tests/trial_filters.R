@@ -2,14 +2,14 @@
 #
 #   Rscript tests/trial_filters.R
 #
-# apply_trial_filters() (in app.R's server) built a regex from the selected
+# apply_trial_filters() (then in app.R's server, now in R/filters.R) built a regex from the selected
 # organ classes, conditions, countries and phases, so "Neoplasms benign,
 # malignant and unspecified (incl cysts and polyps)" matched 0 trials (the
 # parentheses are a regex group), and the free-text search stopped with a
 # regex error on "(" or "[". A selection is now matched as a whole value
 # against the " / "-separated values of its column, and the text search is a
-# case-insensitive substring. Evaluated from app.R without sourcing it, on a
-# small made-up table.
+# case-insensitive substring. Evaluated from R/filters.R without sourcing the
+# app, on a small made-up table.
 #
 # Exit 0 = pass, 1 = fail.
 
