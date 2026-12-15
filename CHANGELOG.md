@@ -2,6 +2,9 @@
 
 ## Unreleased — dashboard refactor
 
+- **The Geography tab is a Shiny module, `R/mod_geography.R`.**
+  `geography_ui()` / `geography_server(id, filt, th)`, moved verbatim; its
+  plots are now `geography-plot_country` and `geography-plot_country_cooccur`.
 - **The Therapeutic Areas tab is a Shiny module, `R/mod_therapeutic.R`.**
   `therapeutic_ui()` / `therapeutic_server(id, filt, th)`, moved verbatim;
   its ids are now `therapeutic-plot_organ`, `therapeutic-top_n_organ`, etc.
