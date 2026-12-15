@@ -67,6 +67,12 @@
   earliest registration date in the data, so it always showed 1. The badge,
   the active-filter chips and "Reset all" now use one `default_date_range()`.
   The `?f=` and saved-filter format is unchanged.
+- **The map legend shows ranges ("500 – 1,000").** leaflet's continuous
+  legend right-aligns its labels with widths measured in the page font
+  before the legend gets its own wider font, so longer labels slid over the
+  tick marks and read "-1,000". The map now draws a binned legend: rounded
+  ranges, each with the circle palette's colour for its midpoint.
+  `tests/map_legend.R`.
 - **The dashboard starts with its data again on this branch.** `SPONSOR_SEP`
   was defined below the data load that needs it, so the load failed inside its
   `tryCatch` and the app came up empty (and a cache rebuild failed the same

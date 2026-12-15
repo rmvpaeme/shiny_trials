@@ -764,6 +764,22 @@ COUNTRY_LOOKUP[c("republic of korea","korea")] <- "South Korea"
 COUNTRY_LOOKUP["russian federation"] <- "Russia"
 COUNTRY_LOOKUP["türkiye"] <- "Turkey"
 
+# Map legend as ranges ("0 – 500", "500 – 1,000", ...) with the colour the
+# circle palette gives each range's midpoint. leaflet's continuous legend
+# right-aligns its labels using widths measured in the page font before the
+# legend gets its own font, so longer labels slid over the tick marks and
+# read as "-1,000".
+map_legend_bins <- function(values, pal, n = 5) {
+  v <- values[is.finite(values)]
+  fmt <- function(x) vapply(x, function(y) format(y, big.mark = ",", scientific = FALSE, trim = TRUE), "")
+  if (!length(v)) return(list(colors = character(), labels = character()))
+  if (length(unique(v)) == 1) return(list(colors = pal(v[1]), labels = fmt(v[1])))
+  br <- pretty(range(v), n = n)
+  lo <- head(br, -1); hi <- tail(br, -1)
+  mid <- pmin(pmax((lo + hi) / 2, min(v)), max(v))
+  list(colors = pal(mid), labels = paste(fmt(lo), "–", fmt(hi)))
+}
+
 clean_member_state <- function(x) {
   sapply(x, function(val) {
     if (is.na(val) || val == "") return(NA_character_)
@@ -6553,6 +6569,8 @@ server <- function(input, output, session) {
       na.color = "grey"
     )
 
+    leg <- map_legend_bins(cc_ok$display_val, pal)
+
     m <- leaflet(options = leafletOptions(minZoom = 2)) %>%
       addProviderTiles("Esri.WorldTopoMap") %>%
       setView(lng = 15, lat = 52, zoom = 4)
@@ -6573,7 +6591,8 @@ server <- function(input, output, session) {
           popup = ~popup_html
         ) %>%
         addLegend(
-          position = "bottomright", pal = pal, values = cc_ok$display_val,
+          position = "bottomright",
+          colors = leg$colors, labels = leg$labels,
           title = legend_title, opacity = 0.85
         )
     }

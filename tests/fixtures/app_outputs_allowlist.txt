@@ -86,3 +86,7 @@ explore_per_million_ui
 # Fix H: the Search & Date badge compares with the real default date range
 # (earliest date in the data to today), not 2004-01-01.
 badge_search_date
+
+# Fix I: the map legend shows value ranges (binned) instead of the
+# continuous legend whose tick marks read as minus signs.
+eu_map
