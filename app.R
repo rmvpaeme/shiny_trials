@@ -7434,61 +7434,6 @@ server <- function(input, output, session) {
                                columnDefs = list(list(width = "350px", targets = 2))))
   })
 
-  # ── Lazy tab rendering ───────────────────────────────────────────────────────
-  # By default Shiny renders every output on startup regardless of visibility.
-  # Setting suspendWhenHidden = TRUE defers rendering until the tab is first
-  # opened, so the Overview tab loads immediately and other tabs render on demand.
-  #
-  # Overview tab outputs (status KPI cards, recent_trials_table,
-  # plot_yearly, plot_register, plot_sponsor_top) and global sidebar outputs
-  # are intentionally excluded — they render eagerly.
-  local({
-    lazy <- c(
-      # Chart Builder
-      "explore_note", "plot_explore", "table_explore", "stats_explore",
-      # Map
-      "eu_map", "map_table_ui", "map_trials_table",
-      # Data Explorer
-      "trials_table",
-	      # Basic Analytics
-	      "plot_organ", "plot_term", "plot_country", "plot_country_cooccur",
-	      "table_pip_compound_complexity", "pip_compound_decision_picker",
-	      "table_pip_compound_decisions", "plot_pip", "plot_pip_year",
-	      "plot_top_substances", "plot_substance_timeline", "plot_substance_debut",
-      "plot_migration_signal", "plot_migration_timeline",
-	      "plot_timeline_q", "plot_decision_time", "plot_decision_time_sponsor",
-      "plot_ctis_date_spread",
-      "plot_top_sponsors_ui", "plot_top_sponsors",
-      "sponsor_portfolio_ui", "plot_sponsor_swimlane", "plot_sponsor_bubble_area",
-      # Phase Analytics
-      "plot_phase", "plot_phase_status", "plot_phase_sponsor",
-      "plot_completion_cohort",
-      "plot_completion_phase",
-      # General Statistics
-      "plot_general_trials_year", "plot_completion_sponsor",
-      "plot_participants_hist", "plot_trial_duration",
-      # Sponsor Comparison
-      "sponsor_compare_tab_ui",
-      "plot_compare_phase", "plot_compare_status", "plot_compare_organ",
-      "plot_compare_country", "plot_compare_pip", "plot_compare_participants",
-      "plot_compare_duration", "plot_compare_orphan", "plot_compare_scope",
-      "plot_compare_year", "plot_compare_results",
-      # Country Comparison
-      "country_compare_tab_ui",
-      "plot_cc_phase", "plot_cc_status", "plot_cc_sponsor_type",
-      "plot_cc_pip", "plot_cc_organ", "plot_cc_participants", "plot_cc_duration",
-      "plot_cc_orphan", "plot_cc_scope",
-      "plot_cc_year", "plot_cc_results",
-      # Result Reporting
-      "kpi_strip_compliance",
-      "plot_results_compliance_overview", "plot_results_by_sponsor",
-      "table_ctis_results_audit", "table_results_posted", "table_overdue",
-      # About
-      "meddra_soc_table", "plot_sponsor"
-    )
-    for (nm in lazy) outputOptions(output, nm, suspendWhenHidden = TRUE)
-  })
-
 }
 
 shinyApp(ui, server)

@@ -21,6 +21,11 @@
   `tests/fixtures/app_outputs_allowlist.txt`, which fails when an entry stops
   differing. Both run only through `tests/with_scratch_app.sh`
   (`APP_EQUIV_SET=quick|full`).
+- **Removing or renaming a dashboard output no longer breaks every session.**
+  The "lazy tab rendering" block at the end of `server` set
+  `suspendWhenHidden = TRUE` on a hard-coded list of ~80 output ids. That is
+  already Shiny's default, so it changed nothing, and `outputOptions()` stops
+  with an error for an id that is not a defined output. The block is gone.
 
 ## Unreleased — normalisation on the UGent HPC
 
