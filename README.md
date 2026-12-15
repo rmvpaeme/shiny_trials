@@ -122,7 +122,7 @@ Expensive cleaning happens before any Shiny session starts.
 
 ```text
 update_data.R      registers -> data/trials.sqlite
-rebuild_cache.R    trials.sqlite -> app.R data preparation -> trials_cache.rds
+rebuild_cache.R    trials.sqlite -> R/ data layer (no Shiny) -> trials_cache.rds
                    curation decisions (curation_app/export.R)
                    sponsor labels    1_export -> nightly queue -> gate -> E_emit
                    substance labels  1_export -> A_resolve -> nightly queue -> gate -> E_emit
@@ -205,7 +205,9 @@ Pipeline-specific variables are listed in each pipeline's README.
 
 ```text
 .
-├── app.R                    Shiny app and cache-build data preparation
+├── app.R                    Shiny app: UI and server; sources R/ in order
+├── R/                       Data layer: config, cache build and load, labels,
+│                            choices (load order in R/load_all.R)
 ├── update_data.R            Register ingestion into SQLite
 ├── rebuild_cache.R          Cache rebuild, labels, report
 ├── CHANGELOG.md             Release history
@@ -244,7 +246,23 @@ tests/with_scratch_v2.sh tests/llm_hpc_roundtrip.sh   # weekly HPC cycle end to 
 tests/nightly_scripts_agree.sh                  # the two nightly copies have not drifted
 tests/no_secrets.sh                             # run before every push
 Rscript tests/curation_round_trip.R             # and the other tests/curation_*.R
+Rscript tests/app_deploy_scope.R                # R/ needs nothing app.R assigns; no Shiny in the data layer
+Rscript tests/manifest_lists_sources.R          # manifest.json lists every sourced file, current checksums
+Rscript tests/app_startup_order.R               # nothing app.R runs at load time is defined too late
+tests/with_scratch_app.sh Rscript tests/app_load_equivalence.R      # startup load vs the pinned baseline
+tests/with_scratch_app.sh Rscript tests/app_outputs_equivalence.R   # every output vs the pinned baseline
 ```
+
+`app.R` and `rebuild_cache.R` load the data layer the same way:
+`source("R/load_all.R"); source_files(DATA_LAYER_FILES)`, with plain `source()`
+into globalenv. A function in `R/` therefore cannot see what `app.R` assigns,
+so it takes the data and alias tables as arguments. `R/_disable_autoload.R`
+stops Shiny from sourcing `R/` by itself. A new `R/` file goes into a list in
+`R/load_all.R` and into `manifest.json`, or Posit does not bundle it.
+
+Anything that loads the app (`app.R`, the equivalence tests,
+`tests/trial_overrides.R`) runs only through `tests/with_scratch_app.sh`: next to
+the real database a plain load rebuilds the cache and deletes database rows.
 
 `tests/with_scratch_v2.sh` runs a command against copies of the registries and
 `data/`, then fails if anything real changed. Use it for any pipeline script

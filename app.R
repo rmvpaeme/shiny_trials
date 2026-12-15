@@ -24,10 +24,12 @@ suppressPackageStartupMessages({
 # ══════════════════════════════════════════════════════════════════════════════
 try(setwd("/shiny_trials/shiny_trials"), silent = TRUE)
 
-# The data layer in R/, loaded in the order R/load_all.R lists it: the path
-# settings and constants (R/config.R, which also sources the shared field spec),
-# the derived-column definitions (R/derive.R, kept apart so tests/derive.R can
-# check them without loading the cache), and more as code moves out of this file.
+# The data layer in R/, loaded in the order R/load_all.R lists it: path settings
+# and constants (R/config.R, which also sources the shared field spec), derived
+# columns, MedDRA and PIP cleaning, countries, sponsor labels and overrides,
+# filter choices and aliases, the cache build and load, and the startup load.
+# Everything lands in globalenv, so nothing there can read what this file
+# assigns (see R/load_all.R). rebuild_cache.R loads the same files.
 source("R/load_all.R")
 source_files(DATA_LAYER_FILES)
 

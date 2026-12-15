@@ -2,6 +2,10 @@
 
 ## Unreleased — dashboard refactor
 
+- **Docs follow the data layer.** `README.md`: `R/` in the repository map,
+  `rebuild_cache.R` building through the data layer, how `R/load_all.R`
+  loads it, and the new tests; `app.R`'s comment at the source loop lists
+  what the data layer holds.
 - **Tests for the data layer's deployment.** `tests/app_deploy_scope.R`:
   every R/ file is in a layer list, no R/ definition reads a name assigned
   only in `app.R` (trials_data, the alias tables, a constant), the data-layer
