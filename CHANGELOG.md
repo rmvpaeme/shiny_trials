@@ -4,7 +4,8 @@
 
 - **The data layer lives in `R/`, moved verbatim.** `R/config.R` (paths,
   status choices, `DATA_PROCESSING_VERSION`, `SPONSOR_SEP`, the field spec),
-  `R/meddra.R` (CTIS organ-class lookup, MedDRA term cleaning).
+  `R/meddra.R` (CTIS organ-class lookup, MedDRA term cleaning), `R/pip.R`
+  (PIP substance matching and indexes).
   Each file is in `manifest.json`; the tests that parsed or grepped `app.R`
   for these definitions read the R/ files too
   (`tests/helpers/app_defs.R::app_source_files()`), and
