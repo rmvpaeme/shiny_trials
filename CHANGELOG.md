@@ -33,6 +33,16 @@
   `plot_sponsor` had a server output but no element in the UI, so no user
   could see them. They are deleted, with `gg_theme()`, which only
   `plot_cumulative` used.
+- **Code that could never run is gone from `app.R`.** The theme selector
+  offers only "Nord Light", and neither a `?f=` link nor a saved filter file
+  carries a theme, so the dark "Nord" and "Default" palettes, their `fresh`
+  theme and supplement CSS, and the "Nord" branch of the theme switch are
+  removed; "Nord Light" renders byte-identically. Also removed: the unused
+  `generate_css_DELETED()`, a commented-out legacy
+  `normalize_sponsor_name_legacy()`, and `library(stringdist)`, which had no
+  call site in `app.R`, `R/derive.R` or `curation_app/R/field_spec.R` and
+  masked no name they use. `stringdist` stays in `manifest.json`: `ctrdata`
+  imports it.
 
 ## Unreleased — normalisation on the UGent HPC
 

@@ -16,7 +16,6 @@ suppressPackageStartupMessages({
   library(DT)
   library(plotly)
   library(leaflet)
-  library(stringdist)
 })
 
 
@@ -366,16 +365,6 @@ trial_detail_modal <- function(row) {
 # R-side colour palette — used by tc() for charts, KPI cards, plot colours.
 # AdminLTE shell theming is handled by the `fresh` package below.
 THEMES <- list(
-  Nord = list(
-    bg0="#2E3440",bg1="#3B4252",bg2="#434C5E",bg3="#4C566A",
-    fg0="#D8DEE9",fg1="#E5E9F0",fg2="#ECEFF4",
-    frost0="#8FBCBB",frost1="#88C0D0",frost2="#81A1C1",frost3="#5E81AC",
-    red="#BF616A",orange="#D08770",yellow="#EBCB8B",
-    green="#A3BE8C",purple="#B48EAD",
-    s_ongoing="#A3BE8C",s_completed="#EBCB8B",s_withdrawn="#D08770",s_other="#BF616A",
-    r_euctr="#5E81AC",r_ctis="#88C0D0",
-    chart_bg="#434C5E",chart_fg="#D8DEE9",chart_grid="#4C566A",
-    spinner="#88C0D0"),
   `Nord Light` = list(
     bg0="#ECEFF4",bg1="#E5E9F0",bg2="#D8DEE9",bg3="#C4CEDE",
     fg0="#2E3440",fg1="#3B4252",fg2="#434C5E",
@@ -385,17 +374,7 @@ THEMES <- list(
     s_ongoing="#A3BE8C",s_completed="#EBCB8B",s_withdrawn="#D08770",s_other="#BF616A",
     r_euctr="#5E81AC",r_ctis="#88C0D0",
     chart_bg="#FFFFFF",chart_fg="#2E3440",chart_grid="#E5E9F0",
-    spinner="#81A1C1"),
-  Default = list(
-    bg0="#ecf0f5",bg1="#ffffff",bg2="#f5f5f5",bg3="#d2d6de",
-    fg0="#333333",fg1="#666666",fg2="#000000",
-    frost0="#3c8dbc",frost1="#00c0ef",frost2="#0073b7",frost3="#3c8dbc",
-    red="#dd4b39",orange="#ff851b",yellow="#f39c12",
-    green="#00a65a",purple="#605ca8",
-    s_ongoing="#00a65a",s_completed="#f39c12",s_withdrawn="#ff851b",s_other="#dd4b39",
-    r_euctr="#3c8dbc",r_ctis="#00c0ef",
-    chart_bg="#ffffff",chart_fg="#333333",chart_grid="#e5e5e5",
-    spinner="#3c8dbc")
+    spinner="#81A1C1")
 )
 
 # ── fresh AdminLTE themes ───────────────────────────────────────────────────
@@ -433,7 +412,6 @@ THEMES <- list(
   )
 }
 
-.NORD_FRESH       <- .make_fresh_theme("#3B4252", "#434C5E")
 .NORD_LIGHT_FRESH <- .make_fresh_theme("#ECEFF4", "#FFFFFF")
 
 # ── Supplement CSS ──────────────────────────────────────────────────────────
@@ -524,7 +502,6 @@ SIDEBAR_SUBMENU_CSS <- '
   .skin-blue .sidebar-menu .treeview-menu>li.active>a{color:#ECEFF4!important;background:#3B4252!important;border-left:3px solid #88C0D0!important}
   .skin-blue .sidebar-menu .treeview>a>.fa-angle-left{color:#B0BAC9!important}
 '
-NORD_SUPPLEMENT <- paste0(generate_supplement_css(THEMES$Nord), SIDEBAR_SUBMENU_CSS)
 NORD_LIGHT_SUPPLEMENT <- paste0(
   generate_supplement_css(THEMES[["Nord Light"]]),
   SIDEBAR_SUBMENU_CSS,
@@ -581,103 +558,6 @@ NORD_LIGHT_SUPPLEMENT <- paste0(
    .dataTables_scrollHead table thead .sorting_asc,
    .dataTables_scrollHead table thead .sorting_desc{background:#E5E9F0!important;color:#2E3440!important}'
 )
-
-generate_css_DELETED <- function(t) {
-  sprintf('
-  body{background:%s!important;color:%s}
-  .skin-blue .main-header .logo{background:%s!important;color:%s!important;font-weight:700;font-size:15px}
-  .skin-blue .main-header .logo:hover{background:%s!important}
-  .skin-blue .main-header .navbar{background:%s!important}
-  .skin-blue .main-header .navbar .sidebar-toggle{color:%s!important}
-  .skin-blue .main-header .navbar .sidebar-toggle:hover{background:%s!important}
-  .skin-blue .main-sidebar,.skin-blue .left-side{background:%s!important}
-  .skin-blue .sidebar-menu>li>a{color:%s!important;border-left:3px solid transparent}
-  .skin-blue .sidebar-menu>li:hover>a,.skin-blue .sidebar-menu>li.active>a{
-    background:%s!important;color:%s!important;border-left:3px solid %s}
-  .skin-blue .sidebar a{color:%s!important}
-  .sidebar h4{color:%s!important}.sidebar hr{border-color:%s}
-  .sidebar .form-control,.sidebar .selectize-input{
-    background:%s!important;color:%s!important;border:1px solid %s!important}
-  .sidebar .selectize-dropdown{
-    background:%s!important;color:%s!important;border:1px solid %s!important}
-  .sidebar .selectize-dropdown .active{background:%s!important;color:%s!important}
-  .sidebar label,.sidebar .checkbox label,.sidebar .radio label{color:%s!important}
-  .content-wrapper,.right-side{background:%s!important}
-  .box{background:%s!important;border:1px solid %s!important;
-    border-radius:6px;box-shadow:0 2px 8px rgba(0,0,0,.25)}
-  .box-header{color:%s!important}.box-header .box-title{color:%s!important}
-  .box.box-solid.box-primary{border-top:3px solid %s!important}
-  .box.box-solid.box-info{border-top:3px solid %s!important}
-  .box.box-solid.box-warning{border-top:3px solid %s!important}
-  .box.box-solid.box-primary>.box-header,.box.box-solid.box-info>.box-header,
-  .box.box-solid.box-warning>.box-header,.box.box-solid.box-success>.box-header,
-  .box.box-solid.box-danger>.box-header{background:%s!important;color:%s!important}
-  .box-header.with-border{border-bottom:1px solid %s!important}
-  .small-box{border-radius:6px;box-shadow:0 2px 8px rgba(0,0,0,.25)}
-  .small-box h3,.small-box p{color:%s!important}
-  .bg-blue{background:%s!important}.bg-green{background:%s!important}
-  .bg-yellow{background:%s!important;color:%s!important}
-  .bg-purple{background:%s!important}
-  .dataTables_wrapper{color:%s!important}
-  table.dataTable{background:%s!important;color:%s!important}
-  table.dataTable thead th,table.dataTable thead td,
-  .dataTables_scrollHead table thead th,.dataTables_scrollHead table thead td{
-    background:%s!important;color:%s!important;
-    border-bottom:2px solid %s!important}
-  table.dataTable thead tr,.dataTables_scrollHead,.dataTables_scrollHeadInner,
-  .dataTables_scrollHead table thead tr{background:%s!important}
-  table.dataTable thead .sorting,table.dataTable thead .sorting_asc,
-  table.dataTable thead .sorting_desc,table.dataTable thead .sorting_asc_disabled,
-  table.dataTable thead .sorting_desc_disabled,
-  .dataTables_scrollHead table thead .sorting,
-  .dataTables_scrollHead table thead .sorting_asc,
-  .dataTables_scrollHead table thead .sorting_desc{background-color:%s!important;color:%s!important}
-  table.dataTable tbody tr{background:%s!important}
-  table.dataTable tbody tr:hover{background:%s!important}
-  table.dataTable tbody td{border-top:1px solid %s!important}
-  .dataTables_info,.dataTables_length,.dataTables_filter,
-  .dataTables_paginate{color:%s!important}
-  .dataTables_filter input,.dataTables_length select{
-    background:%s!important;color:%s!important;border:1px solid %s!important}
-  .paginate_button{color:%s!important}
-  .paginate_button.current{background:%s!important;color:%s!important;
-    border:1px solid %s!important}
-  .dataTables_wrapper thead input,.dataTables_wrapper thead select{
-    background:%s!important;color:%s!important;border:1px solid %s!important}
-  td.ellipsis{max-width:350px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .btn-warning{background:%s!important;border-color:%s!important;color:%s!important}
-  .btn-warning:hover{opacity:.85}
-  .btn-success{background:%s!important;border-color:%s!important;color:%s!important}
-  .btn-info{background:%s!important;border-color:%s!important;color:%s!important}
-  a{color:%s}a:hover{color:%s}
-  .modal-content{background:%s!important;color:%s!important;border:1px solid %s}
-  .modal-header{border-bottom:1px solid %s!important}
-  .modal-footer{border-top:1px solid %s!important}
-  .irs--shiny .irs-bar{background:%s;border-color:%s}
-  .irs--shiny .irs-handle{background:%s;border:2px solid %s}
-  .irs--shiny .irs-single{background:%s;color:%s}
-  .irs--shiny .irs-line{background:%s}
-  .irs--shiny .irs-grid-text,.irs--shiny .irs-min,.irs--shiny .irs-max{
-    color:%s;background:%s}
-  .filter-chip-row{background:%s!important;border-top-color:%s!important;border-bottom-color:%s!important}
-  .filter-chip{border-color:%s!important}
-  .filter-chip-key{background:%s!important}
-  .filter-chip-val{background:%s!important}',
-          t$bg0,t$fg0,t$bg1,t$frost1,t$bg2,t$bg1,t$fg0,t$bg2,
-          t$bg0,t$fg0,t$bg2,t$frost1,t$frost1,t$fg0,t$frost1,t$bg3,
-          t$bg2,t$fg0,t$bg3,t$bg2,t$fg0,t$bg3,t$frost2,t$fg2,t$fg0,
-          t$bg1,t$bg1,t$bg2,t$fg1,t$fg2,t$frost3,t$frost1,t$orange,t$frost3,t$fg2,t$bg2,
-          t$fg2,t$frost3,t$green,t$yellow,t$bg0,t$purple,
-          t$fg0,t$bg1,t$fg0,t$bg2,t$fg2,t$bg3,t$bg2,t$bg2,t$fg2,t$bg1,t$bg2,t$bg2,
-          t$fg0,t$bg2,t$fg0,t$bg3,t$fg0,t$frost2,t$fg2,t$frost2,
-          t$bg2,t$fg0,t$bg3,
-          t$orange,t$orange,t$bg0,t$green,t$green,t$bg0,t$frost2,t$frost2,t$fg2,
-          t$frost1,t$frost0,t$bg1,t$fg0,t$bg3,t$bg2,t$bg2,
-          t$frost2,t$frost2,t$frost1,t$frost3,t$frost2,t$fg2,t$bg3,t$fg0,t$bg2,
-          t$bg1,t$frost2,t$bg2,t$frost3,t$frost3,t$frost2)
-}
-
-# NORD_CSS / NORD_LIGHT_CSS replaced by fresh themes + generate_supplement_css above.
 
 # ══════════════════════════════════════════════════════════════════════════════
 # 3. COUNTRY CLEANING
@@ -1219,17 +1099,6 @@ load_sponsor_review_queue <- function(path = SPONSOR_QUEUE_PATH) {
     readr::read_csv(path, show_col_types = FALSE, progress = FALSE),
     error = function(e) { message("Could not read sponsor review queue: ", e$message); NULL })
 }
-
-# ── LEGACY normalize_sponsor_name (commented out — superseded by pipeline) ─────
-# normalize_sponsor_name_legacy <- function(x) {
-#   x <- str_trim(as.character(x))
-#   x[x %in% c("NA", "", "NULL")] <- NA_character_
-#   x <- str_replace_all(x, "\\s{2,}", " ")
-#   x <- ifelse(!is.na(x) & str_detect(x, regex("\\bBristol\\s*[-.]?\\s*M(ey|y)ers\\s+Squibb\\b|\\bBristol\\s*[-.]\\s*M\\.?\\s*Squibb\\b", ignore_case = TRUE)),
-#               "BMS", x)
-#   x <- ifelse(!is.na(x) & str_detect(x, regex("\\bALK\\s*[- ]?\\s*Abell[óo]?\\b|\\bALK\\s*[- ]?\\s*Abell\\b", ignore_case = TRUE)),
-#               "ALK-Abello", x)
-# }
 
 deep_flatten_col <- function(x) {
   if (!is.list(x)) return(as.character(x))
@@ -3833,11 +3702,6 @@ server <- function(input, output, session) {
   tc <- reactive(THEMES[[input$theme_select]])
   output$active_theme <- renderUI({
     switch(input$theme_select,
-      "Nord" = tagList(
-        fresh::use_theme(.NORD_FRESH),
-        tags$style(NORD_SUPPLEMENT),
-        tags$script(HTML("window.dispatchEvent(new Event('app-theme-ready'));"))
-      ),
       "Nord Light" = tagList(
         fresh::use_theme(.NORD_LIGHT_FRESH),
         tags$style(NORD_LIGHT_SUPPLEMENT),
