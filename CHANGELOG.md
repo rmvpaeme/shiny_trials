@@ -2,6 +2,9 @@
 
 ## Unreleased — dashboard refactor
 
+- **The Register Migration tab is a Shiny module, `R/mod_migration.R`.**
+  `migration_ui()` / `migration_server(id, filt, th)`, moved verbatim; its
+  plots are now `migration-plot_migration_signal` and `migration-plot_migration_timeline`.
 - **The General Statistics tab is a Shiny module, `R/mod_general_stats.R`.**
   `general_stats_ui()` / `general_stats_server(id, filt, th)`, moved
   verbatim; its five plots are now `general_stats-plot_general_trials_year` etc.
