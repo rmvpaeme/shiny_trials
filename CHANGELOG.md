@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased — dashboard refactor
+
+- **The dashboard starts with its data again on this branch.** `SPONSOR_SEP`
+  was defined below the data load that needs it, so the load failed inside its
+  `tryCatch` and the app came up empty (and a cache rebuild failed the same
+  way). The constant now sits with the other configuration.
+  `tests/app_startup_order.R` checks, without running the app, that nothing
+  `app.R` executes while it is sourced uses a name assigned further down.
+
 ## Unreleased — normalisation on the UGent HPC
 
 - **The model passes can run on the UGent HPC.** Every sponsor and substance

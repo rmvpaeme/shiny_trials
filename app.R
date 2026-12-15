@@ -261,6 +261,11 @@ STATUS_DEFAULT <- setdiff(STATUS_CHOICES, "Not Authorised")
 # lands in trials_cache.rds changes shape or meaning. A release that touches the
 # UI alone leaves it alone, or every deployment pays for a full rebuild.
 DATA_PROCESSING_VERSION <- "2026-12-v0.22.6-population-by-year"
+# Joins the labels of a trial with several sponsors (see sponsor_long()). It is
+# defined HERE, before the data load, because attach_sponsor_labels() uses it
+# while the app starts: defined further down, the load failed with "object
+# 'SPONSOR_SEP' not found" and the app came up with no data.
+SPONSOR_SEP <- "; "
 
 # The recoded-field catalogue, SHARED with curation_app/. It lives there because
 # a Posit bundle is rooted at a directory and cannot reference paths above it, so
@@ -2672,8 +2677,6 @@ matches_substance_label <- function(substance_label, selected, sep = " / ") {
 # counts or compares BY SPONSOR goes through sponsor_long(), which gives one row
 # per (trial, sponsor): the trial counts once for each of its sponsors, while
 # filt() itself still has one row per trial, so trial totals do not change.
-SPONSOR_SEP <- "; "
-
 sponsor_long <- function(df) {
   if (is.null(df) || !nrow(df) || !"sponsor_label" %in% names(df)) return(df)
   multi <- !is.na(df$sponsor_label) & grepl(SPONSOR_SEP, df$sponsor_label, fixed = TRUE)
