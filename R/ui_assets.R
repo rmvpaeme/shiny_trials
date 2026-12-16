@@ -133,7 +133,7 @@ KPI_PRESET_CSS <- "
                           }
                           @media (max-width: 767px) {
                             #testing_banner_li { display: none !important; }
-                            #kpi_strip .col-sm-3,
+                            #overview-kpi_strip .col-sm-3,
                             #compliance-kpi_strip_compliance .col-sm-3 { width: 50% !important; float: left !important; padding: 0 5px 10px !important; }
                             .kpi-card { padding: 8px 10px 7px; }
                             .kpi-icon { font-size: 14px; margin-bottom: 3px; }

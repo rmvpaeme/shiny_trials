@@ -2,6 +2,13 @@
 
 ## Unreleased — dashboard refactor
 
+- **The Overview tab is a Shiny module, `R/mod_overview.R`.**
+  `overview_ui()` / `overview_server(id, data, filt, th)`, moved verbatim
+  except that the trial table is `data()` (was `rv$data`). The KPI cards,
+  quick-start cards and example questions keep their DOM ids and attributes,
+  so the header's click handlers still match them; the KPI strip is now
+  `overview-kpi_strip` (the small-screen CSS rule names that id) and the
+  table `overview-recent_trials_table`.
 - **The Data Explorer tab is a Shiny module, `R/mod_data_explorer.R`.**
   `data_explorer_ui()` / `data_explorer_server(id, filt)`, moved verbatim
   with its row-click trial modal; the redundant `req(rv$data)` guard is
