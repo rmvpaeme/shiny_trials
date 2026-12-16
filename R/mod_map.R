@@ -221,15 +221,7 @@ map_server <- function(id, filt, age_group, th) {
           filter(`_id` %in% visible_ids) %>%
           arrange(desc(first_registration_date)) %>%
           mutate(
-            `CT Number` = case_when(
-              register == "EUCTR" ~ paste0(
-                '<a href="https://www.clinicaltrialsregister.eu/ctr-search/trial/',
-                CT_number, "/", str_extract(`_id`, "[A-Z]{2,3}$"),
-                '" target="_blank">', CT_number, "</a>"),
-              register == "CTIS"  ~ { ct1 <- str_trim(str_split_fixed(CT_number, " / ", 2)[, 1]);
-                                      paste0('<a href="https://euclinicaltrials.eu/ctis-public/view/',
-                                             ct1, '" target="_blank">', ct1, '</a>') },
-              TRUE ~ CT_number),
+            `CT Number` = ct_link_html(register, CT_number, `_id`),
             primary_country = str_trim(str_split_fixed(Member_state, " / ", 2)[, 1])
           ) %>%
           left_join(cc_lookup, by = c("primary_country" = "Member_state")) %>%

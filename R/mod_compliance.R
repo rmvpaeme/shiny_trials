@@ -193,15 +193,7 @@ compliance_server <- function(id, filt, th) {
       df <- compliance_base() %>%
         { if ("has_results" %in% names(.)) filter(., has_results) else filter(., FALSE) } %>%
         mutate(
-          `CT Number` = case_when(
-            register == "EUCTR" ~ paste0(
-              '<a href="https://www.clinicaltrialsregister.eu/ctr-search/trial/',
-              CT_number, "/", str_extract(`_id`, "[A-Z]{2,3}$"),
-              '" target="_blank">', CT_number, '</a>'),
-            register == "CTIS" ~ { ct1 <- str_trim(str_split_fixed(CT_number, " / ", 2)[, 1]);
-              paste0('<a href="https://euclinicaltrials.eu/ctis-public/view/', ct1,
-                     '" target="_blank">', ct1, '</a>') },
-            TRUE ~ CT_number),
+          `CT Number` = ct_link_html(register, CT_number, `_id`),
           sponsor_type = sponsor_type_label(sponsor_type)) %>%
         select(`CT Number`, register, Full_title, sponsor_label, sponsor_type,
                MEDDRA_organ_class, decision_date) %>%
@@ -231,15 +223,7 @@ compliance_server <- function(id, filt, th) {
       df <- compliance_base() %>%
         { if ("has_results" %in% names(.)) filter(., !has_results) else . } %>%
         mutate(
-          `CT Number` = case_when(
-            register == "EUCTR" ~ paste0(
-              '<a href="https://www.clinicaltrialsregister.eu/ctr-search/trial/',
-              CT_number, "/", str_extract(`_id`, "[A-Z]{2,3}$"),
-              '" target="_blank">', CT_number, '</a>'),
-            register == "CTIS" ~ { ct1 <- str_trim(str_split_fixed(CT_number, " / ", 2)[, 1]);
-              paste0('<a href="https://euclinicaltrials.eu/ctis-public/view/', ct1,
-                     '" target="_blank">', ct1, '</a>') },
-            TRUE ~ CT_number),
+          `CT Number` = ct_link_html(register, CT_number, `_id`),
           sponsor_type = sponsor_type_label(sponsor_type)) %>%
         select(`CT Number`, register, Full_title, sponsor_label, sponsor_type,
                MEDDRA_organ_class, decision_date) %>%

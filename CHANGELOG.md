@@ -2,6 +2,12 @@
 
 ## Unreleased — dashboard refactor
 
+- **One `ct_link_html()` builds the register links in the trial tables**
+  (`R/ui_helpers.R`): Overview, Data Explorer, Map and both Result Reporting
+  lists each had a copy of the same `case_when()`. The five copies were
+  checked to give the same strings for EUCTR, CTIS, other and missing
+  registers, missing numbers and zero rows. Downloads still write the plain
+  `CT_number`.
 - **One `kpi_card()` for the Overview and Result Reporting KPI cards**
   (`R/ui_helpers.R`), replacing a `make_kpi()` defined in each tab. The
   Overview formats its counts before passing them; the cards keep their

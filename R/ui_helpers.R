@@ -35,3 +35,22 @@ kpi_card <- function(id, val, label, ico, col) {
     tags$div(class = "kpi-lbl",  style = "color:rgba(255,255,255,0.9);", label)
   )
 }
+
+# The trial number as a link to its register page, for tables shown with
+# escape = FALSE: EUCTR links to the trial in the protocol's country
+# (the last 2-3 capitals of `_id`), CTIS to the first number of
+# "CT number / transition number". Any other register keeps the plain number.
+# Called inside mutate() with the table's columns:
+#   mutate(`CT Number` = ct_link_html(register, CT_number, `_id`))
+# Downloads use the raw CT_number, never this.
+ct_link_html <- function(register, ct_number, id) {
+  case_when(
+    register == "EUCTR" ~ paste0(
+      '<a href="https://www.clinicaltrialsregister.eu/ctr-search/trial/',
+      ct_number, "/", str_extract(id, "[A-Z]{2,3}$"),
+      '" target="_blank">', ct_number, '</a>'),
+    register == "CTIS" ~ { ct1 <- str_trim(str_split_fixed(ct_number, " / ", 2)[, 1]);
+      paste0('<a href="https://euclinicaltrials.eu/ctis-public/view/', ct1,
+             '" target="_blank">', ct1, '</a>') },
+    TRUE ~ ct_number)
+}

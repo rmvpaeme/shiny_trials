@@ -28,10 +28,7 @@ data_explorer_server <- function(id, filt) {
     output$trials_table <- DT::renderDataTable({
       df<-filt()%>%
         mutate(sponsor_type=sponsor_type_label(sponsor_type),
-               `CT Number`=case_when(
-          register=="EUCTR"~paste0('<a href="https://www.clinicaltrialsregister.eu/ctr-search/trial/',CT_number,'/',str_extract(`_id`,"[A-Z]{2,3}$"),'" target="_blank">',CT_number,'</a>'),
-          register=="CTIS" ~{ct1=str_trim(str_split_fixed(CT_number," / ",2)[,1]);paste0('<a href="https://euclinicaltrials.eu/ctis-public/view/',ct1,'" target="_blank">',ct1,'</a>')},
-          TRUE~CT_number))%>%
+               `CT Number`=ct_link_html(register,CT_number,`_id`))%>%
         select(CT_number,trial_identifiers,transition_eudract_number,register,
                Full_title,DIMP_product_name,DIMP_inn_name,MEDDRA_term,
                MEDDRA_organ_class,Member_state,n_countries,status_raw,has_PIP,

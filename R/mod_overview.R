@@ -167,10 +167,7 @@ overview_server <- function(id, data, filt, th) {
 
     output$recent_trials_table <- DT::renderDataTable({
       df <- recent_trials_src() %>%
-        mutate(`CT Number` = case_when(
-          register == "EUCTR" ~ paste0('<a href="https://www.clinicaltrialsregister.eu/ctr-search/trial/', CT_number, '/', str_extract(`_id`, "[A-Z]{2,3}$"), '" target="_blank">', CT_number, '</a>'),
-          register == "CTIS"  ~ { ct1 <- str_trim(str_split_fixed(CT_number, " / ", 2)[, 1]); paste0('<a href="https://euclinicaltrials.eu/ctis-public/view/', ct1, '" target="_blank">', ct1, '</a>') },
-          TRUE ~ CT_number)) %>%
+        mutate(`CT Number` = ct_link_html(register, CT_number, `_id`)) %>%
         select(`CT Number`, Full_title, decision_date) %>%
         rename(Title = Full_title, Authorized = decision_date)
       validate(need(nrow(df) > 0, "No authorization date information available."))
