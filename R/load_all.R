@@ -49,6 +49,7 @@ APP_LAYER_FILES <- c(
   "R/theme.R",
   "R/trial_modal.R",
   "R/ui_assets.R",
+  "R/ui_helpers.R",
   "R/sidebar.R",
   "R/reports.R",
   # One Shiny module per tab: <tab>_ui(id) / <tab>_server(id, ...).

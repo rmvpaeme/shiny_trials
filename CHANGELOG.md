@@ -2,6 +2,10 @@
 
 ## Unreleased — dashboard refactor
 
+- **One `help_box()` for the "select something first" panels**, in the new
+  `R/ui_helpers.R` (app layer, before the modules). The compare tabs and the
+  sponsor portfolio each defined their own copy; the portfolio's smaller
+  padding and icon are now arguments. The HTML is unchanged.
 - **The root server no longer binds six chart helpers it does not use.**
   `provisional_shape`, `provisional_note`, `plt_layout`, `register_cols`,
   `plot_status_cols` and `plot_phase_cols` were copied out of `th` in

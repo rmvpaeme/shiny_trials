@@ -177,21 +177,15 @@ sponsors_server <- function(id, filt, sponsor_sel, active_tab, th) {
 
       output$sponsor_portfolio_ui <- renderUI({
         n <- length(sponsor_sel())
-        help_box <- function(icon_name, icon_color = "#3c8dbc", title, lines) {
-          fluidRow(column(12, div(
-            style = "padding:42px 20px;text-align:center;",
-            tags$i(class = paste0("fa fa-", icon_name),
-                   style = paste0("font-size:42px;color:", icon_color, ";margin-bottom:14px;")),
-            h3(title),
-            tagList(lines))))
-        }
+        # help_box() (R/ui_helpers.R), a little smaller than on the compare tabs.
+        portfolio_help <- function(...) help_box(..., padding = 42, icon_size = 42, icon_gap = 14)
 
-        if (n == 0) return(help_box("building", title = "Sponsor Portfolio Over Time", lines = tagList(
+        if (n == 0) return(portfolio_help("building", title = "Sponsor Portfolio Over Time", lines = tagList(
           p("Select one sponsor in the sidebar to inspect its trial-level portfolio over time."),
           p(em("The portfolio view shows trial swimlanes and therapeutic-area bubbles."),
             style = "color:#888;"))))
 
-        if (n > 1) return(help_box("building", icon_color = "#e67e22",
+        if (n > 1) return(portfolio_help("building", icon_color = "#e67e22",
           title = "Single Sponsor Portfolio", lines = tagList(
             p(paste0(n, " sponsors are currently selected.")),
             p("Narrow the Sponsor / Company filter to one sponsor to show trial-level portfolio views."))))

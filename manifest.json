@@ -3658,7 +3658,7 @@
       "checksum": "4a91cf29ada08acc363b045199f58be7"
     },
     "R/load_all.R": {
-      "checksum": "fb00e309e6a90faf9a12397815563cf8"
+      "checksum": "8bc42fb00d520e013bc736a00319d74d"
     },
     "R/config.R": {
       "checksum": "37f0e13526b15c0ddd93356a89f50d8b"
@@ -3695,6 +3695,9 @@
     },
     "R/ui_assets.R": {
       "checksum": "0ff23acb554ade5ac1be381e6c5e900f"
+    },
+    "R/ui_helpers.R": {
+      "checksum": "95516891140043dde2601fe1d4f70272"
     },
     "R/filters.R": {
       "checksum": "baa6bb16f5f85089aa1e58ca896d9dab"
@@ -3745,10 +3748,10 @@
       "checksum": "b062fbd91ab99f4df2d5a6eff537a1ed"
     },
     "R/mod_sponsors.R": {
-      "checksum": "999374a5e1f81bcce540f15588ea1bff"
+      "checksum": "7ff1ce81e38ddb094068a39932ddb458"
     },
     "R/mod_compare.R": {
-      "checksum": "d5d089dedfec96b02f340db72e10b2a7"
+      "checksum": "9981449391f2fae18853d3bc34815618"
     },
     "config/population_by_year.csv": {
       "checksum": "317595a3c480d7a835bee9a5776fa92b"

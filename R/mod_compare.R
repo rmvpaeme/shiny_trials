@@ -130,15 +130,7 @@ compare_server <- function(id, filt, selected, spec, th) {
     output[[spec$ui_output]] <- renderUI({
       n <- length(selected())
 
-      help_box <- function(icon_name, icon_color = "#3c8dbc", title, lines) {
-        fluidRow(column(12, div(
-          style = "padding:60px 20px;text-align:center;",
-          tags$i(class = paste0("fa fa-", icon_name),
-                 style = paste0("font-size:48px;color:", icon_color, ";margin-bottom:16px;")),
-          h3(title),
-          tagList(lines))))
-      }
-
+      # help_box() is in R/ui_helpers.R.
       if (n == 0) return(help_box(spec$icon, title = spec$title, lines = tagList(
         p("Use the ", tags$b(spec$filter_label), " filter in the sidebar to select ",
           tags$b(paste0("2 or 3 ", spec$plural)), paste0(" and compare their ", spec$compare_what, " side-by-side.")),
