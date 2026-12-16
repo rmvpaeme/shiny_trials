@@ -120,6 +120,10 @@ if (deterministic) {
   pick <- function(x) {
     d <- x$cache[match(common, ids(x)), ]
     attributes(d) <- attributes(d)[c("names", "row.names", "class")]
+    # Row names here are each trial's position in its own cache, which shifts
+    # by one after every trial that only one of the rebuilds kept. They say
+    # nothing about a trial's values, so number the rows afresh.
+    attr(d, "row.names") <- seq_len(nrow(d))
     d
   }
   pA <- pick(A); pB <- pick(B); pW <- pick(W)
