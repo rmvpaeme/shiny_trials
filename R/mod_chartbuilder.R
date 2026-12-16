@@ -397,16 +397,14 @@ chartbuilder_server <- function(id, data, filt, age_group, th) {
             mutate(`% of Total`   = round(n / grand_total * 100, 1),
                    `Cumulative %` = round(cumsum(replace(n, is.na(n), 0)) / grand_total * 100, 1)) %>%
             rename(!!x_lbl := x_val, !!count_lbl := n) %>%
-            datatable(rownames = FALSE, class = "compact stripe hover",
-                      options = list(pageLength = 20, dom = "ftp", scrollX = TRUE))
+            dt_compact(options = list(pageLength = 20, dom = "ftp", scrollX = TRUE))
         } else {
           grp_label <- unname(EXPLORE_LABELS[grp])
           d %>%
             arrange(x_val, grp_val) %>%
             mutate(`% of Total` = round(n / grand_total * 100, 1)) %>%
             rename(!!x_lbl := x_val, !!grp_label := grp_val, !!count_lbl := n) %>%
-            datatable(rownames = FALSE, class = "compact stripe hover",
-                      options = list(pageLength = 20, dom = "ftp", scrollX = TRUE))
+            dt_compact(options = list(pageLength = 20, dom = "ftp", scrollX = TRUE))
         }
       })
 
@@ -445,7 +443,7 @@ chartbuilder_server <- function(id, data, filt, age_group, th) {
           stats <- stats %>% rename(!!grp_label := grp_val)
         }
 
-        datatable(stats, rownames = FALSE, class = "compact stripe hover",
+        dt_compact(stats,
                   options = list(pageLength = 20, dom = "t", scrollX = TRUE))
       })
 

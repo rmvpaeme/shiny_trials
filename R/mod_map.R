@@ -231,7 +231,7 @@ map_server <- function(id, filt, age_group, th) {
           rename(Register = register, Title = Full_title, Country = Member_state,
                  `N (country)` = n_trials, `:=`(!!metric_col, map_metric_value),
                  Condition = MEDDRA_term, Status = status_raw, `First Registered` = first_registration_date) %>%
-          datatable(rownames = FALSE, class = "compact stripe hover", escape = FALSE,
+          dt_compact(escape = FALSE,
                     options = list(pageLength = 15, scrollX = TRUE, dom = "lBfrtip",
                                    order = list(list(8, "desc")),
                                    columnDefs = list(list(width = "350px", targets = 2))))

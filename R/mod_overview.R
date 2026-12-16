@@ -171,7 +171,7 @@ overview_server <- function(id, data, filt, th) {
         select(`CT Number`, Full_title, decision_date) %>%
         rename(Title = Full_title, Authorized = decision_date)
       validate(need(nrow(df) > 0, "No authorization date information available."))
-      datatable(df, rownames = FALSE, class = "compact stripe hover", escape = FALSE,
+      dt_compact(df, escape = FALSE,
                 selection = list(mode = "single", target = "row"),
                 options = list(pageLength = 5, scrollX = TRUE, dom = "t",
                                columnDefs = list(list(width = "500px", targets = 1))))

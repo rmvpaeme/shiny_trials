@@ -127,7 +127,7 @@ pip_server <- function(id, data, filt, th) {
         select(-substance_token) %>%
         slice_head(n = 25) %>%
         rename(`Active substance / product label` = active_substance)
-      datatable(df, rownames = FALSE, class = "compact stripe hover",
+      dt_compact(df,
                 options = list(pageLength = 10, dom = "tip", scrollX = TRUE))
     })
 
@@ -162,7 +162,7 @@ pip_server <- function(id, data, filt, th) {
         ) %>%
         distinct() %>%
         arrange(desc(`Decision date`), `Decision number`)
-      datatable(df, rownames = FALSE, escape = FALSE, class = "compact stripe hover",
+      dt_compact(df, escape = FALSE,
                 options = list(pageLength = 10, dom = "tip", scrollX = TRUE))
     })
 

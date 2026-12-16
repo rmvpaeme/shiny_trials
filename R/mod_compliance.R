@@ -185,7 +185,7 @@ compliance_server <- function(id, filt, th) {
         count(`Raw result source`, `Dashboard result flag`, `Raw status`, name = "Trials") %>%
         arrange(desc(Trials), `Dashboard result flag`, `Raw status`)
 
-      datatable(df, rownames = FALSE, class = "compact stripe hover",
+      dt_compact(df,
                 options = list(pageLength = 12, scrollX = TRUE, dom = "tip"))
     })
 
@@ -203,7 +203,7 @@ compliance_server <- function(id, filt, th) {
                `Authorization Date` = decision_date) %>%
         arrange(`Authorization Date`)
       validate(need(nrow(df) > 0, "No completed trials with results reported for current filters."))
-      datatable(df, rownames = FALSE, class = "compact stripe hover", escape = FALSE,
+      dt_compact(df, escape = FALSE,
                 options = list(pageLength = 20, scrollX = TRUE, dom = "lBfrtip",
                                columnDefs = list(list(width = "300px", targets = 2))))
     })
@@ -233,7 +233,7 @@ compliance_server <- function(id, filt, th) {
                `Authorization Date` = decision_date) %>%
         arrange(`Authorization Date`)
       validate(need(nrow(df) > 0, "No completed trials without results for current filters."))
-      datatable(df, rownames = FALSE, class = "compact stripe hover", escape = FALSE,
+      dt_compact(df, escape = FALSE,
                 options = list(pageLength = 20, scrollX = TRUE, dom = "lBfrtip",
                                columnDefs = list(list(width = "300px", targets = 2))))
     })

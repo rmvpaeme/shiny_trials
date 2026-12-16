@@ -3697,7 +3697,7 @@
       "checksum": "0ff23acb554ade5ac1be381e6c5e900f"
     },
     "R/ui_helpers.R": {
-      "checksum": "ad0da4bfdc9ad3e83188988fbe129bda"
+      "checksum": "8b37749dfb3d5c140d13067e84b8a0e9"
     },
     "R/filters.R": {
       "checksum": "baa6bb16f5f85089aa1e58ca896d9dab"
@@ -3709,7 +3709,7 @@
       "checksum": "8a0d8f508ec9ba16a1e3791f4c7880e2"
     },
     "R/mod_about.R": {
-      "checksum": "062bb945912aaf6f76d305e6e3a752a2"
+      "checksum": "bbcc21fa71e618462c127b4bf5b38c52"
     },
     "R/mod_therapeutic.R": {
       "checksum": "97494ecfa481e79b4b688f0e93c5ec28"
@@ -3721,7 +3721,7 @@
       "checksum": "71f3c546b7ca8802c02742f3290c8d03"
     },
     "R/mod_pip.R": {
-      "checksum": "e8fcc0d619269c24a4efb2b8a3de8271"
+      "checksum": "72f40d447944d95191d6ecd8ebb26778"
     },
     "R/mod_substances.R": {
       "checksum": "ef3c28f6a7f7d790d5d9f990d0e0bad0"
@@ -3733,19 +3733,19 @@
       "checksum": "29a00e73b4e4690eebcfb0f1cc1a9eff"
     },
     "R/mod_compliance.R": {
-      "checksum": "b5808ddcaddf83b22ad226951b9b51b2"
+      "checksum": "c7afddddfd89a920931a898a4064fe5d"
     },
     "R/mod_data_explorer.R": {
-      "checksum": "a6eeeb2c5c3d85ac4f5f02b3663ea642"
+      "checksum": "a2f87c6fe5b19d0bbd326951fdc66a79"
     },
     "R/mod_overview.R": {
-      "checksum": "ac919f0f10beb8daf6432a5397f81158"
+      "checksum": "ad36585437e4986578d79d4b5317b7d9"
     },
     "R/mod_map.R": {
-      "checksum": "4b1996bb225474f3b49ebb9cbb019eaa"
+      "checksum": "dd8d0282861de7a7af6517ab692af7de"
     },
     "R/mod_chartbuilder.R": {
-      "checksum": "b062fbd91ab99f4df2d5a6eff537a1ed"
+      "checksum": "87c2041ec94f9d2b604c18b79070200a"
     },
     "R/mod_sponsors.R": {
       "checksum": "e753f6650f89eff37f29d314b932f3a1"

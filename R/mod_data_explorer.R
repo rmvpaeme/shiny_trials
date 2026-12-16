@@ -45,7 +45,7 @@ data_explorer_server <- function(id, filt) {
                `First Registered`=first_registration_date,Started=start_date,
                `Decision Date`=decision_date)%>%
         relocate(`CT Number`)
-      datatable(df,filter="top",rownames=FALSE,class="compact stripe hover",escape=FALSE,
+      dt_compact(df,filter="top",escape=FALSE,
                 selection=list(mode="single",target="row"),
                 options=list(pageLength=20,scrollX=TRUE,dom="lBfrtip",
                              order=list(list(12,"desc")),

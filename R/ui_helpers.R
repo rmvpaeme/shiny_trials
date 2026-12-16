@@ -64,3 +64,10 @@ empty_plotly <- function(title = "No data for current filters",
     title = list(text = title, font = list(size = 14, color = "#888")),
     annotations = list(text = note, showarrow = FALSE, font = list(size = 12, color = "#aaa")))
 }
+
+# DT::datatable() with the dashboard's table look: no row names, compact
+# striped rows. Everything else (options, escape, selection, filter) is passed
+# through as given, so each table still states its own.
+dt_compact <- function(data, ...) {
+  datatable(data, rownames = FALSE, class = "compact stripe hover", ...)
+}

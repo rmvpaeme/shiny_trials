@@ -2,6 +2,10 @@
 
 ## Unreleased — dashboard refactor
 
+- **The twelve DT tables get their look from `dt_compact()`**
+  (`R/ui_helpers.R`): no row names and the compact striped class, which
+  every `datatable()` call repeated. Options, `escape`, `selection` and
+  `filter` are still written at each table and passed through unchanged.
 - **One `empty_plotly()` for the "no data" charts** (`R/ui_helpers.R`): 15
   copies in six tabs, with the default title and hint or their own texts as
   arguments. The two Result Reporting empty charts (no title, a darker

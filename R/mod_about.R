@@ -163,7 +163,7 @@ about_server <- function(id) {
         Code = names(ctis_soc_lookup),
         `System Organ Class` = unname(ctis_soc_lookup),
         check.names = FALSE, stringsAsFactors = FALSE)
-      datatable(df, rownames = FALSE, class = "compact stripe hover",
+      dt_compact(df,
                 options = list(pageLength = 30, dom = "ftp", scrollX = TRUE))
     })
   })
