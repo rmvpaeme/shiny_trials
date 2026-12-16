@@ -253,6 +253,7 @@ Rscript tests/manifest_lists_sources.R          # manifest.json lists every sour
 Rscript tests/app_startup_order.R               # nothing app.R runs at load time is defined too late
 tests/with_scratch_app.sh Rscript tests/app_load_equivalence.R      # startup load vs the pinned baseline
 tests/with_scratch_app.sh Rscript tests/app_outputs_equivalence.R   # every output vs the pinned baseline
+tests/with_scratch_app.sh Rscript tests/app_update_messages.R      # input update messages vs the pinned baseline
 ```
 
 `app.R` and `rebuild_cache.R` load the data layer the same way:

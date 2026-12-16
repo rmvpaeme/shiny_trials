@@ -2,6 +2,11 @@
 
 ## Unreleased — dashboard refactor
 
+- **A test compares the input updates the server sends,
+  `tests/app_update_messages.R`.** It records every update message (sidebar
+  choices and selections, date range, tab) at startup, from each recorded
+  `?f=` link, after the KPI cards, presets, "Include them", "Reset all" and
+  each recorded filter file, for the pinned baseline and the working tree.
 - **The Map tab is a Shiny module, `R/mod_map.R`.**
   `map_ui()` / `map_server(id, filt, age_group, th)`, moved verbatim except
   that the age group is `filters$age_group()` (was `input$age_group_filter`).

@@ -66,9 +66,12 @@ extract_baseline <- function(ref, scratch) {
 
 # Run the capture script in `tree` and return what it saved. `key`, when given,
 # caches the result between runs: the baseline of a pinned commit on unchanged
-# inputs never changes, and it is half of every run.
-run_capture <- function(tree, mode, set, extra_args = character(), key = NULL) {
-  capture <- file.path(repo_root(), "tests/helpers/app_capture.R")
+# inputs never changes, and it is half of every run. `capture` is the script
+# (tests/helpers/app_capture.R unless a test brings its own); it is part of the
+# cache key.
+run_capture <- function(tree, mode, set, extra_args = character(), key = NULL,
+                        capture = "tests/helpers/app_capture.R") {
+  capture <- file.path(repo_root(), capture)
   cache_file <- NULL
   if (!is.null(key)) {
     cache_dir <- file.path(dirname(Sys.getenv("APP_SCRATCH_ROOT")), "app_equivalence_baselines")
