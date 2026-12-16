@@ -168,12 +168,6 @@ server <- function(input, output, session) {
   
   # The chart helpers built from the theme (R/theme.R).
   th <- chart_helpers(tc)
-  provisional_shape <- th$provisional_shape
-  provisional_note  <- th$provisional_note
-  plt_layout        <- th$plt_layout
-  register_cols     <- th$register_cols
-  plot_status_cols  <- th$plot_status_cols
-  plot_phase_cols   <- th$plot_phase_cols
 
   # The sidebar filters (R/sidebar.R): the filtered table, the filter state,
   # the ?f= link, badges, chips and reset. Their outputs and observers

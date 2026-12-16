@@ -293,8 +293,8 @@ plt_layout_args <- function(t, args) {
 }
 
 # The per-theme plot helpers, built from the theme reactive `tc` (a reactive
-# returning one entry of THEMES). server() calls this once and binds the
-# helpers it uses; a module receives the whole list as its `th` argument.
+# returning one entry of THEMES). server() calls this once; a module receives
+# the whole list as its `th` argument.
 #   th$tc()                   the active theme's colours
 #   th$plt_layout(p, ...)     plotly::layout() with the theme, plus the mode bar
 #   th$plt_layout_args(t, a)  the merged layout arguments (pure)

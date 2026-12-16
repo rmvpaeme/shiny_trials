@@ -3646,7 +3646,7 @@
   },
   "files": {
     "app.R": {
-      "checksum": "a56406ad78dc5ea8991877d2c3a05617"
+      "checksum": "fb046617ed28dca4181d2f963fec0945"
     },
     "curation_app/R/field_spec.R": {
       "checksum": "ebe6f187728d76154cc2a93f63627b62"
@@ -3688,7 +3688,7 @@
       "checksum": "8d1e819a4bf74654cdb91982dc6a1506"
     },
     "R/theme.R": {
-      "checksum": "03c590c39eeae20a1e900ef4ce24fde3"
+      "checksum": "c8d0980f8290da87c053e9b34a6612f7"
     },
     "R/trial_modal.R": {
       "checksum": "e54a7ef9c05007a8f8cb6acfeab5a5cb"

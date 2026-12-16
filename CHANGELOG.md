@@ -2,6 +2,10 @@
 
 ## Unreleased — dashboard refactor
 
+- **The root server no longer binds six chart helpers it does not use.**
+  `provisional_shape`, `provisional_note`, `plt_layout`, `register_cols`,
+  `plot_status_cols` and `plot_phase_cols` were copied out of `th` in
+  `server()`; every tab now reads them from its `th` argument.
 - **The two comparison tabs share one code path.** What differs between them
   is now data in `COMPARE_SPECS`: the column the selection is matched in and
   how the selected trials are found (sponsors through `sponsor_long()`,
