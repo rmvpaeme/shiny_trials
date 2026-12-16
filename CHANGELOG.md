@@ -2,6 +2,12 @@
 
 ## Unreleased — dashboard refactor
 
+- **The two comparison tabs share one code path.** What differs between them
+  is now data in `COMPARE_SPECS`: the column the selection is matched in and
+  how the selected trials are found (sponsors through `sponsor_long()`,
+  countries by splitting `Member_state`), the texts and icon, the one plot
+  only each tab has (trials by country / sponsor types), the box layout and
+  the old output ids. Outputs are unchanged.
 - **The two comparison tabs are one Shiny module, `R/mod_compare.R`.**
   `compare_ui(id, spec)` / `compare_server(id, filt, selected, spec, th)`,
   called twice: `"sponsor_compare"` with `COMPARE_SPECS$sponsor` and the

@@ -275,7 +275,10 @@ fixtures <- list(
   map_per_million = with_inputs(tabs = "map", map_metric = "trials_per_million_children", register_filter = "EUCTR",
                                 eu_map_zoom = 7, sub_top_n = 10, top_n_sponsor = 8),
   mononational = with_inputs(tabs = "analytics_geography", mono_btn = 1L, pip_filter = "No"),
-  empty_result = with_inputs(text_search = "zzzz-no-such-trial-zzzz")
+  empty_result = with_inputs(text_search = "zzzz-no-such-trial-zzzz"),
+  # The compare tabs' other help texts: too many sponsors, a single country.
+  four_sponsors_one_country = with_inputs(tabs = "sponsor_compare", sponsor_filter = sponsors[1:4],
+                                          country_filter = countries[1])
 )
 quick_fixtures <- c("default", "two_sponsors", "three_countries_pct", "narrow_filters")
 if (!identical(set, "full")) fixtures <- fixtures[quick_fixtures]
