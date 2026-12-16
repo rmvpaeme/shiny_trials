@@ -6,7 +6,7 @@
 # in the page font before the legend gets its own (wider) font, so on the
 # dashboard "1,000" slid over its tick mark and read "-1,000". The map now
 # draws a binned legend from map_legend_bins() (R/theme.R), evaluated without
-# sourcing the app; the addLegend() call is checked in app.R.
+# sourcing the app; the addLegend() call is checked in the source (R/mod_map.R).
 #
 # Exit 0 = pass, 1 = fail.
 
@@ -38,7 +38,8 @@ one <- app$map_legend_bins(c(5, 5), colorNumeric("viridis", c(4, 6)))
 check(identical(one$labels, "5") && length(one$colors) == 1, "a single value: one entry")
 check(identical(app$map_legend_bins(numeric(0), pal)$labels, character(0)), "no values: empty legend")
 
-src <- paste(readLines("app.R", warn = FALSE), collapse = "\n")
+# The map moved into R/mod_map.R: search app.R and the R/ files it loads.
+src <- paste(unlist(lapply(app_source_files(), readLines, warn = FALSE)), collapse = "\n")
 check(grepl("colors = leg$colors, labels = leg$labels", src, fixed = TRUE),
       "the map's addLegend() uses the binned colours and labels")
 
