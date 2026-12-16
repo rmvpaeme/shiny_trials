@@ -19,9 +19,10 @@
 #     (vb_click, nav_to_tab, preset_click, tabs); any other id must be built
 #     with the namespace;
 #   - conditionalPanel() in a module passes ns = ns, so its input.<id>
-#     condition reads the module's input.
+#     condition reads the module's input;
+#   - app.R passes the same id to each module's <tab>_ui() and <tab>_server().
 #
-# Section 2 plants each kind of violation in a scratch file and checks that
+# Section 3 plants each kind of violation in a scratch file and checks that
 # this test reports it, so a checker that silently matches nothing fails too.
 #
 # Exit 0 = pass, 1 = fail.
@@ -143,7 +144,29 @@ for (f in files) {
         sprintf("%s: defines %s_ui(id) and %s_server(id, ...) with moduleServer()", basename(f), tab, tab))
 }
 
-cat("\n2. the checker catches planted violations\n")
+cat("\n2. app.R gives each module's UI and server the same id\n")
+# A module's ns() prefixes its UI ids with the id app.R's ui passes to
+# <tab>_ui(), and its session with the id server passes to <tab>_server(). If
+# the two differ, every output of that tab stays empty; testServer never sees
+# the UI, so the output test cannot notice. The compare module is used twice.
+app_src <- paste(readLines("app.R", warn = FALSE), collapse = "\n")
+calls <- function(kind) {
+  m <- regmatches(app_src, gregexpr(sprintf("\\b([a-z_]+)_%s\\(\\s*\"([a-z_]+)\"", kind), app_src, perl = TRUE))[[1]]
+  sort(sub(sprintf("^([a-z_]+)_%s\\(\\s*\"([a-z_]+)\"$", kind), "\\1 \\2", m))
+}
+ui_calls <- calls("ui"); server_calls <- calls("server")
+check(length(ui_calls) > 0 && identical(ui_calls, server_calls),
+      sprintf("the %d <tab>_ui(\"id\") calls in app.R match its <tab>_server(\"id\") calls%s", length(ui_calls),
+              if (!identical(ui_calls, server_calls))
+                paste0(" (ui only: ", paste(setdiff(ui_calls, server_calls), collapse = ", "),
+                       "; server only: ", paste(setdiff(server_calls, ui_calls), collapse = ", "), ")") else ""))
+used <- unique(sub(" .*$", "", server_calls))
+tabs <- sub("^mod_(.*)\\.R$", "\\1", basename(files))
+check(setequal(used, tabs), sprintf("every R/mod_*.R module is used by app.R and every module app.R uses has a file (%s)",
+                                    paste(sort(used), collapse = ", ")))
+check(!anyDuplicated(sub("^[a-z_]+ ", "", server_calls)), "no two module instances share an id")
+
+cat("\n3. the checker catches planted violations\n")
 planted <- tempfile("mod_planted_", fileext = ".R")
 writeLines(c(
   'planted_ui <- function(id) {',
