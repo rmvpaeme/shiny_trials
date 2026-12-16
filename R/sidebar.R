@@ -172,8 +172,9 @@ sidebar_ui <- function() {
 #
 # Moved verbatim from server() in app.R, except that the trial table is data()
 # (was rv$data) and the alias tables are arguments; set_filters() and the
-# three selection reactives are new. The statements keep their order, so the
-# observers register in the order they always did.
+# three selection reactives are new, and the Chart Builder axis updates moved
+# to its module. The statements keep their order, so the observers register
+# in the order they always did.
 filters_server <- function(input, output, session, data, sponsor_aliases, substance_aliases) {
 
   mono_active <- reactiveVal(FALSE)
@@ -228,20 +229,12 @@ filters_server <- function(input, output, session, data, sponsor_aliases, substa
                            server = TRUE)
   }
 
+  # The Chart Builder's two axis menus (explore_x, explore_group) were updated
+  # here too; the Chart Builder module (R/mod_chartbuilder.R) now does that in
+  # an observer of its own, with the same messages.
   observe({
     req(data())
     update_dynamic_filters()
-    x_choices <- chart_dimension_choices(data())
-    grp_choices <- chart_dimension_choices(data(), include_none = TRUE)
-    cur_x <- isolate(input$explore_x); cur_grp <- isolate(input$explore_group)
-    updateSelectInput(session, "explore_x",
-                      choices = x_choices,
-                      selected = if (isTruthy(cur_x) && cur_x %in% unname(x_choices))
-                        cur_x else "analysis_year")
-    updateSelectInput(session, "explore_group",
-                      choices = grp_choices,
-                      selected = if (isTruthy(cur_grp) && cur_grp %in% unname(grp_choices))
-                        cur_grp else "None")
   })
 
   # The default date range: earliest first-registration date in the data to

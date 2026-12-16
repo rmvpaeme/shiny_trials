@@ -15,3 +15,8 @@ map_metric,map
 eu_map_zoom,map
 eu_map_bounds,map
 map_trials_table,map
+explore_x,chartbuilder
+explore_group,chartbuilder
+explore_chart_type,chartbuilder
+explore_top_n,chartbuilder
+explore_per_million,chartbuilder

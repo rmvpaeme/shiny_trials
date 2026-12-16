@@ -2,6 +2,14 @@
 
 ## Unreleased — dashboard refactor
 
+- **The Chart Builder tab is a Shiny module, `R/mod_chartbuilder.R`.**
+  `chartbuilder_ui(id, trials)` / `chartbuilder_server(id, data, filt,
+  age_group, th)`, moved verbatim; it returns `list(explore_data,
+  chart_type)` for the PDF report. The module now owns the update of its two
+  axis menus, which the sidebar's choices observer used to send: each input
+  gets the same messages in the same order (`tests/app_update_messages.R`).
+  The slider's `conditionalPanel` gets `ns = ns`; ids are now
+  `chartbuilder-explore_x`, `chartbuilder-plot_explore`, etc.
 - **A test compares the input updates the server sends,
   `tests/app_update_messages.R`.** It records every update message (sidebar
   choices and selections, date range, tab) at startup, from each recorded
