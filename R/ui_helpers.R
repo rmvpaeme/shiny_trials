@@ -71,3 +71,28 @@ empty_plotly <- function(title = "No data for current filters",
 dt_compact <- function(data, ...) {
   datatable(data, rownames = FALSE, class = "compact stripe hover", ...)
 }
+
+# Put a TinyTeX pdflatex on PATH when none is there (TinyTeX on macOS is not
+# on the system PATH; on shinyapps.io / Docker the system texlive puts
+# pdflatex in /usr/bin and this does nothing). Returns the PATH to restore, or
+# NULL when PATH was not changed. The caller restores it when its own work is
+# done, which a helper's on.exit() cannot do:
+#   orig_path <- find_pdflatex()
+#   if (!is.null(orig_path)) on.exit(Sys.setenv(PATH = orig_path), add = TRUE)
+find_pdflatex <- function() {
+  if (nzchar(Sys.which("pdflatex"))) return(NULL)
+  tl_candidates <- c(
+    path.expand("~/Library/TinyTeX/bin"),
+    path.expand("~/.TinyTeX/bin"),
+    "/opt/TinyTeX/bin"
+  )
+  for (d in tl_candidates) {
+    subs <- list.files(d, full.names = TRUE)
+    if (length(subs) > 0 && file.exists(file.path(subs[[1]], "pdflatex"))) {
+      orig_path <- Sys.getenv("PATH")
+      Sys.setenv(PATH = paste(c(subs[[1]], orig_path), collapse = ":"))
+      return(orig_path)
+    }
+  }
+  NULL
+}

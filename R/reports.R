@@ -2,7 +2,8 @@
 # paediatric-vs-adult comparison (Tools and the sidebar button).
 #
 # App layer (APP_LAYER_FILES). Needs shiny attached by app.R; renders
-# rmarkdown/report.Rmd and rmarkdown/comparison_report.Rmd with pdflatex.
+# rmarkdown/report.Rmd and rmarkdown/comparison_report.Rmd with pdflatex
+# (put on PATH by find_pdflatex(), R/ui_helpers.R).
 #
 # reports_server(output, data, filters, explore_data, chart_type)
 #
@@ -41,25 +42,9 @@ reports_server <- function(output, data, filters, explore_data, chart_type) {
 
       filters <- report_filter_values(isolate(filter_state_raw()))
 
-      # Ensure pdflatex is on PATH (handles TinyTeX on macOS where it isn't
-      # in the system PATH, but is a no-op on shinyapps.io / Docker where
-      # system texlive puts pdflatex in /usr/bin directly)
-      if (!nzchar(Sys.which("pdflatex"))) {
-        tl_candidates <- c(
-          path.expand("~/Library/TinyTeX/bin"),
-          path.expand("~/.TinyTeX/bin"),
-          "/opt/TinyTeX/bin"
-        )
-        for (d in tl_candidates) {
-          subs <- list.files(d, full.names = TRUE)
-          if (length(subs) > 0 && file.exists(file.path(subs[[1]], "pdflatex"))) {
-            orig_path <- Sys.getenv("PATH")
-            Sys.setenv(PATH = paste(c(subs[[1]], orig_path), collapse = ":"))
-            on.exit(Sys.setenv(PATH = orig_path), add = TRUE)
-            break
-          }
-        }
-      }
+      # Ensure pdflatex is on PATH (find_pdflatex(), R/ui_helpers.R).
+      orig_path <- find_pdflatex()
+      if (!is.null(orig_path)) on.exit(Sys.setenv(PATH = orig_path), add = TRUE)
 
       if (!nzchar(Sys.which("pdflatex"))) {
         showNotification("pdflatex not found. Install TinyTeX or a system LaTeX distribution.",
@@ -104,22 +89,9 @@ reports_server <- function(output, data, filters, explore_data, chart_type) {
 
       filters <- report_filter_values(fs)
 
-      if(!nzchar(Sys.which("pdflatex"))){
-        tl_candidates <- c(
-          path.expand("~/Library/TinyTeX/bin"),
-          path.expand("~/.TinyTeX/bin"),
-          "/opt/TinyTeX/bin"
-        )
-        for(d in tl_candidates){
-          subs <- list.files(d, full.names=TRUE)
-          if(length(subs)>0 && file.exists(file.path(subs[[1]],"pdflatex"))){
-            orig_path <- Sys.getenv("PATH")
-            Sys.setenv(PATH=paste(c(subs[[1]],orig_path),collapse=":"))
-            on.exit(Sys.setenv(PATH=orig_path),add=TRUE)
-            break
-          }
-        }
-      }
+      # Ensure pdflatex is on PATH (find_pdflatex(), R/ui_helpers.R).
+      orig_path <- find_pdflatex()
+      if (!is.null(orig_path)) on.exit(Sys.setenv(PATH = orig_path), add = TRUE)
 
       if(!nzchar(Sys.which("pdflatex"))){
         showNotification("pdflatex not found. Install TinyTeX or a system LaTeX distribution.",

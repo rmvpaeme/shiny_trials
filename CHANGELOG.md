@@ -2,6 +2,10 @@
 
 ## Unreleased — dashboard refactor
 
+- **Both PDF reports find TinyTeX's pdflatex with one `find_pdflatex()`**
+  (`R/ui_helpers.R`). It returns the PATH to restore and the download
+  handler restores it on exit, as each copy did. Checked with a fake TinyTeX
+  under a scratch HOME: found, already on PATH, and absent.
 - **The twelve DT tables get their look from `dt_compact()`**
   (`R/ui_helpers.R`): no row names and the compact striped class, which
   every `datatable()` call repeated. Options, `escape`, `selection` and
