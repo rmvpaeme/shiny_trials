@@ -20,9 +20,11 @@
 #     with the namespace;
 #   - conditionalPanel() in a module passes ns = ns, so its input.<id>
 #     condition reads the module's input;
-#   - app.R passes the same id to each module's <tab>_ui() and <tab>_server().
+#   - app.R passes the same id to each module's <tab>_ui() and <tab>_server();
+#   - every #id selector in the CSS and JavaScript of R/ui_assets.R and
+#     R/theme.R names an id that exists in the UI, root or namespaced.
 #
-# Section 3 plants each kind of violation in a scratch file and checks that
+# Section 4 plants each kind of violation in a scratch file and checks that
 # this test reports it, so a checker that silently matches nothing fails too.
 #
 # Exit 0 = pass, 1 = fail.
@@ -166,7 +168,78 @@ check(setequal(used, tabs), sprintf("every R/mod_*.R module is used by app.R and
                                     paste(sort(used), collapse = ", ")))
 check(!anyDuplicated(sub("^[a-z_]+ ", "", server_calls)), "no two module instances share an id")
 
-cat("\n3. the checker catches planted violations\n")
+cat("\n3. the CSS and JavaScript in R/ui_assets.R and R/theme.R name ids that exist\n")
+# A CSS rule (#overview-kpi_strip .col-sm-3) or a script
+# (getElementById('app-loading-overlay'), $(document).on('click', '#kpi_total'))
+# that names an id the page no longer has simply stops applying: the
+# small-screen layout reverts, the overlay never hides, a card stops reacting.
+# Moving an id into a module (kpi_strip -> overview-kpi_strip) is exactly how
+# that happens, and nothing renders an error. The ids that exist are collected
+# from the source: literal ids of UI constructors and id = "..." attributes in
+# app.R and the R/ files (root ids), kpi_card("...") ids (literal DOM ids), and
+# ns("x") / session$ns("x") in R/mod_<tab>.R, prefixed with each id app.R
+# gives that module ("overview-kpi_strip").
+DOM_ID_FUNS <- c("kpi_card")
+collect_ids <- function(path, instances = character()) {
+  root <- character(); local_ids <- character()
+  walk <- function(e) {
+    if (!is.call(e)) return(invisible())
+    fn <- fun_name(e)
+    lit <- function(x) is.character(x) && length(x) == 1
+    if (is_ns_call(e) && length(e) >= 2 && lit(e[[2]])) local_ids <<- c(local_ids, e[[2]])
+    a <- as.list(e)[-1]; nm <- names(a) %||% rep("", length(a))
+    if ("id" %in% nm && lit(a[[which(nm == "id")[1]]])) root <<- c(root, a[[which(nm == "id")[1]]])
+    if (!is.na(fn) && fn %in% names(ID_ARG)) {
+      got <- id_expr(e, ID_ARG[[fn]])
+      if (got$found && lit(got$value)) root <<- c(root, got$value)
+    }
+    if (!is.na(fn) && fn %in% DOM_ID_FUNS && length(a) && lit(a[[1]])) root <<- c(root, a[[1]])
+    for (i in seq_along(a)) if (!identical(a[[i]], quote(expr = ))) walk(a[[i]])
+  }
+  for (e in as.list(parse(path, keep.source = FALSE))) walk(e)
+  unique(c(root, if (length(local_ids)) as.vector(outer(instances, unique(local_ids), paste, sep = "-"))))
+}
+# The ids a CSS or JavaScript string refers to. CSS: '#name' in a selector,
+# i.e. outside the { declarations } (where '#fff' is a colour). JavaScript:
+# getElementById('name') and a quoted selector that contains '#name'. A
+# token that is a hex colour (#fff, #2E3440) is never taken for an id.
+selector_ids <- function(s) {
+  is_hex <- function(x) grepl("^([0-9A-Fa-f]{3}|[0-9A-Fa-f]{4}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$", x)
+  hashes <- function(x) sub("^#", "", unlist(regmatches(x, gregexpr("#[A-Za-z_][A-Za-z0-9_-]*", x))))
+  css <- gsub("/\\*.*?\\*/", "", s, perl = TRUE)
+  css <- gsub("\\{[^{}]*\\}", "{}", css)
+  quoted <- unlist(regmatches(s, gregexpr("'[^'\n]*'|\"[^\"\n]*\"", s)))
+  by_id <- sub("^.*getElementById\\(\\s*['\"]([^'\"]+)['\"].*$", "\\1",
+               unlist(regmatches(s, gregexpr("getElementById\\(\\s*['\"][^'\"]+['\"]", s))))
+  ids <- unique(c(hashes(css), hashes(quoted), by_id))
+  ids[!is_hex(ids)]
+}
+scan_selectors <- function(path) {
+  pd <- utils::getParseData(parse(path, keep.source = TRUE))
+  strs <- pd[pd$token == "STR_CONST", ]
+  # getParseData() abbreviates long strings in $text; getParseText() does not.
+  strs$text <- utils::getParseText(pd, strs$id)
+  out <- data.frame(file = character(), line = integer(), id = character())
+  for (i in seq_len(nrow(strs))) {
+    ids <- selector_ids(eval(parse(text = strs$text[i], keep.source = FALSE)[[1]]))
+    if (length(ids)) out <- rbind(out, data.frame(file = basename(path), line = strs$line1[i], id = ids))
+  }
+  out
+}
+instances_of <- function(tab) sub("^[a-z_]+ ", "", server_calls[sub(" .*$", "", server_calls) == tab])
+existing <- unique(c(
+  unlist(lapply(c("app.R", setdiff(layer$APP_LAYER_FILES, files)), collect_ids)),
+  unlist(lapply(files, function(f) collect_ids(f, instances_of(sub("^mod_(.*)\\.R$", "\\1", basename(f))))))))
+refs <- do.call(rbind, lapply(c("R/ui_assets.R", "R/theme.R"), scan_selectors))
+unknown <- refs[!refs$id %in% existing, ]
+check(nrow(refs) >= 5 && "overview-kpi_strip" %in% refs$id && "app-loading-overlay" %in% refs$id,
+      sprintf("found %d id selector(s) in the CSS/JS (%s)", nrow(refs), paste(sort(unique(refs$id)), collapse = ", ")))
+check("overview-kpi_strip" %in% existing && "kpi_total" %in% existing && "nav_subtitle" %in% existing,
+      sprintf("found %d ids in the UI source, namespaced and root", length(existing)))
+check(!nrow(unknown), sprintf("every id the CSS/JS names exists in the UI%s",
+      if (nrow(unknown)) paste0(" (unknown: ", paste(sprintf("%s:%s #%s", unknown$file, unknown$line, unknown$id), collapse = ", "), ")") else ""))
+
+cat("\n4. the checker catches planted violations\n")
 planted <- tempfile("mod_planted_", fileext = ".R")
 writeLines(c(
   'planted_ui <- function(id) {',
@@ -192,6 +265,21 @@ for (want in c("plotlyOutput() id \"bare_plot\"", "dataTableOutput() id \"bare_t
   check(any(grepl(want, pp, fixed = TRUE)), sprintf("reports %s", want))
 check(length(pp) == 6, sprintf("reports exactly the 6 planted violations, not the namespaced ids or the root input (%d reported)", length(pp)))
 unlink(planted)
+
+# An id selector for an id the UI does not have, in CSS and in JavaScript; a
+# colour and an existing id that must not be reported.
+planted_sel <- tempfile("assets_planted_", fileext = ".R")
+writeLines(c(
+  'X_CSS <- "#overview-kpi_strp .col-sm-3 { color: #fff; } #nav_subtitle { display: none; }"',
+  'X_JS <- "var e = document.getElementById(\'app-loading-overlai\'); $(document).on(\'click\', \'#kpi_totl\', f); el.style.setProperty(\'background\', \'#2E3440\');"'),
+  planted_sel)
+ps <- scan_selectors(planted_sel)
+bad <- sort(unique(ps$id[!ps$id %in% existing]))
+check(identical(bad, sort(c("app-loading-overlai", "kpi_totl", "overview-kpi_strp"))),
+      sprintf("reports the 3 planted unknown ids in CSS and JavaScript (%s)", paste(bad, collapse = ", ")))
+check("nav_subtitle" %in% ps$id && !any(c("fff", "2E3440") %in% ps$id),
+      "reads an existing id in a selector, and takes no colour for an id")
+unlink(planted_sel)
 
 cat("\n")
 if (length(failures)) { cat(sprintf("%d check(s) FAILED\n", length(failures))); quit(status = 1) }

@@ -2,6 +2,12 @@
 
 ## Unreleased — dashboard refactor
 
+- **`tests/module_namespacing.R` checks the CSS and JavaScript id
+  selectors.** Every `#id` in a selector and every `getElementById()` in
+  `R/ui_assets.R` and `R/theme.R` must name an id the UI source defines:
+  a root id, a `kpi_card()` id, or a module id with its instance prefix
+  (`overview-kpi_strip`). Planted unknown ids in CSS and JavaScript are
+  reported, colours are not; renaming the Overview KPI strip's id fails it.
 - **The output-equivalence test compares DT tables' `selection`.**
   `tests/helpers/app_capture.R` dropped every key named `selection` as
   per-render noise; it is not (all 13 fixtures stay identical with it kept),
