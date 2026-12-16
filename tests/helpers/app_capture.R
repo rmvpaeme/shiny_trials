@@ -345,7 +345,12 @@ scrub <- function(x) {
 # tabsetPanel()/tabBox() number their tabs with a random integer drawn from
 # Shiny's private RNG (data-tabsetid="9592", href="#tab-9592-1"), different in
 # every process. Only that number is masked; the tab order stays compared.
+# shinycssloaders::withSpinner() names its spinner after a hash of the
+# element it wraps ("spinner-c7515..."), so an output that gains a module
+# prefix inside renderUI gets a different hash. The element itself is compared
+# (with its id mapped back), so only that hash is masked.
 stable_html <- function(h) {
+  h <- gsub('spinner-[0-9a-f]{32}', 'spinner-<hash>', h)
   h <- gsub('data-tabsetid="[0-9]+"', 'data-tabsetid="<n>"', h)
   gsub('(["#])tab-[0-9]+-([0-9]+)"', '\\1tab-<n>-\\2"', h)
 }

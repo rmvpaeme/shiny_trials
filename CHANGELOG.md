@@ -2,6 +2,12 @@
 
 ## Unreleased — dashboard refactor
 
+- **The Map tab is a Shiny module, `R/mod_map.R`.**
+  `map_ui()` / `map_server(id, filt, age_group, th)`, moved verbatim except
+  that the age group is `filters$age_group()` (was `input$age_group_filter`).
+  Ids are now `map-eu_map`, `map-map_metric` (made in `renderUI` with
+  `session$ns`), `map-map_trials_table`; leaflet reports `map-eu_map_zoom` and
+  `map-eu_map_bounds`.
 - **The Overview tab is a Shiny module, `R/mod_overview.R`.**
   `overview_ui()` / `overview_server(id, data, filt, th)`, moved verbatim
   except that the trial table is `data()` (was `rv$data`). The KPI cards,
