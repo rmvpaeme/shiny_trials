@@ -108,10 +108,7 @@ pip_server <- function(id, data, filt, th) {
           has_PIP == "Unknown" ~ "PIP status not recorded in register",
           TRUE ~ has_PIP
         ))
-      if (nrow(df) == 0) return(plotly_empty() %>% layout(
-        title = list(text = "No data for current filters", font = list(size = 14, color = "#888")),
-        annotations = list(text = "Adjust the sidebar filters to see data here.",
-                           showarrow = FALSE, font = list(size = 12, color = "#aaa"))))
+      if (nrow(df) == 0) return(empty_plotly())
       plot_ly(df, x = ~has_PIP, y = ~n, color = ~register, colors = register_cols(),
               type = "bar",
               customdata = ~pip_desc,

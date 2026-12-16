@@ -2,6 +2,10 @@
 
 ## Unreleased — dashboard refactor
 
+- **One `empty_plotly()` for the "no data" charts** (`R/ui_helpers.R`): 15
+  copies in six tabs, with the default title and hint or their own texts as
+  arguments. The two Result Reporting empty charts (no title, a darker
+  13 px hint) are left as they are. The charts are unchanged.
 - **One `ct_link_html()` builds the register links in the trial tables**
   (`R/ui_helpers.R`): Overview, Data Explorer, Map and both Result Reporting
   lists each had a copy of the same `case_when()`. The five copies were

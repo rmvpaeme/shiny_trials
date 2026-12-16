@@ -34,7 +34,7 @@ geography_server <- function(id, filt, th) {
         separate_rows(Member_state,sep=" / |, ")%>%
         mutate(Member_state=str_trim(Member_state))%>%filter(Member_state!="")%>%
         count(Member_state,sort=TRUE)%>%head(30)
-      if(nrow(df)==0) return(plotly_empty()%>%layout(title=list(text="No data for current filters",font=list(size=14,color="#888")),annotations=list(text="Adjust the sidebar filters to see data here.",showarrow=FALSE,font=list(size=12,color="#aaa"))))
+      if(nrow(df)==0) return(empty_plotly())
       plot_ly(df,x=~reorder(Member_state,-n),y=~n,type="bar",marker=list(color=tc()$frost1))%>%
         plt_layout(margin=list(b=120),xaxis=list(tickangle=-45,tickfont=list(color=tc()$chart_fg)))
     })
@@ -48,10 +48,7 @@ geography_server <- function(id, filt, th) {
         select(`_id`, countries)
 
       if (nrow(multi) == 0) {
-        return(plotly_empty() %>% layout(
-          title = list(text = "No multinational trials for current filters", font = list(size = 14, color = "#888")),
-          annotations = list(text = "Adjust the sidebar filters to see country co-occurrence data.", showarrow = FALSE, font = list(size = 12, color = "#aaa"))
-        ))
+        return(empty_plotly("No multinational trials for current filters", "Adjust the sidebar filters to see country co-occurrence data."))
       }
 
       pairs <- multi %>%

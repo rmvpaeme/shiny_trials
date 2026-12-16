@@ -51,10 +51,7 @@ sponsors_server <- function(id, filt, sponsor_sel, active_tab, th) {
         base <- filt() %>%
           filter(!is.na(days_to_decision), is.finite(days_to_decision),
                  days_to_decision >= 0, days_to_decision < 3650)
-        if (nrow(base) == 0) return(plotly_empty() %>% layout(
-          title = list(text = "No data for current filters", font = list(size = 14, color = "#888")),
-          annotations = list(text = "Adjust the sidebar filters to see data here.",
-                             showarrow = FALSE, font = list(size = 12, color = "#aaa"))))
+        if (nrow(base) == 0) return(empty_plotly())
         df <- bind_rows(base, mutate(base, register = "All")) %>%
           mutate(register = factor(register, levels = c("EUCTR", "CTIS", "All")),
                  log_days = log10(pmax(days_to_decision, 1)))
@@ -84,10 +81,7 @@ sponsors_server <- function(id, filt, sponsor_sel, active_tab, th) {
                  days_to_decision >= 0, days_to_decision < 3650) %>%
           mutate(log_days = log10(pmax(days_to_decision, 1)),
                  sponsor_type = factor(sponsor_type_group(sponsor_type), levels = SPONSOR_TYPE_GROUPS))
-        if (nrow(base) == 0) return(plotly_empty() %>% layout(
-          title = list(text = "No data for current filters", font = list(size = 14, color = "#888")),
-          annotations = list(text = "Adjust the sidebar filters to see data here.",
-                             showarrow = FALSE, font = list(size = 12, color = "#aaa"))))
+        if (nrow(base) == 0) return(empty_plotly())
         tick_vals <- c(1, 10, 30, 100, 365, 1000, 3650)
         plot_ly(base, x = ~sponsor_type, y = ~log_days,
                 color = ~register, colors = register_cols(),
@@ -116,10 +110,7 @@ sponsors_server <- function(id, filt, sponsor_sel, active_tab, th) {
               n_countries == 4 ~ "4",
               n_countries >= 5 ~ "5+"),
             levels = c("2", "3", "4", "5+")))
-        if (nrow(df) == 0) return(plotly_empty() %>% layout(
-          title = list(text = "No multinational CTIS data for current filters", font = list(size = 14, color = "#888")),
-          annotations = list(text = "Adjust the sidebar filters or check that CTIS multinational trials are included.",
-                             showarrow = FALSE, font = list(size = 12, color = "#aaa"))))
+        if (nrow(df) == 0) return(empty_plotly("No multinational CTIS data for current filters", "Adjust the sidebar filters or check that CTIS multinational trials are included."))
         tick_vals <- c(1, 10, 100, 1000)
         df <- df %>% mutate(log_days = log10(pmax(decision_date_spread_days, 1)))
         plot_ly(df, x = ~country_group, y = ~log_days,
@@ -144,7 +135,7 @@ sponsors_server <- function(id, filt, sponsor_sel, active_tab, th) {
 
       output$plot_top_sponsors <- renderPlotly({
         df <- sponsor_long(filt()) %>% filter(!is.na(sponsor_label))
-        if(nrow(df)==0) return(plotly_empty()%>%layout(title=list(text="No data for current filters",font=list(size=14,color="#888")),annotations=list(text="Adjust the sidebar filters to see data here.",showarrow=FALSE,font=list(size=12,color="#aaa"))))
+        if(nrow(df)==0) return(empty_plotly())
         t <- tc()
         sp <- df %>%
           group_by(sponsor_label) %>%

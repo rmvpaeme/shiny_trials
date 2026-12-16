@@ -36,10 +36,7 @@ therapeutic_server <- function(id, filt, th) {
         filter(MEDDRA_organ_class != "") %>%
         count(MEDDRA_organ_class, sort = TRUE) %>%
         head(input$top_n_organ)
-      if (nrow(df) == 0) return(plotly_empty() %>%
-        layout(title = list(text = "No data for current filters", font = list(size = 14, color = "#888")),
-               annotations = list(text = "Adjust the sidebar filters to see data here.",
-                                  showarrow = FALSE, font = list(size = 12, color = "#aaa"))))
+      if (nrow(df) == 0) return(empty_plotly())
       plot_ly(df, y = ~reorder(MEDDRA_organ_class, n), x = ~n,
               type = "bar", orientation = "h",
               marker = list(color = tc()$frost2)) %>%
@@ -51,7 +48,7 @@ therapeutic_server <- function(id, filt, th) {
         separate_rows(MEDDRA_term,sep=" / ")%>%
         mutate(MEDDRA_term=str_trim(MEDDRA_term))%>%
         filter(MEDDRA_term!="")%>%count(MEDDRA_term,sort=TRUE)%>%head(input$top_n_term)
-      if(nrow(df)==0) return(plotly_empty()%>%layout(title=list(text="No data for current filters",font=list(size=14,color="#888")),annotations=list(text="Adjust the sidebar filters to see data here.",showarrow=FALSE,font=list(size=12,color="#aaa"))))
+      if(nrow(df)==0) return(empty_plotly())
       plot_ly(df,y=~reorder(MEDDRA_term,n),x=~n,type="bar",orientation="h",
               marker=list(color=tc()$green))%>%plt_layout(margin=list(l=260))
     })

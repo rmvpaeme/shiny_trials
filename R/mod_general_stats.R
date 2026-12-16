@@ -76,10 +76,7 @@ general_stats_server <- function(id, filt, th) {
                   .groups = "drop") %>%
         filter(n_total >= 5) %>%
         mutate(pct_completed = round(n_completed / n_total * 100, 1))
-      if (nrow(df) == 0) return(plotly_empty() %>% layout(
-        title = list(text = "No data for current filters", font = list(size = 14, color = "#888")),
-        annotations = list(text = "Adjust the sidebar filters to see data here.",
-                           showarrow = FALSE, font = list(size = 12, color = "#aaa"))))
+      if (nrow(df) == 0) return(empty_plotly())
       plot_ly(df, x = ~auth_year, y = ~pct_completed,
               color = ~register, colors = register_cols(),
               type = "scatter", mode = "lines+markers",
@@ -106,10 +103,7 @@ general_stats_server <- function(id, filt, th) {
                   .groups = "drop") %>%
         filter(n_total >= 5) %>%
         mutate(pct_completed = round(n_completed / n_total * 100, 1))
-      if (nrow(df) == 0) return(plotly_empty() %>% layout(
-        title = list(text = "No data for current filters", font = list(size = 14, color = "#888")),
-        annotations = list(text = "Adjust the sidebar filters to see data here.",
-                           showarrow = FALSE, font = list(size = 12, color = "#aaa"))))
+      if (nrow(df) == 0) return(empty_plotly())
       pal <- sponsor_group_cols(tc())
       plot_ly(df, x = ~auth_year, y = ~pct_completed,
               color = ~sponsor_type, colors = pal,
@@ -134,10 +128,7 @@ general_stats_server <- function(id, filt, th) {
           duration_months = trial_duration_days / 30.4375,
           register = coalesce(analysis_register, register)
         )
-      if (nrow(df) == 0) return(plotly_empty() %>% layout(
-        title = list(text = "No duration data for current filters", font = list(size = 14, color = "#888")),
-        annotations = list(text = "Completed trials need both start and end-date information.",
-                           showarrow = FALSE, font = list(size = 12, color = "#aaa"))))
+      if (nrow(df) == 0) return(empty_plotly("No duration data for current filters", "Completed trials need both start and end-date information."))
       df <- bind_rows(df, mutate(df, register = "All")) %>%
         mutate(register = factor(register, levels = c("EUCTR", "CTIS", "All")))
       t <- tc()
@@ -176,11 +167,7 @@ general_stats_server <- function(id, filt, th) {
             " participants"
           )
         )
-      if (nrow(df) == 0) return(plotly_empty() %>% layout(
-        title = list(text = "No participant count data for current filters",
-                     font = list(size = 14, color = "#888")),
-        annotations = list(text = "Participant counts are available only where the source registry reports them.",
-                           showarrow = FALSE, font = list(size = 12, color = "#aaa"))))
+      if (nrow(df) == 0) return(empty_plotly("No participant count data for current filters", "Participant counts are available only where the source registry reports them."))
       tick_vals <- c(10, 100, 1000, 10000, 100000)
       plot_ly(df, x = ~bin_mid, y = ~n,
               color = ~register, colors = register_cols(),

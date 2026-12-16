@@ -3697,7 +3697,7 @@
       "checksum": "0ff23acb554ade5ac1be381e6c5e900f"
     },
     "R/ui_helpers.R": {
-      "checksum": "61acdec797465cdbc614462233243cad"
+      "checksum": "ad0da4bfdc9ad3e83188988fbe129bda"
     },
     "R/filters.R": {
       "checksum": "baa6bb16f5f85089aa1e58ca896d9dab"
@@ -3712,22 +3712,22 @@
       "checksum": "062bb945912aaf6f76d305e6e3a752a2"
     },
     "R/mod_therapeutic.R": {
-      "checksum": "05f80b4be180fdd4448bea08a0890d71"
+      "checksum": "97494ecfa481e79b4b688f0e93c5ec28"
     },
     "R/mod_geography.R": {
-      "checksum": "f14028ad523aeb9cb24f053bdb4abb09"
+      "checksum": "5ed6cc90ed4ddb37998c2aac2bcd6f5f"
     },
     "R/mod_phase.R": {
-      "checksum": "91a0b62ed494755697db5efe40db498f"
+      "checksum": "71f3c546b7ca8802c02742f3290c8d03"
     },
     "R/mod_pip.R": {
-      "checksum": "9ff29666bfcb37fef5ed61075eecc0a3"
+      "checksum": "e8fcc0d619269c24a4efb2b8a3de8271"
     },
     "R/mod_substances.R": {
       "checksum": "ef3c28f6a7f7d790d5d9f990d0e0bad0"
     },
     "R/mod_general_stats.R": {
-      "checksum": "a906aef209db3fe6067b3685f3bbdd99"
+      "checksum": "046c0851d4ffef44eb730452d3b7a696"
     },
     "R/mod_migration.R": {
       "checksum": "29a00e73b4e4690eebcfb0f1cc1a9eff"
@@ -3748,7 +3748,7 @@
       "checksum": "b062fbd91ab99f4df2d5a6eff537a1ed"
     },
     "R/mod_sponsors.R": {
-      "checksum": "7ff1ce81e38ddb094068a39932ddb458"
+      "checksum": "e753f6650f89eff37f29d314b932f3a1"
     },
     "R/mod_compare.R": {
       "checksum": "9981449391f2fae18853d3bc34815618"

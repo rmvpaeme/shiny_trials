@@ -54,3 +54,13 @@ ct_link_html <- function(register, ct_number, id) {
              '" target="_blank">', ct1, '</a>') },
     TRUE ~ ct_number)
 }
+
+# The empty chart a plot shows when the filters leave no rows: a grey title
+# and a lighter hint below it. Most plots use the default texts; the two
+# Result Reporting plots have a different (title-less) empty chart of their own.
+empty_plotly <- function(title = "No data for current filters",
+                         note = "Adjust the sidebar filters to see data here.") {
+  plotly_empty() %>% layout(
+    title = list(text = title, font = list(size = 14, color = "#888")),
+    annotations = list(text = note, showarrow = FALSE, font = list(size = 12, color = "#aaa")))
+}

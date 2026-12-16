@@ -44,7 +44,7 @@ phase_server <- function(id, filt, th) {
         filter(nzchar(phase)) %>%
         count(phase, register) %>%
         mutate(phase = factor(phase, levels = c("Phase I","Phase II","Phase III","Phase IV")))
-      if(nrow(df)==0) return(plotly_empty()%>%layout(title=list(text="No data for current filters",font=list(size=14,color="#888")),annotations=list(text="Adjust the sidebar filters to see data here.",showarrow=FALSE,font=list(size=12,color="#aaa"))))
+      if(nrow(df)==0) return(empty_plotly())
       plot_ly(df, x = ~phase, y = ~n, color = ~register, colors = register_cols(), type = "bar",
               hovertemplate = "%{x}<br>%{y} trials<extra>%{fullData.name}</extra>") %>%
         plt_layout(barmode = "stack",
@@ -103,10 +103,7 @@ phase_server <- function(id, filt, th) {
                   .groups = "drop") %>%
         mutate(pct_completed = round(n_completed / n_total * 100, 1),
                phase = factor(phase, levels = c("Phase I","Phase II","Phase III","Phase IV")))
-      if (nrow(df) == 0) return(plotly_empty() %>% layout(
-        title = list(text = "No data for current filters", font = list(size = 14, color = "#888")),
-        annotations = list(text = "Adjust the sidebar filters to see data here.",
-                           showarrow = FALSE, font = list(size = 12, color = "#aaa"))))
+      if (nrow(df) == 0) return(empty_plotly())
       t <- tc()
       pal <- colorRampPalette(c(t$frost1, t$frost3, t$orange, t$yellow))(nrow(df))
       plot_ly(df, x = ~phase, y = ~pct_completed,
