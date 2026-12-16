@@ -95,19 +95,11 @@ compliance_server <- function(id, filt, th) {
       ind_lbl  <- if (!is.na(n_ind) && n_ind_total > 0)
         paste0(fmt(n_ind),  " (", round(n_ind  / n_ind_total * 100), "%)")
       else fmt(n_ind)
-      make_kpi <- function(id, val, label, ico, col) {
-        tags$div(id = id, class = "kpi-card",
-          style = sprintf("background:%s;border-top:none;", col),
-          tags$div(class = "kpi-icon", style = "color:rgba(255,255,255,0.8);", icon(ico)),
-          tags$div(class = "kpi-val",  style = "color:#fff;", val),
-          tags$div(class = "kpi-lbl",  style = "color:rgba(255,255,255,0.9);", label)
-        )
-      }
       fluidRow(style = "margin:0 -6px 16px;",
-        column(3, style = "padding:0 6px;", make_kpi("kpi_c_total",  fmt(n_completed), "Completed Trials",            "check-circle", t$green)),
-        column(3, style = "padding:0 6px;", make_kpi("kpi_c_posted", pct_lbl,          "Results Reported",               "file-alt",     t$frost3)),
-        column(3, style = "padding:0 6px;", make_kpi("kpi_c_acad",   acad_lbl, "Non-commercial — no results reported", "university",   t$yellow)),
-        column(3, style = "padding:0 6px;", make_kpi("kpi_c_ind",    ind_lbl,  "Industry — no results reported", "building",     t$orange))
+        column(3, style = "padding:0 6px;", kpi_card("kpi_c_total",  fmt(n_completed), "Completed Trials",            "check-circle", t$green)),
+        column(3, style = "padding:0 6px;", kpi_card("kpi_c_posted", pct_lbl,          "Results Reported",               "file-alt",     t$frost3)),
+        column(3, style = "padding:0 6px;", kpi_card("kpi_c_acad",   acad_lbl, "Non-commercial — no results reported", "university",   t$yellow)),
+        column(3, style = "padding:0 6px;", kpi_card("kpi_c_ind",    ind_lbl,  "Industry — no results reported", "building",     t$orange))
       )
     })
 

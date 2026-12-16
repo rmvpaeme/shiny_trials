@@ -22,3 +22,16 @@ help_box <- function(icon_name, icon_color = "#3c8dbc", title, lines,
     h3(title),
     tagList(lines))))
 }
+
+# One coloured KPI card (Overview, Result Reporting). `id` is the card's
+# literal DOM id: the header's click handlers (CLICK_HANDLERS_JS in
+# R/ui_assets.R) match the Overview cards by it, so it is not namespaced.
+# `val` is shown as given; the caller formats it.
+kpi_card <- function(id, val, label, ico, col) {
+  tags$div(id = id, class = "kpi-card",
+    style = sprintf("background:%s;border-top:none;", col),
+    tags$div(class = "kpi-icon", style = "color:rgba(255,255,255,0.8);", icon(ico)),
+    tags$div(class = "kpi-val",  style = "color:#fff;", val),
+    tags$div(class = "kpi-lbl",  style = "color:rgba(255,255,255,0.9);", label)
+  )
+}

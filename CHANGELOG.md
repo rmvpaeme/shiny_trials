@@ -2,6 +2,10 @@
 
 ## Unreleased — dashboard refactor
 
+- **One `kpi_card()` for the Overview and Result Reporting KPI cards**
+  (`R/ui_helpers.R`), replacing a `make_kpi()` defined in each tab. The
+  Overview formats its counts before passing them; the cards keep their
+  literal DOM ids and their HTML.
 - **One `help_box()` for the "select something first" panels**, in the new
   `R/ui_helpers.R` (app layer, before the modules). The compare tabs and the
   sponsor portfolio each defined their own copy; the portfolio's smaller

@@ -108,20 +108,13 @@ overview_server <- function(id, data, filt, th) {
       n_ongoing   <- if (is.null(data())) 0 else sum(filt()$status == "Ongoing",   na.rm = TRUE)
       n_completed <- if (is.null(data())) 0 else sum(filt()$status == "Completed", na.rm = TRUE)
       n_pip       <- if (is.null(data())) 0 else sum(filt()$has_PIP == "Yes",       na.rm = TRUE)
-      make_kpi <- function(id, val, label, ico, col) {
-        tags$div(id = id, class = "kpi-card",
-          style = sprintf("background:%s;border-top:none;", col),
-          tags$div(class = "kpi-icon", style = "color:rgba(255,255,255,0.8);", icon(ico)),
-          tags$div(class = "kpi-val",  style = "color:#fff;", format(val, big.mark = ",")),
-          tags$div(class = "kpi-lbl",  style = "color:rgba(255,255,255,0.9);", label)
-        )
-      }
+      big <- function(n) format(n, big.mark = ",")
       tagList(
         fluidRow(style = "margin:0 -6px 4px;",
-          column(3, style = "padding:0 6px;", make_kpi("kpi_total",     n_total,     "Total Trials", "flask",        t$frost3)),
-          column(3, style = "padding:0 6px;", make_kpi("kpi_ongoing",   n_ongoing,   "Ongoing",      "play-circle",  t$s_ongoing)),
-          column(3, style = "padding:0 6px;", make_kpi("kpi_completed", n_completed, "Completed",    "check-circle", t$s_completed)),
-          column(3, style = "padding:0 6px;", make_kpi("kpi_pip",       n_pip,       "With PIP",     "child",        t$purple))
+          column(3, style = "padding:0 6px;", kpi_card("kpi_total",     big(n_total),     "Total Trials", "flask",        t$frost3)),
+          column(3, style = "padding:0 6px;", kpi_card("kpi_ongoing",   big(n_ongoing),   "Ongoing",      "play-circle",  t$s_ongoing)),
+          column(3, style = "padding:0 6px;", kpi_card("kpi_completed", big(n_completed), "Completed",    "check-circle", t$s_completed)),
+          column(3, style = "padding:0 6px;", kpi_card("kpi_pip",       big(n_pip),       "With PIP",     "child",        t$purple))
         ),
         tags$p("Click any card to filter the dashboard by that group.",
                style = sprintf("font-size:11px;opacity:0.55;text-align:right;margin-top:2px;margin-bottom:14px;color:%s;", t$fg1))
