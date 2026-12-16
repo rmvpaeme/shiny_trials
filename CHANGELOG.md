@@ -2,6 +2,13 @@
 
 ## Unreleased — dashboard refactor
 
+- **The two comparison tabs are one Shiny module, `R/mod_compare.R`.**
+  `compare_ui(id, spec)` / `compare_server(id, filt, selected, spec, th)`,
+  called twice: `"sponsor_compare"` with `COMPARE_SPECS$sponsor` and the
+  sponsor selection, `"country_compare"` with `COMPARE_SPECS$country` and the
+  country selection. Each tab's code moved verbatim into a branch of the
+  module; its ids are built with `session$ns` (`sponsor_compare-compare_pct`,
+  `country_compare-plot_cc_phase`, ...).
 - **The Sponsors tab is a Shiny module, `R/mod_sponsors.R`.**
   `sponsors_ui()` / `sponsors_server(id, filt, sponsor_sel, active_tab, th)`,
   moved verbatim except that the sponsor selection and the open tab are
