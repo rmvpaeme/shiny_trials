@@ -2,6 +2,12 @@
 
 ## Unreleased — dashboard refactor
 
+- **The Sponsors tab is a Shiny module, `R/mod_sponsors.R`.**
+  `sponsors_ui()` / `sponsors_server(id, filt, sponsor_sel, active_tab, th)`,
+  moved verbatim except that the sponsor selection and the open tab are
+  arguments (were `input$sponsor_filter` and `input$tabs`). Ids made in
+  `renderUI` use `session$ns`: `sponsors-sponsor_portfolio_tabs`,
+  `sponsors-plot_sponsor_swimlane`, `sponsors-plot_top_sponsors`, etc.
 - **The Chart Builder tab is a Shiny module, `R/mod_chartbuilder.R`.**
   `chartbuilder_ui(id, trials)` / `chartbuilder_server(id, data, filt,
   age_group, th)`, moved verbatim; it returns `list(explore_data,

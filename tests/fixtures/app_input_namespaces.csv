@@ -4,8 +4,9 @@
 # adds its inputs here in the same commit. The same map turns "<module>-<input>"
 # back into "<input>" in the working tree's rendered output (an input created
 # inside a module's renderUI), so it is compared with the baseline's HTML.
-# An OUTPUT created inside a module's renderUI (map_trials_table) is listed
-# for that second use only: no fixture sets an input of that name.
+# An OUTPUT created inside a module's renderUI (map_trials_table,
+# plot_sponsor_swimlane, ...) is listed for that second use only: no fixture
+# sets an input of that name.
 input,module
 top_n_organ,therapeutic
 top_n_term,therapeutic
@@ -20,3 +21,8 @@ explore_group,chartbuilder
 explore_chart_type,chartbuilder
 explore_top_n,chartbuilder
 explore_per_million,chartbuilder
+top_n_sponsor,sponsors
+sponsor_portfolio_tabs,sponsors
+plot_top_sponsors,sponsors
+plot_sponsor_swimlane,sponsors
+plot_sponsor_bubble_area,sponsors

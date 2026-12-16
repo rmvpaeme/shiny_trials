@@ -64,7 +64,8 @@ APP_LAYER_FILES <- c(
   "R/mod_data_explorer.R",
   "R/mod_overview.R",
   "R/mod_map.R",
-  "R/mod_chartbuilder.R"
+  "R/mod_chartbuilder.R",
+  "R/mod_sponsors.R"
 )
 
 source_files <- function(files) {

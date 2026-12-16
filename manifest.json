@@ -3658,7 +3658,7 @@
       "checksum": "4a91cf29ada08acc363b045199f58be7"
     },
     "R/load_all.R": {
-      "checksum": "727621e2641113dbbe27eafc78718488"
+      "checksum": "475bc7e113da925d82f0a2739be3cea8"
     },
     "R/config.R": {
       "checksum": "37f0e13526b15c0ddd93356a89f50d8b"
@@ -3743,6 +3743,9 @@
     },
     "R/mod_chartbuilder.R": {
       "checksum": "b062fbd91ab99f4df2d5a6eff537a1ed"
+    },
+    "R/mod_sponsors.R": {
+      "checksum": "999374a5e1f81bcce540f15588ea1bff"
     },
     "config/population_by_year.csv": {
       "checksum": "317595a3c480d7a835bee9a5776fa92b"
