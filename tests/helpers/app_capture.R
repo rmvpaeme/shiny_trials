@@ -338,8 +338,11 @@ ui_initial_inputs <- function(html) {
 }
 
 # Keys whose values are generated per render (widget ids, session tokens).
+# A DT table's `selection` (mode, target, selected) is NOT one of them: the
+# row-click modals of recent_trials_table and trials_table depend on it, so a
+# changed selection mode is a difference.
 volatile <- c("visdat", "cur_data", "attrs", "elementId", "base_url", "shinyEvents",
-              "highlight", "ajax", "jsHooks", "evals", "deps", "html_dependencies", "uid", "selection")
+              "highlight", "ajax", "jsHooks", "evals", "deps", "html_dependencies", "uid")
 scrub <- function(x) {
   if (!is.list(x)) return(x)
   if (!is.null(names(x))) x <- x[!names(x) %in% volatile]

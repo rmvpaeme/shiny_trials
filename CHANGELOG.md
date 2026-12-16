@@ -2,6 +2,11 @@
 
 ## Unreleased — dashboard refactor
 
+- **The output-equivalence test compares DT tables' `selection`.**
+  `tests/helpers/app_capture.R` dropped every key named `selection` as
+  per-render noise; it is not (all 13 fixtures stay identical with it kept),
+  and the row-click modals depend on it. A planted change of
+  `recent_trials_table` to `mode = "multiple"` now fails the test.
 - **Both PDF reports find TinyTeX's pdflatex with one `find_pdflatex()`**
   (`R/ui_helpers.R`). It returns the PATH to restore and the download
   handler restores it on exit, as each copy did. Checked with a fake TinyTeX
