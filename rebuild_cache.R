@@ -178,9 +178,9 @@ if (!identical(st_sub_export, 0L)) {
     # "Keep last night's labels" is only a safe hold if last night's labels are
     # actually on disk. On the first server rebuild after the v2 switch they are
     # not: the gate has blocked every run, so the file has never been written.
-    # The app then falls back to raw DIMP_inn_name strings (app.R:1826) and the
-    # substance search aliases go dark, because both read files E_emit did not
-    # write. That is a degraded deploy wearing the message of a safe one.
+    # The app then falls back to raw DIMP_inn_name strings (prepare_trial_data()
+    # in R/data_prep.R) and the substance search aliases go dark, because both
+    # read files E_emit did not write. That is a degraded deploy wearing the message of a safe one.
     labels_path <- file.path(dirname(DB_PATH), "trial_substance_labels.csv")
     if (file.exists(labels_path)) {
       message("*** SUBSTANCE LABELS NOT WRITTEN — regression gate failed; ",

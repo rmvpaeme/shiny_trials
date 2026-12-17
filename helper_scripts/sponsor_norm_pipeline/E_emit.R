@@ -2,8 +2,8 @@
 # Pass E — write the labels the app reads, and the queue the reviewer reads.
 #
 # This is the only script that touches data/trial_sponsor_labels.csv, and it
-# writes the same columns app.R already expects (app.R:1919-1934 and
-# app.R:1985-2000 select `_id` and sponsor_clean), so the app needs no change.
+# writes the same columns the dashboard already expects (attach_sponsor_labels()
+# in R/labels.R selects `_id` and sponsor_clean), so the app needs no change.
 #
 # It also runs the regression diff, which is the decisive gate for the whole
 # rewrite: every trial row is compared against the labels the old pipeline

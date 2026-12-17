@@ -11,7 +11,8 @@
 # ── The filter state ──────────────────────────────────────────────────────────
 #
 # A filter state is a named list keyed on the sidebar input ids (FILTER_KEYS),
-# as server() builds it from the inputs (make_filter_settings()). The keys are
+# as filters_server() in R/sidebar.R builds it from the inputs
+# (make_filter_settings()). The keys are
 # the contract with every shared link and saved filter file, so the sidebar
 # inputs keep these ids (they are not namespaced), and a state from an older
 # version that lacks a newer key still restores: whoever restores it leaves

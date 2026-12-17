@@ -6,7 +6,7 @@
 # ages TOTAL and single years Y_LT1, Y1 ... Y17. The reanalysis keeps one at
 # manuscript/reanalysis/data/demo_pjan.csv.
 #
-# Output, populations in THOUSANDS (the unit of EU_CHILD_POP in app.R):
+# Output, populations in THOUSANDS (the unit of EU_CHILD_POP in R/countries.R):
 #   country, year, child_pop (ages 0-17), total_pop
 # Country names match the dashboard's Member_state spelling.
 suppressPackageStartupMessages({ library(dplyr); library(readr) })

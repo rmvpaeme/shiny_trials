@@ -3,8 +3,8 @@
 #
 # This is the only script that touches data/trial_substance_labels.csv, and it
 # writes the shape app.R already expects — `_id` plus substance_label, one row
-# per trial, multi-substance joined with " / " (app.R:1811-1839 and
-# app.R:2069-2082) — so the app needs no change.
+# per trial, multi-substance joined with " / " (read by prepare_trial_data() in
+# R/data_prep.R and by load_trial_data() in R/cache.R) — so the app needs no change.
 #
 # It also runs the regression diff, which is the decisive gate for the rewrite:
 # every trial is compared against the labels the v1 pipeline produced, and each
@@ -165,7 +165,7 @@ cat(sprintf("distinct substances   : %d\n",
             dplyr::n_distinct(per_pair$substance_clean[per_pair$match_status == "accepted"])))
 
 # ── Per-trial labels ──────────────────────────────────────────────────────────
-# Sorted, unique, " / "-joined — the shape app.R's extract_choices() splits on.
+# Sorted, unique, " / "-joined — the shape extract_choices() (R/choices.R) splits on.
 
 per_trial <- per_pair |>
   filter(match_status == "accepted", !is.na(substance_clean),

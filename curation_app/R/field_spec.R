@@ -4,8 +4,9 @@
 #
 # SOURCED BY TWO APPLICATIONS. Check both before changing anything here.
 #
-#   ../app.R          the dashboard, which renders it READ-ONLY in the
-#                     trial-detail modal (trial_detail_modal())
+#   ../app.R          the dashboard (sourced by ../R/config.R), which renders
+#                     it READ-ONLY in the trial-detail modal
+#                     (trial_detail_modal() in ../R/trial_modal.R)
 #   ./app.R           the curation app, which renders it WITH INPUTS in the
 #                     trial-validation tab
 #
@@ -21,7 +22,7 @@
 #
 # THE SPEC DESCRIBES. IT MUST NOT COMPUTE.
 #
-# Do not try to drive prepare_trial_data() (app.R) from it. That is ~1,000 lines
+# Do not try to drive prepare_trial_data() (R/data_prep.R) from it. That is ~1,000 lines
 # of register-specific derivation on the dashboard's only data path, with no test
 # harness. Shared here = the catalogue plus pure extraction from an already-built
 # row. Rendering stays in each app, because one needs a table and the other needs
