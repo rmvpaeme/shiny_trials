@@ -105,7 +105,6 @@ COPY curation_app/R/field_spec.R /app/curation_app/R/field_spec.R
 COPY config/population_by_year.csv /app/config/population_by_year.csv
 COPY rmarkdown/      /app/rmarkdown/
 COPY update_data.R   /app/update_data.R
-COPY nightly_update/nightly_deploy.sh /app/nightly_deploy.sh
 COPY rebuild_cache.R /app/rebuild_cache.R
 
 # Environment variables for DB path (overridable at runtime)
