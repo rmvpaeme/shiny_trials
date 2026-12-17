@@ -2,246 +2,21 @@
 
 ## Unreleased — dashboard refactor
 
-- **`tests/module_namespacing.R` checks the CSS and JavaScript id
-  selectors.** Every `#id` in a selector and every `getElementById()` in
-  `R/ui_assets.R` and `R/theme.R` must name an id the UI source defines:
-  a root id, a `kpi_card()` id, or a module id with its instance prefix
-  (`overview-kpi_strip`). Planted unknown ids in CSS and JavaScript are
-  reported, colours are not; renaming the Overview KPI strip's id fails it.
-- **The output-equivalence test compares DT tables' `selection`.**
-  `tests/helpers/app_capture.R` dropped every key named `selection` as
-  per-render noise; it is not (all 13 fixtures stay identical with it kept),
-  and the row-click modals depend on it. A planted change of
-  `recent_trials_table` to `mode = "multiple"` now fails the test.
-- **Both PDF reports find TinyTeX's pdflatex with one `find_pdflatex()`**
-  (`R/ui_helpers.R`). It returns the PATH to restore and the download
-  handler restores it on exit, as each copy did. Checked with a fake TinyTeX
-  under a scratch HOME: found, already on PATH, and absent.
-- **The twelve DT tables get their look from `dt_compact()`**
-  (`R/ui_helpers.R`): no row names and the compact striped class, which
-  every `datatable()` call repeated. Options, `escape`, `selection` and
-  `filter` are still written at each table and passed through unchanged.
-- **One `empty_plotly()` for the "no data" charts** (`R/ui_helpers.R`): 15
-  copies in six tabs, with the default title and hint or their own texts as
-  arguments. The two Result Reporting empty charts (no title, a darker
-  13 px hint) are left as they are. The charts are unchanged.
-- **One `ct_link_html()` builds the register links in the trial tables**
-  (`R/ui_helpers.R`): Overview, Data Explorer, Map and both Result Reporting
-  lists each had a copy of the same `case_when()`. The five copies were
-  checked to give the same strings for EUCTR, CTIS, other and missing
-  registers, missing numbers and zero rows. Downloads still write the plain
-  `CT_number`.
-- **One `kpi_card()` for the Overview and Result Reporting KPI cards**
-  (`R/ui_helpers.R`), replacing a `make_kpi()` defined in each tab. The
-  Overview formats its counts before passing them; the cards keep their
-  literal DOM ids and their HTML.
-- **One `help_box()` for the "select something first" panels**, in the new
-  `R/ui_helpers.R` (app layer, before the modules). The compare tabs and the
-  sponsor portfolio each defined their own copy; the portfolio's smaller
-  padding and icon are now arguments. The HTML is unchanged.
-- **The root server no longer binds six chart helpers it does not use.**
-  `provisional_shape`, `provisional_note`, `plt_layout`, `register_cols`,
-  `plot_status_cols` and `plot_phase_cols` were copied out of `th` in
-  `server()`; every tab now reads them from its `th` argument.
-- **The two comparison tabs share one code path.** What differs between them
-  is now data in `COMPARE_SPECS`: the column the selection is matched in and
-  how the selected trials are found (sponsors through `sponsor_long()`,
-  countries by splitting `Member_state`), the texts and icon, the one plot
-  only each tab has (trials by country / sponsor types), the box layout and
-  the old output ids. Outputs are unchanged.
-- **The two comparison tabs are one Shiny module, `R/mod_compare.R`.**
-  `compare_ui(id, spec)` / `compare_server(id, filt, selected, spec, th)`,
-  called twice: `"sponsor_compare"` with `COMPARE_SPECS$sponsor` and the
-  sponsor selection, `"country_compare"` with `COMPARE_SPECS$country` and the
-  country selection. Each tab's code moved verbatim into a branch of the
-  module; its ids are built with `session$ns` (`sponsor_compare-compare_pct`,
-  `country_compare-plot_cc_phase`, ...).
-- **The Sponsors tab is a Shiny module, `R/mod_sponsors.R`.**
-  `sponsors_ui()` / `sponsors_server(id, filt, sponsor_sel, active_tab, th)`,
-  moved verbatim except that the sponsor selection and the open tab are
-  arguments (were `input$sponsor_filter` and `input$tabs`). Ids made in
-  `renderUI` use `session$ns`: `sponsors-sponsor_portfolio_tabs`,
-  `sponsors-plot_sponsor_swimlane`, `sponsors-plot_top_sponsors`, etc.
-- **The Chart Builder tab is a Shiny module, `R/mod_chartbuilder.R`.**
-  `chartbuilder_ui(id, trials)` / `chartbuilder_server(id, data, filt,
-  age_group, th)`, moved verbatim; it returns `list(explore_data,
-  chart_type)` for the PDF report. The module now owns the update of its two
-  axis menus, which the sidebar's choices observer used to send: each input
-  gets the same messages in the same order (`tests/app_update_messages.R`).
-  The slider's `conditionalPanel` gets `ns = ns`; ids are now
-  `chartbuilder-explore_x`, `chartbuilder-plot_explore`, etc.
-- **A test compares the input updates the server sends,
-  `tests/app_update_messages.R`.** It records every update message (sidebar
-  choices and selections, date range, tab) at startup, from each recorded
-  `?f=` link, after the KPI cards, presets, "Include them", "Reset all" and
-  each recorded filter file, for the pinned baseline and the working tree.
-- **The Map tab is a Shiny module, `R/mod_map.R`.**
-  `map_ui()` / `map_server(id, filt, age_group, th)`, moved verbatim except
-  that the age group is `filters$age_group()` (was `input$age_group_filter`).
-  Ids are now `map-eu_map`, `map-map_metric` (made in `renderUI` with
-  `session$ns`), `map-map_trials_table`; leaflet reports `map-eu_map_zoom` and
-  `map-eu_map_bounds`.
-- **The Overview tab is a Shiny module, `R/mod_overview.R`.**
-  `overview_ui()` / `overview_server(id, data, filt, th)`, moved verbatim
-  except that the trial table is `data()` (was `rv$data`). The KPI cards,
-  quick-start cards and example questions keep their DOM ids and attributes,
-  so the header's click handlers still match them; the KPI strip is now
-  `overview-kpi_strip` (the small-screen CSS rule names that id) and the
-  table `overview-recent_trials_table`.
-- **The Data Explorer tab is a Shiny module, `R/mod_data_explorer.R`.**
-  `data_explorer_ui()` / `data_explorer_server(id, filt)`, moved verbatim
-  with its row-click trial modal; the redundant `req(rv$data)` guard is
-  dropped. Ids are now `data_explorer-trials_table`, `data_explorer-dl_csv`,
-  `data_explorer-dl_excel`; the downloads keep their file names and raw values.
-- **The Result Reporting tab is a Shiny module, `R/mod_compliance.R`.**
-  `compliance_ui()` / `compliance_server(id, filt, th)`, moved verbatim; the
-  redundant `req(rv$data)` guards are dropped. The KPI cards keep their DOM
-  ids; the KPI strip is now `compliance-kpi_strip_compliance`, and the
-  small-screen CSS rule in `R/ui_assets.R` names that id. `dl_results_posted`
-  and `dl_overdue_list` keep their file names, columns and raw `sponsor_type`.
-- **The Register Migration tab is a Shiny module, `R/mod_migration.R`.**
-  `migration_ui()` / `migration_server(id, filt, th)`, moved verbatim; its
-  plots are now `migration-plot_migration_signal` and `migration-plot_migration_timeline`.
-- **The General Statistics tab is a Shiny module, `R/mod_general_stats.R`.**
-  `general_stats_ui()` / `general_stats_server(id, filt, th)`, moved
-  verbatim; its five plots are now `general_stats-plot_general_trials_year` etc.
-- **The Active Substances tab is a Shiny module, `R/mod_substances.R`.**
-  `substances_ui()` / `substances_server(id, filt, th)`, moved verbatim; the
-  redundant `req(rv$data)` guard is dropped (`filt()` already requires the
-  data). Ids are now `substances-sub_top_n`, `substances-plot_top_substances`, etc.
-- **The PIP Analysis tab is a Shiny module, `R/mod_pip.R`.**
-  `pip_ui()` / `pip_server(id, data, filt, th)`, moved verbatim except that
-  the trial table is `data()` (was `rv$data`); the compound picker made in
-  `renderUI` is namespaced with `session$ns` (`pip-pip_compound_decision_token`).
-- **The Phase Analytics tab is a Shiny module, `R/mod_phase.R`.**
-  `phase_ui()` / `phase_server(id, filt, th)`, moved verbatim; its four plots
-  are now `phase-plot_phase` etc.
-- **The Geography tab is a Shiny module, `R/mod_geography.R`.**
-  `geography_ui()` / `geography_server(id, filt, th)`, moved verbatim; its
-  plots are now `geography-plot_country` and `geography-plot_country_cooccur`.
-- **The Therapeutic Areas tab is a Shiny module, `R/mod_therapeutic.R`.**
-  `therapeutic_ui()` / `therapeutic_server(id, filt, th)`, moved verbatim;
-  its ids are now `therapeutic-plot_organ`, `therapeutic-top_n_organ`, etc.
-- **The About tab is a Shiny module, `R/mod_about.R`.** `about_ui("about")`
-  and `about_server("about")`, moved verbatim from `app.R`; the only change
-  is the MedDRA SOC table's id, now `about-meddra_soc_table`. The rendered
-  page is otherwise byte-identical. New `tests/module_namespacing.R` fails on
-  any input/output id in `R/mod_*.R` that does not go through `ns()` /
-  `session$ns`, on a module `conditionalPanel()` without `ns = ns`, and on
-  JavaScript that sets an un-namespaced input other than the four root ones.
-- **The PDF reports live in `R/reports.R`.** `reports_server()` defines
-  `dl_report` and the two comparison-report downloads, moved verbatim from
-  `server`; it gets the trial table, the filters and the Chart Builder's data
-  and chart type as arguments (read only when a report is downloaded). The
-  parameters each report is rendered with are unchanged.
-- **The sidebar lives in `R/sidebar.R`.** `sidebar_ui()` is the sidebar,
-  moved verbatim (filter input ids unchanged, not namespaced; the rendered
-  page is byte-identical). `filters_server()`, a plain function on the root
-  session, owns the sidebar filters moved verbatim out of `server` (the
-  single-country toggle, data-driven choices, `?f=` restore and rewrite, the
-  trial count bar and "Include them", badges, chips, "Reset all",
-  `data_info`) and returns `filt`, the filter state, `restore()`, `reset()`,
-  a new `set_filters()` for partial updates, and the age-group, sponsor and
-  country selections. `nav_server()` owns the KPI cards, quick-start cards
-  and presets; it changes filters only through `reset()`/`set_filters()` and
-  the tab only through `go_to_tab()`, sending the same update messages in the
-  same order as before (checked call by call for every preset, KPI card,
-  reset and filter upload). The filter file Save/Load handlers stay in
-  `server`, where they were, so no observer registers ahead of the KPI,
-  preset and table-row observers it used to follow.
-- **The filter state's pure functions live in `R/filters.R` (data layer).**
-  Moved verbatim out of `server`: `has_filter_values()`,
-  `first_filter_value()`, `apply_trial_filters()`, `report_filter_values()`.
-  New: `FILTER_KEYS` (the sidebar input ids a filter state is keyed on) and
-  `encode_filter_state()` / `decode_filter_state()`, the `?f=` link's base64
-  JSON, taken from the server code without changing the format. New
-  `tests/filter_state.R`: the recorded links and saved files in
-  `tests/fixtures/filter_state/` decode to the same state, re-encode byte for
-  byte, a state built from input values encodes to the recorded link, an old
-  link without the newer keys still decodes and filters, and `FILTER_KEYS` is
-  exactly what the server writes.
-- **The page's inline CSS and JavaScript live in `R/ui_assets.R`.** The six
-  blocks the `ui` carried inline (first-paint colours, KPI and preset cards,
-  the header click handlers, the loading overlay's CSS and script, the
-  sidebar filter styles) are constants, moved verbatim; the rendered page is
-  byte-identical.
-- **The trial-detail modal lives in `R/trial_modal.R`.** Moved verbatim from
-  `app.R`: `trial_detail_ct()`, `trial_value_table()`, `trial_status_table()`,
-  `trial_detail_modal()` and the dashboard's field list
-  (`DASHBOARD_FIELD_SPEC`). Listed in `APP_LAYER_FILES` and `manifest.json`.
-- **The theme lives in `R/theme.R`, the first app-layer file.** Moved
-  verbatim from `app.R`: the palette (`THEMES`), the fresh AdminLTE theme and
-  supplement CSS, the sponsor-type palettes, `map_legend_bins()` and
-  `plt_layout_args()`. New wrappers around code that sat inside `server`:
-  `active_theme_ui()` (what `output$active_theme` renders) and
-  `chart_helpers(tc)`, which builds the per-theme plot helpers
-  (`plt_layout`, `provisional_shape`/`_note`, status/register/phase palettes)
-  as one list that Phase 4 modules receive as `th`. `app.R` loads
-  `APP_LAYER_FILES` after the data layer. `tests/app_deploy_scope.R` now also
-  fails an R/ function that reads a name assigned inside `server()`.
-- **`R/derive.R`'s header says how it is loaded:** through `R/load_all.R`
-  (`DATA_LAYER_FILES`), not by Shiny's auto-loading, which is off. Comment only.
-- **Docs follow the data layer.** `README.md`: `R/` in the repository map,
-  `rebuild_cache.R` building through the data layer, how `R/load_all.R`
-  loads it, and the new tests; `app.R`'s comment at the source loop lists
-  what the data layer holds.
-- **Tests for the data layer's deployment.** `tests/app_deploy_scope.R`:
-  every R/ file is in a layer list, no R/ definition reads a name assigned
-  only in `app.R` (trials_data, the alias tables, a constant), the data-layer
-  functions run from a scope that is not globalenv, the data layer loads in
-  a fresh session without loading Shiny, and `rebuild_cache.R` does not
-  source `app.R`. `tests/manifest_lists_sources.R`: every sourced R/ file,
-  `R/_disable_autoload.R` and `config/population_by_year.csv` are in
-  `manifest.json` with their current checksums, and shinytest2/chromote are
-  not. `tests/app_rebuild_equivalence.R` (slow, opt-in with
-  `APP_REBUILD_EQUIV=1`, only through `tests/with_scratch_app.sh`) rebuilds
-  the cache from scratch copies of `data/trials_small.sqlite` with the
-  baseline app (twice) and with the working tree's `rebuild_cache.R`, and
-  compares caches and logs.
-- **The Docker image carries what `app.R` sources.** The `Dockerfile` copies
-  `R/`, `curation_app/R/field_spec.R` (missing before, so the image could not
-  start the app) and `config/population_by_year.csv` (without it per-million
-  rates fell back to the static `EU_CHILD_POP` snapshot).
-- **`rebuild_cache.R` no longer sources `app.R`.** It attaches ctrdata,
-  dplyr, tidyr, stringr and lubridate, loads the data layer
-  (`source_files(DATA_LAYER_FILES)`) and runs `load_trial_data()` in the
-  same `tryCatch`, so the nightly no longer loads Shiny, plotly and leaflet
-  or builds the UI and server. The decision tree (current cache, stale cache
-  without a database, rebuild, no data) and every file written are
-  unchanged; the nightly log loses the review-queue and alias-count lines,
-  which only the app needs.
-- **The data layer lives in `R/`, moved verbatim.** `R/config.R` (paths,
-  status choices, `DATA_PROCESSING_VERSION`, `SPONSOR_SEP`, the field spec),
-  `R/meddra.R` (CTIS organ-class lookup, MedDRA term cleaning), `R/pip.R`
-  (PIP substance matching and indexes), `R/countries.R` (country lookup,
-  coordinates, population tables, member-state cleaning), `R/labels.R`
-  (sponsor-label precedence, sponsor-type groups, per-trial overrides and
-  their deny list, review queue), `R/choices.R` (filter choices, literal
-  value matching, `sponsor_long()`, search aliases, Chart Builder
-  dimensions), `R/data_prep.R` (`prepare_trial_data()` and its helpers),
-  `R/cache.R` (`cache_is_valid()`, `load_trial_data()` with the stale-cache
-  path) and `R/startup.R` (`load_app_state()`).
-  Each file is in `manifest.json`; the tests that parsed or grepped `app.R`
-  for these definitions read the R/ files too
-  (`tests/helpers/app_defs.R::app_source_files()`), and
-  `tests/trial_overrides.R` refuses to run when it cannot find
-  `DATA_PROCESSING_VERSION`.
-- **The startup load is one function, and its results are passed, not
-  read as globals.** `load_app_state()` runs the trial load, the review
-  queue and the two alias tables with the same messages and fallbacks, and
-  returns them as a list. `chart_dimension_choices()`,
-  `sponsor_filter_choices()` and `substance_filter_choices()` take the data
-  and the alias lookup as required arguments instead of defaulting to
-  `trials_data` / `SPONSOR_ALIASES` / `SUBSTANCE_ALIASES`, which a function
-  sourced from `R/` could not see.
-- **R/ files load in one order, through one path.** `R/load_all.R` lists
-  the data-layer files (`DATA_LAYER_FILES`) and the app-layer files
-  (`APP_LAYER_FILES`, empty for now) and loads them with plain `source()`
-  into globalenv; `R/_disable_autoload.R` stops Shiny from also sourcing
-  `R/*.R` alphabetically before `app.R` has attached its packages. `R/derive.R`
-  is now loaded once (it was loaded by Shiny and again by `app.R`). Both new
-  files are in `manifest.json`, whose stale `R/derive.R` checksum is
-  refreshed. `tests/app_startup_order.R` follows the files `app.R` sources.
+`app.R` was one file of about 7,500 lines (7,260 once dead code was removed).
+It is now a 262-line file that attaches the packages, loads `R/`, and wires the
+page together. The code lives in `R/`: a data layer (no Shiny) that
+`rebuild_cache.R` also uses, an app layer (theme, sidebar, reports, shared UI
+helpers), and one Shiny module per tab. Apart from the fixes listed first, the
+dashboard behaves as before: its startup load, every output and every input
+update it sends were compared with the pinned commit 536e325 (after the fixes)
+and are identical.
+
+This ships together with the HPC normalisation work, as v0.25, when the branch
+reaches `main`. Version lines are unchanged for now. `DATA_PROCESSING_VERSION`
+is unchanged, so no cache rebuild.
+
+### For users
+
 - **Sponsor-type charts show Industry / Non-commercial / Unknown.**
   `sponsor_type` holds the sponsor pipeline's ten lowercase types (plus
   missing, and title-case "Academic"/"Industry" in a legacy cache), but six
@@ -251,109 +26,308 @@
   Unknown; anything else → Non-commercial) now feeds Trial Phase, Completion
   Rate and Days to Decision by Sponsor Type, the Country Comparison sponsor
   chart, Result Reporting by Sponsor Type and Top Sponsors. Missing types are
-  no longer dropped from those charts but shown as Unknown, and Top Sponsors
-  takes each sponsor's most common group (it used a colour that did not
-  exist for Unknown). Chart Builder, the Data Explorer and the compliance
-  tables show readable labels for the ten types ("Cooperative group");
-  every download keeps the raw value. The compliance KPI cards use the same
-  rule. `tests/sponsor_type.R`.
-- **Chart axis titles, tick spacing, ranges and legend positions show.**
-  The theme helper `plt_layout()` passed its own `xaxis`/`yaxis`/`legend`
-  to `plotly::layout()` next to the chart's, and plotly keeps the first of
-  two same-named arguments, so every chart lost its axis titles, `dtick`,
+  shown as Unknown instead of being dropped, and Top Sponsors takes each
+  sponsor's most common group (it used a colour that did not exist for
+  Unknown). Chart Builder, the Data Explorer and the compliance tables show
+  readable labels for the ten types ("Cooperative group"); every download keeps
+  the raw value. The compliance KPI cards use the same rule.
+  `tests/sponsor_type.R`.
+- **Chart axis titles, tick spacing, ranges and legend positions show.** The
+  theme helper `plt_layout()` passed its own `xaxis`/`yaxis`/`legend` to
+  `plotly::layout()` next to the chart's, and plotly keeps the first of two
+  same-named arguments, so every chart lost its axis titles, `dtick`,
   `tickformat`, `range` and horizontal legend. The chart's settings are now
-  merged over the theme's (`utils::modifyList`). With legends below the
-  charts, the "provisional" year label sits inside the shaded band (it ran
-  into the mode bar) and Migration Timeline keeps room for its right axis.
+  merged over the theme's (`utils::modifyList`). With legends below the charts,
+  the "provisional" year label sits inside the shaded band (it ran into the
+  mode bar) and Migration Timeline keeps room for its right axis.
   `tests/plt_layout.R`.
 - **Sidebar filters match the chosen values literally.** The organ class,
   condition, country and phase filters built a regex from the selections, so
   "Neoplasms benign, malignant and unspecified (incl cysts and polyps)"
   matched no trial (the parentheses are a regex group) and "Ireland" also
   matched "Northern Ireland". A selection is now matched as a whole value
-  against the " / "-separated values of its column (`matches_any_value()`,
-  which the product and sponsor filters already used in spirit). The
-  free-text search stays a case-insensitive substring search but no longer
-  stops with a regex error on "(", "[" or "+". `tests/trial_filters.R`.
-- **Chart Builder's per-million checkbox stays ticked.** It is rendered
-  again whenever the X axis, grouping or age group changes, and always came
-  back unticked; it now keeps its current value.
-- **Sponsors and products come back from a shared link or a filter file.**
-  The six data-driven sidebar boxes search their choices on the server, and
-  each update clears the box and replaces the server's copy of the choices;
-  the selection is returned only if it was passed in that same update, and
-  otherwise only the first 1,000 choices are. Restoring re-ran the choices
-  observer once with the selection and once more without it, so the
-  sponsor and product boxes (thousands of choices) came back empty; the
-  same observer also re-ran when Chart Builder's axes were first set,
-  wiping selections and the date range. The observer now runs once per data
-  load, and a restore sends each box its choices and selection in one
-  update — including a sponsor that is only the second sponsor of a joint
-  trial.
-- **A restored date range stays.** The default range (earliest registration
-  to today) was set by the choices observer, which ran again after a restore
-  from a link or file and overwrote the restored range. The default is now
-  set once, in the same observer as the link restore and before it; a link
-  recorded on an earlier day keeps its end date.
-- **"Download PDF" works again.** The report's active-substance chart
-  selected a `year` column that the cache no longer has (since v0.22.4 it
-  carries only `analysis_year`), so the render stopped and the download
-  answered 404. Its Top Sponsors table counted (sponsor, type) pairs, so a
-  sponsor whose trials carry more than one type appeared twice and the
-  chart's factor levels clashed; it now has one row per sponsor with the
-  most common known type. The report's sponsor-type handling is unchanged.
-- **The "Search & Date" badge is empty with default filters.** It compared
-  the start date with 2004-01-01, while the app's default start is the
-  earliest registration date in the data, so it always showed 1. The badge,
-  the active-filter chips and "Reset all" now use one `default_date_range()`.
-  The `?f=` and saved-filter format is unchanged.
-- **The map legend shows ranges ("500 – 1,000").** leaflet's continuous
-  legend right-aligns its labels with widths measured in the page font
-  before the legend gets its own wider font, so longer labels slid over the
-  tick marks and read "-1,000". The map now draws a binned legend: rounded
-  ranges, each with the circle palette's colour for its midpoint.
-  `tests/map_legend.R`.
-- **The dashboard starts with its data again on this branch.** `SPONSOR_SEP`
-  was defined below the data load that needs it, so the load failed inside its
-  `tryCatch` and the app came up empty (and a cache rebuild failed the same
-  way). The constant now sits with the other configuration.
-  `tests/app_startup_order.R` checks, without running the app, that nothing
-  `app.R` executes while it is sourced uses a name assigned further down.
-- **Two tests compare the dashboard with a pinned commit before and after
-  each refactor step.** `tests/app_load_equivalence.R` runs the startup load
-  of the baseline commit (`tests/fixtures/app_baseline_ref.txt`) and of the
-  working tree on the same scratch data, in data scenarios from "no sidecar
-  files" to ledger, override and legacy-cache variants, and requires the trial
-  table, alias tables, review queue and load messages to be identical.
+  against the " / "-separated values of its column (`matches_any_value()`).
+  The free-text search stays a case-insensitive substring search but is now
+  literal: "(", "[" or "+" no longer stop it with a regex error, and a pattern
+  such as `a|b` is searched as text. `tests/trial_filters.R`.
+- **Chart Builder's per-million checkbox stays ticked.** It is rendered again
+  whenever the X axis, grouping or age group changes, and always came back
+  unticked; it now keeps its current value.
+- **Sponsors and products come back from a shared link or a filter file.** The
+  six data-driven sidebar boxes search their choices on the server; each update
+  clears the box and replaces the server's copy of the choices, and returns the
+  selection only if it was passed in that same update (otherwise only the
+  first 1,000 choices). Restoring re-ran the choices observer once with the
+  selection and once more without it, so the sponsor and product boxes
+  (thousands of choices) came back empty; the same observer also re-ran when
+  Chart Builder's axes were first set, wiping selections and the date range.
+  The observer now runs once per data load, and a restore sends each box its
+  choices and selection in one update, including a sponsor that is only the
+  second sponsor of a joint trial.
+- **A restored date range stays.** The default range (earliest registration to
+  today) was set by the choices observer, which ran again after a restore and
+  overwrote the restored range. The default is now set once, in the same
+  observer as the link restore and before it; a link recorded on an earlier
+  day keeps its end date.
+- **"Download PDF" works again.** The report's active-substance chart selected
+  a `year` column that the cache no longer has (since v0.22.4 it carries only
+  `analysis_year`), so the render stopped and the download answered 404. Its
+  Top Sponsors table counted (sponsor, type) pairs, so a sponsor whose trials
+  carry more than one type appeared twice and the chart's factor levels
+  clashed; it now has one row per sponsor with the most common known type.
+- **The "Search & Date" badge is empty with default filters.** It compared the
+  start date with 2004-01-01, while the default start is the earliest
+  registration date in the data, so it always showed 1. The badge, the
+  active-filter chips and "Reset all" now use one `default_date_range()`. The
+  `?f=` and saved-filter format is unchanged.
+- **The map legend shows ranges ("500 – 1,000").** leaflet's continuous legend
+  right-aligns its labels with widths measured before the legend gets its own
+  wider font, so longer labels slid over the tick marks and read "-1,000". The
+  map now draws a binned legend: rounded ranges, each with the circle palette's
+  colour for its midpoint. `tests/map_legend.R`.
+
+Also on this branch, before any refactoring: the dashboard started with no
+data. `SPONSOR_SEP` was defined below the data load that needs it, so the load
+failed inside its `tryCatch` (and a cache rebuild failed the same way). The
+constant now sits with the other configuration; `tests/app_startup_order.R`
+checks, without running the app, that nothing `app.R` executes while it is
+sourced uses a name assigned further down.
+
+### Removed
+
+- **Ten charts that no tab displayed.** `plot_cumulative`, `plot_status_pie`,
+  `plot_yearly`, `plot_register`, `plot_substance_register`,
+  `plot_substance_age`, `plot_substance_condition`, `plot_timeline_q`,
+  `plot_sponsor_top` and `plot_sponsor` had a server output but no element in
+  the UI. They are deleted, with `gg_theme()`, which only `plot_cumulative`
+  used.
+- **The "lazy tab rendering" block.** It set `suspendWhenHidden = TRUE` on a
+  hard-coded list of about 80 output ids. That is Shiny's default, so it
+  changed nothing, and `outputOptions()` stops with an error for an id that is
+  not a defined output, so removing or renaming any listed output broke every
+  session.
+- **Code that could never run.** The theme selector offers only "Nord Light"
+  and neither a `?f=` link nor a saved filter file carries a theme, so the
+  "Nord" and "Default" palettes, their `fresh` theme and supplement CSS, and
+  the "Nord" branch of the theme switch are gone; "Nord Light" renders
+  byte-identically. Also removed: `generate_css_DELETED()`, a commented-out
+  `normalize_sponsor_name_legacy()`, and `library(stringdist)`, which had no
+  call site in the dashboard. `stringdist` stays in `manifest.json` because
+  `ctrdata` imports it.
+
+### How the code is organised
+
+- **One load path.** `R/load_all.R` lists the data-layer files
+  (`DATA_LAYER_FILES`) and the app-layer files (`APP_LAYER_FILES`) in load
+  order, and `source_files()` loads them with plain `source()` into globalenv.
+  `R/_disable_autoload.R` stops Shiny from also sourcing `R/*.R`
+  alphabetically before `app.R` has attached its packages; `R/derive.R` is
+  now loaded once (it was loaded by Shiny and again by `app.R`). A file in
+  `R/` that is in neither list is not loaded.
+- **The scoping rule.** `app.R`'s own top level is not globalenv (Shiny and
+  Posit evaluate it in an environment of its own), so a function in `R/`
+  cannot see what `app.R` assigns. `load_app_state()` (`R/startup.R`) runs the
+  trial load, the review queue and the two alias tables with the same messages
+  and fallbacks and returns them as a list; `app.R` keeps them as
+  `trials_data`, `sponsor_review_queue`, `SPONSOR_ALIASES` and
+  `SUBSTANCE_ALIASES` and passes them on. `chart_dimension_choices()`,
+  `sponsor_filter_choices()` and `substance_filter_choices()` take the data and
+  the alias lookup as required arguments instead of defaulting to those
+  globals.
+- **Data layer, moved verbatim.** `R/config.R` (paths, status choices,
+  `DATA_PROCESSING_VERSION`, `SPONSOR_SEP`, the field spec), `R/derive.R`,
+  `R/meddra.R` (CTIS organ-class lookup, MedDRA term cleaning), `R/pip.R`
+  (PIP substance matching and indexes), `R/countries.R` (country lookup,
+  coordinates, population tables, member-state cleaning), `R/labels.R`
+  (sponsor-label precedence, sponsor-type groups, per-trial overrides and
+  their deny list, review queue), `R/choices.R` (filter choices, literal value
+  matching, `sponsor_long()`, search aliases, Chart Builder dimensions),
+  `R/filters.R`, `R/data_prep.R` (`prepare_trial_data()` and its helpers),
+  `R/cache.R` (`cache_is_valid()`, `load_trial_data()` with the stale-cache
+  path) and `R/startup.R`.
+- **The filter state.** `R/filters.R` holds the pure functions moved out of
+  `server`: `has_filter_values()`, `first_filter_value()`,
+  `apply_trial_filters()`, `report_filter_values()`. New: `FILTER_KEYS` (the
+  sidebar input ids a filter state is keyed on) and `encode_filter_state()` /
+  `decode_filter_state()`, the `?f=` link's base64 JSON, taken from the server
+  code without changing the format.
+- **App layer.**
+  - `R/theme.R`: the palette (`THEMES`), the fresh AdminLTE theme and
+    supplement CSS, the sponsor-type palettes, `map_legend_bins()`,
+    `plt_layout_args()`, plus `active_theme_ui()` (what
+    `output$active_theme` renders) and `chart_helpers(tc)`, which builds the
+    per-theme plot helpers (`plt_layout`, `provisional_shape`/`_note`, status,
+    register and phase palettes) as one list that every tab receives as `th`.
+    The root server no longer copies six of these out of `th` for itself.
+  - `R/trial_modal.R`: `trial_detail_ct()`, `trial_value_table()`,
+    `trial_status_table()`, `trial_detail_modal()` and the dashboard's field
+    list (`DASHBOARD_FIELD_SPEC`).
+  - `R/ui_assets.R`: the six inline CSS and JavaScript blocks of the page
+    (first-paint colours, KPI and preset cards, the header click handlers, the
+    loading overlay's CSS and script, the sidebar filter styles) as constants.
+  - `R/sidebar.R`: `sidebar_ui()` (filter input ids unchanged, not
+    namespaced); `filters_server()`, a plain function on the root session that
+    owns the sidebar filters (single-country toggle, data-driven choices,
+    `?f=` restore and rewrite, the trial count bar and "Include them", badges,
+    chips, "Reset all", `data_info`) and returns `filt`, the filter state,
+    `restore()`, `reset()`, a new `set_filters()` for partial updates, and the
+    age-group, sponsor and country selections; `nav_server()` for the KPI
+    cards, quick-start cards and presets, which changes filters only through
+    `reset()`/`set_filters()` and the tab only through `go_to_tab()`. The
+    filter file Save/Load handlers stay in `server`, so no observer registers
+    ahead of the ones it used to follow.
+  - `R/reports.R`: `reports_server()` defines `dl_report` and the two
+    comparison-report downloads. It gets the trial table, the filters and the
+    Chart Builder's data and chart type as arguments, read only when a report
+    is downloaded.
+  - `R/ui_helpers.R`, shared by several tabs: `help_box()` (the "select
+    something first" panels), `kpi_card()` (Overview and Result Reporting KPI
+    cards; literal DOM ids kept), `ct_link_html()` (register links in five
+    trial tables; downloads still write the plain `CT_number`),
+    `empty_plotly()` (15 "no data" charts; the two Result Reporting ones are
+    left as they were), `dt_compact()` (row names off and the compact striped
+    class for the twelve DT tables) and `find_pdflatex()` (both PDF reports;
+    the PATH is restored on exit).
+- **One Shiny module per tab,** `R/mod_<tab>.R` with `<tab>_ui(id)` and
+  `<tab>_server(id, ...)`: About, Therapeutic Areas, Geography, Phase
+  Analytics, PIP Analysis, Active Substances, General Statistics, Register
+  Migration, Result Reporting (`compliance`), Data Explorer, Overview, Map,
+  Chart Builder and Sponsors, each moved verbatim. What a tab needs from
+  outside is an argument: `filt`, `th`, and where needed the trial table as
+  `data()`, the age group, the sponsor selection or the open tab (these were
+  `rv$data`, `input$age_group_filter`, `input$sponsor_filter` and
+  `input$tabs`). Redundant `req(rv$data)` guards were dropped (`filt()`
+  already requires the data). Chart Builder now sends the update of its two
+  axis menus itself (the sidebar's choices observer used to), with the same
+  messages in the same order, and returns its data and chart type for the PDF
+  report.
+- **The two comparison tabs are one module,** `R/mod_compare.R`, called as
+  `"sponsor_compare"` and `"country_compare"`. What differs between them is
+  data in `COMPARE_SPECS`: the column the selection is matched in and how the
+  selected trials are found (sponsors through `sponsor_long()`, countries by
+  splitting `Member_state`), texts and icon, the one plot only each tab has,
+  the box layout and the old output ids.
+- **Ids.** Every module input and output id now carries its tab's prefix
+  (`overview-recent_trials_table`, `map-eu_map`,
+  `sponsor_compare-compare_pct`); ids made in `renderUI` or a DT callback use
+  `session$ns`, and a module `conditionalPanel()` passes `ns = ns`. The
+  sidebar filters and the four root inputs the header JavaScript sets
+  (`vb_click`, `nav_to_tab`, `preset_click`, `tabs`) stay un-namespaced, so
+  `?f=` links and saved filter files are unchanged. The KPI, quick-start and
+  example-question cards keep their DOM ids; the small-screen CSS names the
+  new KPI strip ids (`overview-kpi_strip`,
+  `compliance-kpi_strip_compliance`). Downloads keep their file names,
+  columns and raw values.
+
+### For operators
+
+- **`rebuild_cache.R` no longer sources `app.R`.** It attaches ctrdata,
+  dplyr, tidyr, stringr and lubridate, loads the data layer
+  (`source_files(DATA_LAYER_FILES)`) and runs `load_trial_data()` in the same
+  `tryCatch`, so the nightly no longer loads Shiny, plotly and leaflet or
+  builds the UI and server. The decision tree (current cache, stale cache
+  without a database, rebuild, no data) and every file written are unchanged.
+  The nightly log loses the review-queue and alias-count lines, which only
+  the app needs.
+- **`manifest.json` lists every file `app.R` sources:** each `R/` file,
+  `R/_disable_autoload.R` and `config/population_by_year.csv` (its stale
+  `R/derive.R` checksum was refreshed). A new `R/` file that is not listed
+  there is not bundled by Posit. shinytest2 and chromote are dev-only and stay
+  out of it.
+- **The Docker image carries what `app.R` sources.** The `Dockerfile` copies
+  `R/`, `curation_app/R/field_spec.R` (missing before, so the image could not
+  start the app) and `config/population_by_year.csv` (without it per-million
+  rates fell back to the static `EU_CHILD_POP` snapshot).
+
+### Tests
+
+- **`tests/with_scratch_app.sh`** runs anything that loads the dashboard
+  against copies of its data and fails if real files changed. A plain
+  `source("app.R")` or `runApp()` next to a database newer than the cache
+  rebuilds the cache and deletes rows from the database.
+- **Equivalence with a pinned commit** (`tests/fixtures/app_baseline_ref.txt`,
+  536e325), run through the wrapper with `APP_EQUIV_SET=quick|full`:
+  `tests/app_load_equivalence.R` compares the startup load (trial table, alias
+  tables, review queue, load messages) in data scenarios from "no sidecar
+  files" to ledger, override and legacy-cache variants;
   `tests/app_outputs_equivalence.R` runs both servers under
   `shiny::testServer` for a set of filter fixtures and compares every output
-  (plotly/leaflet JSON, HTML, text downloads) and the data frames handed to
-  `DT::datatable()`. Intended differences go into
+  (plotly/leaflet JSON, HTML, text downloads) and the data frames and
+  `selection` handed to `DT::datatable()`; `tests/app_update_messages.R`
+  compares every input update the server sends at startup, from each recorded
+  `?f=` link, after the KPI cards, presets, "Include them", "Reset all" and
+  each recorded filter file. Module ids are mapped back to the old ids through
+  `tests/fixtures/app_input_namespaces.csv`. Intended differences go into
   `tests/fixtures/app_outputs_allowlist.txt`, which fails when an entry stops
-  differing. Both run only through `tests/with_scratch_app.sh`
-  (`APP_EQUIV_SET=quick|full`).
-- **Removing or renaming a dashboard output no longer breaks every session.**
-  The "lazy tab rendering" block at the end of `server` set
-  `suspendWhenHidden = TRUE` on a hard-coded list of ~80 output ids. That is
-  already Shiny's default, so it changed nothing, and `outputOptions()` stops
-  with an error for an id that is not a defined output. The block is gone.
-- **Ten charts that no tab displayed are no longer computed.**
-  `plot_cumulative`, `plot_status_pie`, `plot_yearly`, `plot_register`,
-  `plot_substance_register`, `plot_substance_age`,
-  `plot_substance_condition`, `plot_timeline_q`, `plot_sponsor_top` and
-  `plot_sponsor` had a server output but no element in the UI, so no user
-  could see them. They are deleted, with `gg_theme()`, which only
-  `plot_cumulative` used.
-- **Code that could never run is gone from `app.R`.** The theme selector
-  offers only "Nord Light", and neither a `?f=` link nor a saved filter file
-  carries a theme, so the dark "Nord" and "Default" palettes, their `fresh`
-  theme and supplement CSS, and the "Nord" branch of the theme switch are
-  removed; "Nord Light" renders byte-identically. Also removed: the unused
-  `generate_css_DELETED()`, a commented-out legacy
-  `normalize_sponsor_name_legacy()`, and `library(stringdist)`, which had no
-  call site in `app.R`, `R/derive.R` or `curation_app/R/field_spec.R` and
-  masked no name they use. `stringdist` stays in `manifest.json`: `ctrdata`
-  imports it.
+  differing; it is empty.
+- **`tests/app_rebuild_equivalence.R`** (slow, opt-in with
+  `APP_REBUILD_EQUIV=1`, only through the wrapper) rebuilds the cache from
+  scratch copies of `data/trials_small.sqlite` twice with the baseline and
+  once with the working tree's `rebuild_cache.R`, and compares caches and logs
+  (values, not row positions, which shift with the trial set).
+- **Browser tests** (dev-only shinytest2 + chromote, Chrome, outside the Claude
+  Code sandbox, through the wrapper): `tests/e2e/smoke.R` drives every tab,
+  filter links, saved filters, both compare tabs, the trial modal, the click
+  handlers and the downloads, finding elements by tab name, text, class or id
+  suffix; `tests/e2e/walkthrough.R` saves one screenshot per tab.
+  `tests/fixtures/filter_state/` holds links and filter files written before
+  the refactor, which must keep restoring.
+- **Static checks that load no app:** `tests/app_deploy_scope.R` (every `R/`
+  file is in a layer list, no `R/` function reads a name assigned only in
+  `app.R` or inside `server()`, the data layer works from a scope that is not
+  globalenv and loads without Shiny, `rebuild_cache.R` does not source
+  `app.R`); `tests/manifest_lists_sources.R` (every sourced file in
+  `manifest.json` with its current checksum, no shinytest2/chromote);
+  `tests/module_namespacing.R` (every module id goes through `ns()` /
+  `session$ns`, module `conditionalPanel()`s pass `ns = ns`, JavaScript sets no
+  un-namespaced input but the four root ones, `app.R` gives each module's UI
+  and server the same id, and every `#id` selector in `R/ui_assets.R` and
+  `R/theme.R` names an existing id); `tests/filter_state.R` (recorded links
+  and files decode to the same state and re-encode byte for byte, an old link
+  without the newer keys still decodes, `FILTER_KEYS` is what the server
+  writes); and the unit tests named with each fix above. The tests that parsed
+  `app.R` for definitions read `R/` too
+  (`tests/helpers/app_defs.R::app_source_files()`), and
+  `tests/trial_overrides.R` refuses to run when it cannot find
+  `DATA_PROCESSING_VERSION`.
+
+### Verified, and not
+
+All static and unit tests, the full load, output and update-message
+equivalence (zero differences against 536e325, empty allowlist) and the browser
+smoke test pass. The rebuild comparison was run on scratch copies of
+`data/trials_small.sqlite`: values match the baseline on every trial where two
+baseline rebuilds agree; the trial set itself differs by 3–4 trials between
+any two rebuilds, baseline or not (the rebuild was already not deterministic).
+Not verified: the nightly inside the server's Docker container, and the Posit
+publish.
+
+### Known open issues
+
+- Chart Builder with the same variable for X and Group: its summary table fails
+  with "Names must be unique" (also before the refactor).
+- Text search is literal: a pattern such as `a|b` is searched as text, not as
+  "a or b".
+- About 11,900 trials have no sponsor type and show as Unknown; some
+  well-known sponsors appear as Unknown under unnormalised name variants. This
+  is for the normalisation (HPC rebuild), not the dashboard.
+- No browser check covers restoring a link whose sponsor is only the second
+  sponsor of a joint trial: the current labels file has no split sponsors.
+- The equivalence tests map module ids back to the old ids, so a forgotten
+  `ns()` is caught only by `tests/module_namespacing.R` and the browser smoke
+  test. The PDF reports and the Excel download are exercised only by the smoke
+  test.
+- `tests/curation_trials.R` fails by default on the old
+  `trials_cache_local.rds`; it passes with `CACHE_TEST=trials_cache.rds`.
+- The `manifest.json` checksums of `app.R`, the Rmd templates and the generated
+  files are stale and not checked (as before the refactor).
+- The browser tests cannot run inside the Claude Code sandbox: processx is
+  blocked there, and the error says, misleadingly, that shinytest2 is not
+  installed.
+- `nightly_update/nightly_deploy.sh` and `nightly_deploy_docker.sh` (the old
+  shinyapps.io path) copy only `app.R`, the report templates and the caches
+  into `deploy/`, so they cannot deploy this code. They were incomplete before
+  as well; whether to fix or delete them is undecided.
 
 ## Unreleased — normalisation on the UGent HPC
 
