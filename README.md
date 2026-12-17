@@ -23,6 +23,7 @@ downloadable reports.
 - [How the data flows](#how-the-data-flows)
 - [Sponsor and substance normalisation](#sponsor-and-substance-normalisation)
 - [Configuration](#configuration)
+- [How the dashboard code is organised](#how-the-dashboard-code-is-organised)
 - [Repository map](#repository-map)
 - [Tests](#tests)
 - [Known limitations](#known-limitations)
@@ -100,8 +101,12 @@ Rscript rebuild_cache.R                      # cache, labels, report
 Rscript helper_scripts/update_pip_decisions.R && Rscript rebuild_cache.R   # EMA PIP decisions
 ```
 
-The app rebuilds the cache itself if it is missing or its
-`DATA_PROCESSING_VERSION` is stale. For a faster local copy:
+The app rebuilds the cache itself when the cache is missing, older than the
+database, or built with another `DATA_PROCESSING_VERSION`. A rebuild changes the
+database: it deletes the records `ctrdata` cannot deduplicate (UUID ids,
+`-3RD` records, `meta-info`). On a development machine the database is usually
+newer than the cache, so starting the app there rebuilds; see
+[Tests](#tests) for how to load the app without that. For a faster local copy:
 
 ```bash
 Rscript helper_scripts/create_local_test_db.R --target-gb=4 --output=./data/trials_local.sqlite
@@ -201,17 +206,57 @@ Pipeline-specific variables are listed in each pipeline's README.
 
 ---
 
+## How the dashboard code is organised
+
+`app.R` is short: it attaches the packages, loads the files in `R/`, runs the
+startup load, and wires the page together (`ui` and `server`). The code is in
+`R/`, in three groups that `R/load_all.R` lists in load order:
+
+| Group | Files | Loaded by |
+|---|---|---|
+| Data layer (`DATA_LAYER_FILES`), no Shiny | `config.R` (paths, constants, `DATA_PROCESSING_VERSION`), `derive.R`, `meddra.R`, `pip.R`, `countries.R`, `labels.R` (sponsor labels, overrides), `choices.R` (filter choices, aliases), `filters.R` (filter state, `?f=` encoding), `data_prep.R` (`prepare_trial_data()`), `cache.R` (`load_trial_data()`), `startup.R` (`load_app_state()`) | `app.R`, `rebuild_cache.R`, tests |
+| App layer (`APP_LAYER_FILES`) | `theme.R` (palette, chart helpers), `trial_modal.R`, `ui_assets.R` (inline CSS/JS), `ui_helpers.R` (`kpi_card()`, `help_box()`, `empty_plotly()`, ...), `sidebar.R` (`sidebar_ui()`, `filters_server()`, `nav_server()`), `reports.R` (PDF downloads) | `app.R` |
+| Tab modules (also `APP_LAYER_FILES`) | `mod_<tab>.R`, each with `<tab>_ui(id)` and `<tab>_server(id, ...)`; the Sponsor and Country Comparison tabs are two instances of `mod_compare.R` | `app.R` |
+
+Rules that keep this working:
+
+- **Functions in `R/` get what they need as arguments.** `R/load_all.R` loads
+  each file with plain `source()` into globalenv, but `app.R`'s own top level
+  is not globalenv (Shiny and Posit evaluate it in an environment of its own).
+  A function in `R/` therefore cannot see `trials_data`, the alias tables or
+  anything else `app.R` assigns. `tests/app_deploy_scope.R` checks this.
+- **Only `R/load_all.R` loads `R/`.** `R/_disable_autoload.R` stops Shiny from
+  sourcing every `R/*.R` file by itself. A file in neither list is not loaded.
+- **Every `R/` file is in `manifest.json`** with its current checksum, or Posit
+  does not bundle it (`tests/manifest_lists_sources.R`). The dev-only test
+  packages shinytest2 and chromote never go in `manifest.json`.
+- **Module ids go through `ns()`** (`session$ns` for ids made in `renderUI`).
+  The sidebar filter inputs and the four inputs the header JavaScript sets
+  (`vb_click`, `nav_to_tab`, `preset_click`, `tabs`) are not namespaced: shared
+  `?f=` links and saved filter files depend on their ids.
+  `tests/module_namespacing.R` checks this.
+
+To add a tab: write `R/mod_<tab>.R`, add it to `APP_LAYER_FILES`, add it to
+`manifest.json` with its md5 checksum, call `<tab>_ui("<id>")` in a `tabItem()`
+and `<tab>_server("<id>", ...)` in `server` with the same id, and list any input
+that moved into the module in `tests/fixtures/app_input_namespaces.csv`.
+
+`rebuild_cache.R` does not source `app.R`: it attaches ctrdata, dplyr, tidyr,
+stringr and lubridate and loads only the data layer, then runs
+`load_trial_data()`. The nightly therefore does not load Shiny or build the UI.
+
+---
+
 ## Repository map
 
 ```text
 .
-├── app.R                    Shiny app: UI and server; sources R/ in order
-├── R/                       Data layer (config, cache build and load, labels,
-│                            choices, filter state) and app layer (theme,
-│                            trial modal, UI assets, sidebar, reports);
-│                            load order in R/load_all.R
+├── app.R                    Dashboard entry point: loads R/, builds ui and server
+├── R/                       Dashboard code: data layer, app layer, one module
+│                            per tab (mod_*.R); load order in R/load_all.R
 ├── update_data.R            Register ingestion into SQLite
-├── rebuild_cache.R          Cache rebuild, labels, report
+├── rebuild_cache.R          Cache rebuild (data layer only), labels, report
+├── manifest.json            What Posit bundles for the dashboard
 ├── CHANGELOG.md             Release history
 ├── config/
 │   ├── pip_decisions.csv
@@ -227,7 +272,7 @@ Pipeline-specific variables are listed in each pipeline's README.
 │   ├── update_pip_decisions.R, create_local_test_db.R, clean_db.R
 ├── nightly_update/          Nightly deploy and the weekly HPC cycle  -> README
 ├── rmarkdown/               Report templates and the preprocessing audit
-├── tests/                   See below
+├── tests/                   See below; e2e/ holds the browser tests
 └── www/                     favicon, rendered preprocessing report
 ```
 
@@ -250,25 +295,40 @@ tests/no_secrets.sh                             # run before every push
 Rscript tests/curation_round_trip.R             # and the other tests/curation_*.R
 Rscript tests/app_deploy_scope.R                # R/ needs nothing app.R assigns; no Shiny in the data layer
 Rscript tests/manifest_lists_sources.R          # manifest.json lists every sourced file, current checksums
+Rscript tests/module_namespacing.R              # module ids go through ns(); CSS/JS selectors name real ids
 Rscript tests/app_startup_order.R               # nothing app.R runs at load time is defined too late
+Rscript tests/filter_state.R                    # recorded ?f= links and filter files still decode
+Rscript tests/trial_filters.R                   # and tests/sponsor_type.R, plt_layout.R, map_legend.R, derive.R
 tests/with_scratch_app.sh Rscript tests/app_load_equivalence.R      # startup load vs the pinned baseline
 tests/with_scratch_app.sh Rscript tests/app_outputs_equivalence.R   # every output vs the pinned baseline
-tests/with_scratch_app.sh Rscript tests/app_update_messages.R      # input update messages vs the pinned baseline
+tests/with_scratch_app.sh Rscript tests/app_update_messages.R       # input update messages vs the pinned baseline
+tests/with_scratch_app.sh Rscript tests/e2e/smoke.R                 # browser: every tab, links, downloads, modal
+APP_REBUILD_EQUIV=1 tests/with_scratch_app.sh Rscript tests/app_rebuild_equivalence.R   # slow: cache rebuild vs baseline
 ```
 
-`app.R` and `rebuild_cache.R` load the data layer the same way:
-`source("R/load_all.R"); source_files(DATA_LAYER_FILES)`, with plain `source()`
-into globalenv. A function in `R/` therefore cannot see what `app.R` assigns,
-so it takes the data and alias tables as arguments. `R/_disable_autoload.R`
-stops Shiny from sourcing `R/` by itself. A new `R/` file goes into a list in
-`R/load_all.R` and into `manifest.json`, or Posit does not bundle it.
-`app.R` then loads the app layer (`source_files(APP_LAYER_FILES)`: theme and
-chart helpers, trial modal, inline CSS/JS, the sidebar with `filters_server()`
-and `nav_server()`, and `reports_server()`) under the same rule.
+**Anything that loads the dashboard runs only through
+`tests/with_scratch_app.sh`.** That covers `source("app.R")`, `runApp()`, the
+equivalence tests, the browser tests and `tests/trial_overrides.R`. The reason:
+`app.R` loads its data while it is sourced, and when the real database is newer
+than the cache (the normal state on a development machine) it rebuilds the
+cache, which deletes rows from `data/trials.sqlite`, rewrites the logs in
+`data/` and overwrites `trials_cache.rds`, without saying so. The wrapper points
+the app at copies, then fails if any real file changed. Do not run it in a
+shell that sourced a rebuild `env.sh` (it refuses when `SPONSOR_V2_DIR`,
+`SUBSTANCE_V2_DIR` or `DATA_DIR` is set).
 
-Anything that loads the app (`app.R`, the equivalence tests,
-`tests/trial_overrides.R`) runs only through `tests/with_scratch_app.sh`: next to
-the real database a plain load rebuilds the cache and deletes database rows.
+The equivalence tests compare the working tree with the commit in
+`tests/fixtures/app_baseline_ref.txt`: the startup load, every output, and every
+input update the server sends. A change that is meant to alter an output goes
+into `tests/fixtures/app_outputs_allowlist.txt`. They map module ids back to
+the old ids (`tests/fixtures/app_input_namespaces.csv`), so a forgotten `ns()`
+shows up only in `tests/module_namespacing.R` and the browser smoke test.
+
+The browser tests (`tests/e2e/smoke.R`, and `tests/e2e/walkthrough.R` for one
+screenshot per tab) need the dev-only packages shinytest2 and chromote, Chrome
+and a free local port. They cannot run inside the Claude Code sandbox (processx
+is blocked there; the error wrongly says shinytest2 is not installed). They are
+the only tests that exercise the PDF reports and the Excel download.
 
 `tests/with_scratch_v2.sh` runs a command against copies of the registries and
 `data/`, then fails if anything real changed. Use it for any pipeline script

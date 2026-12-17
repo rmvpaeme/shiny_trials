@@ -5,7 +5,7 @@
 | `nightly_deploy_posit.sh` | repo copy | The nightly: update the database, rebuild the cache and labels, publish to the `deploy` branch (Posit Connect Cloud deploys from it) |
 | `nightly_deploy_posit_local.sh` | server copy (run from the repo root) | Same script; `tests/nightly_scripts_agree.sh` fails if the two drift apart |
 | `hpc_cycle.sh` | server host | One step of the weekly HPC normalisation cycle; called by the nightly |
-| `nightly_deploy.sh`, `nightly_deploy_docker.sh` | — | Older variants |
+| `nightly_deploy.sh`, `nightly_deploy_docker.sh` | — | Older shinyapps.io variants. They copy only `app.R`, the report templates and the caches into `deploy/`, so they cannot deploy the current app, which also needs `R/` (they were incomplete before that too). Fix or delete: undecided |
 
 ## What a night does
 
