@@ -24,7 +24,7 @@ check <- function(cond, msg) {
 source("tests/helpers/app_defs.R")
 app <- app_defs(c("SPONSOR_SEP", "matches_any_value", "matches_substance_label", "matches_sponsor_label",
                   "FILTER_KEYS", "encode_filter_state", "decode_filter_state", "has_filter_values",
-                  "first_filter_value", "apply_trial_filters", "report_filter_values"))
+                  "first_filter_value", "text_search_pattern", "apply_trial_filters", "report_filter_values"))
 
 cat("1. FILTER_KEYS is what the server writes\n")
 # make_filter_settings() builds the state from the inputs; it lives inside a

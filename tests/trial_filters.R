@@ -24,7 +24,7 @@ check <- function(cond, msg) {
 
 app <- app_defs(c("SPONSOR_SEP", "matches_any_value", "matches_substance_label",
                   "matches_sponsor_label", "has_filter_values", "first_filter_value",
-                  "apply_trial_filters"))
+                  "text_search_pattern", "apply_trial_filters"))
 neo <- "Neoplasms benign, malignant and unspecified (incl cysts and polyps)"
 df <- tibble(
   `_id` = paste0("t", 1:5),
@@ -59,10 +59,16 @@ check(identical(ids(list(phase_filter = "Phase I")), c("t1", "t3")),
 check(identical(ids(list(sponsor_filter = "C")), c("t2", "t3")),
       "the second sponsor of a joint trial matches")
 check(identical(ids(list(product_search = "Z")), c("t2", "t5")), "products match whole values")
+# The search text is a regular expression; text that is not a valid one is
+# searched as plain text instead of stopping the filter with an error.
 r <- tryCatch(ids(list(text_search = "(A+B")), error = function(e) conditionMessage(e))
-check(identical(r, "t1"), sprintf("text search with regex characters is a literal substring (%s)",
+check(identical(r, "t1"), sprintf("text search that is not a valid pattern is a plain substring (%s)",
                                   paste(r, collapse = ",")))
-check(identical(ids(list(text_search = "[X]")), "t1"), "text search is case-insensitive")
+check(identical(ids(list(text_search = "NEUROBLASTOMA|anaemia")), c("t1", "t5")),
+      "text search takes a pattern: 'a|b' finds either, case-insensitively")
+check(identical(ids(list(text_search = "^trial")), "t3"), "text search pattern: '^' anchors the start")
+check(identical(ids(list(text_search = "[X]")), c("t1", "t5")),
+      "text search pattern: a valid character class is a pattern, not plain text")
 check(identical(ids(list(text_search = "LEUKAEMIA")), c("t2", "t3")),
       "text search still finds a substring in title or condition")
 check(identical(ids(list()), df$`_id`), "no filter values: every trial")

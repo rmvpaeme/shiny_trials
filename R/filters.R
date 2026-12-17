@@ -46,6 +46,20 @@ first_filter_value <- function(x, default = "") {
   if (!has_filter_values(x)) default else as.character(x[[1]])
 }
 
+# The pattern the free-text search looks for, case-insensitively. The text is a
+# regular expression, so "asthma|eczema" finds either word and "^A phase" a
+# title that starts that way. Text that is not a valid expression — an
+# unmatched "(" or "[", a leading "+" — is searched as plain text instead:
+# before, it stopped filt() with a regex error and emptied every tab.
+text_search_pattern <- function(search_txt) {
+  valid <- tryCatch({
+    str_detect("", regex(search_txt, ignore_case = TRUE))
+    TRUE
+  }, error = function(e) FALSE)
+  if (valid) regex(search_txt, ignore_case = TRUE)
+  else fixed(search_txt, ignore_case = TRUE)
+}
+
 apply_trial_filters <- function(df, s, include_age = TRUE) {
   if (has_filter_values(s$status_filter))
     df <- df %>% filter(status %in% s$status_filter)
@@ -96,9 +110,7 @@ apply_trial_filters <- function(df, s, include_age = TRUE) {
 
   search_txt <- first_filter_value(s$text_search)
   if (nzchar(search_txt)) {
-    # A case-insensitive substring, never a regex: "(", "[" or "+" in the
-    # search box used to stop filt() with a regex error.
-    pat <- fixed(search_txt, ignore_case = TRUE)
+    pat <- text_search_pattern(search_txt)
     df <- df %>% filter(str_detect(Full_title, pat) |
                           str_detect(DIMP_product_name, pat) |
                           str_detect(coalesce(DIMP_inn_name, ""), pat) |
