@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased — dashboard refactor
+## v0.25.0-beta — 2026-12-17 (dashboard refactor)
 
 `app.R` was one file of about 7,500 lines (7,260 once dead code was removed).
 It is now a 262-line file that attaches the packages, loads `R/`, and wires the
@@ -11,9 +11,10 @@ dashboard behaves as before: its startup load, every output and every input
 update it sends were compared with the pinned commit 536e325 (after the fixes)
 and are identical.
 
-This ships together with the HPC normalisation work, as v0.25, when the branch
-reaches `main`. Version lines are unchanged for now. `DATA_PROCESSING_VERSION`
-is unchanged, so no cache rebuild.
+This ships together with the HPC normalisation work (next entry) as v0.25. It
+is a beta: the branch has not reached `main`, and the version lines in the app
+and README still read v0.22.7 until it does. `DATA_PROCESSING_VERSION` is
+unchanged, so no cache rebuild.
 
 ### For users
 
@@ -47,9 +48,14 @@ is unchanged, so no cache rebuild.
   matched no trial (the parentheses are a regex group) and "Ireland" also
   matched "Northern Ireland". A selection is now matched as a whole value
   against the " / "-separated values of its column (`matches_any_value()`).
-  The free-text search stays a case-insensitive substring search but is now
-  literal: "(", "[" or "+" no longer stop it with a regex error, and a pattern
-  such as `a|b` is searched as text. `tests/trial_filters.R`.
+  `tests/trial_filters.R`.
+- **A free-text search that is not a valid pattern no longer empties the
+  dashboard.** The search box takes a case-insensitive regular expression, as
+  before: `asthma|eczema` finds either word. Text that is not a valid
+  expression, such as an unmatched "(" or "[" or a leading "+", used to stop
+  the filter with a regex error; it is now searched as plain text
+  (`text_search_pattern()` in `R/filters.R`). A valid expression is always
+  read as one, so `[x]` means "an x", not the three characters.
 - **Chart Builder's per-million checkbox stays ticked.** It is rendered again
   whenever the X axis, grouping or age group changes, and always came back
   unticked; it now keeps its current value.
@@ -238,6 +244,13 @@ sourced uses a name assigned further down.
   `R/`, `curation_app/R/field_spec.R` (missing before, so the image could not
   start the app) and `config/population_by_year.csv` (without it per-million
   rates fell back to the static `EU_CHILD_POP` snapshot).
+- **The old shinyapps.io deploy scripts are archived.** `nightly_deploy.sh`
+  and `nightly_deploy_docker.sh` moved to `nightly_update/archive/` and the
+  Dockerfile no longer copies the first into the image. They copy only
+  `app.R`, the report templates and the caches into `deploy/`, so they cannot
+  deploy this code (they were incomplete before as well). The dashboard is
+  deployed by `nightly_deploy_posit.sh`, which publishes the `deploy` branch
+  that Posit Connect Cloud deploys from.
 
 ### Tests
 
@@ -306,8 +319,6 @@ publish.
 
 - Chart Builder with the same variable for X and Group: its summary table fails
   with "Names must be unique" (also before the refactor).
-- Text search is literal: a pattern such as `a|b` is searched as text, not as
-  "a or b".
 - About 11,900 trials have no sponsor type and show as Unknown; some
   well-known sponsors appear as Unknown under unnormalised name variants. This
   is for the normalisation (HPC rebuild), not the dashboard.
@@ -324,12 +335,8 @@ publish.
 - The browser tests cannot run inside the Claude Code sandbox: processx is
   blocked there, and the error says, misleadingly, that shinytest2 is not
   installed.
-- `nightly_update/nightly_deploy.sh` and `nightly_deploy_docker.sh` (the old
-  shinyapps.io path) copy only `app.R`, the report templates and the caches
-  into `deploy/`, so they cannot deploy this code. They were incomplete before
-  as well; whether to fix or delete them is undecided.
 
-## Unreleased — normalisation on the UGent HPC
+## v0.25.0-beta — 2026-12-17 (normalisation on the UGent HPC)
 
 - **The model passes can run on the UGent HPC.** Every sponsor and substance
   pass gains `--hpc-export=<tag>` / `--hpc-import=<tag>`. Qwen3.8-Flash-Next
