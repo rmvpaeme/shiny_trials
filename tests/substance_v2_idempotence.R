@@ -101,12 +101,23 @@ keep_these <- c(
   "Methotrexat 10mg Tabletten",                           # v1 rejected this
   "PF-06480605", "KT-621", "K201", "MK-3475A",            # compound code names
   "18F-RO948",                                            # PET tracer
-  "metotrexate", "Botox", "California"                    # model's call, not the filter's
+  "metotrexate", "Botox", "California",                   # model's call, not the filter's
+  # 2026-12-18: brands and codes that the multilingual form words must not eat
+  "SOLUMEDROL", "Solupred", "Soluvit", "Perfusalgan", "Solvex", "TIL", "C.E.R.A.",
+  "E 52862", "ET-700 75 mg", "IM-101 120mg", "AMP 224", "Eye Q", "Injectafer",
+  "ml Infusionslösung, Konzentrat zur Herstellung einer Infusionslösung Carboplatin",
+  "Genoxal 1.000 mg polvo para solución inyectable y para perfusión"
 )
 drop_these <- c(
   "mL concentrate for solution for infusion",
   "ml Konzentrat zur Herstellung einer Infusionslösung",
-  "Not yet assigned", "Not available", "300 mg", "A", "-", "ml"
+  "Not yet assigned", "Not available", "300 mg", "A", "-", "ml",
+  # 2026-12-18: fragments that reached the mint in the pilots
+  "ml solución inyectable y para perfusión EFG", "ml, roztwór do infuzji",
+  "ml concentrato per soluzione per infusione", "ml koncentrat till infusionsvätska, lösning",
+  "ML, KONCENTRAT DO SPORZĄDZANIA ROZTWORU DO INFUZJI", "10 mL, poudre et solvant pour solution injectable",
+  "0,4 ml solution injectable en seringue préremplie", "ml colirio en suspensión", "g Creme",
+  "infusjonsvæske, oppløsning", "125 mg comprimidos recubiertos con película EFG"
 )
 kept_wrongly    <- drop_these[is.na(junk_reason(drop_these))]
 dropped_wrongly <- keep_these[!is.na(junk_reason(keep_these))]

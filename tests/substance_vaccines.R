@@ -218,20 +218,29 @@ lists <- c(
   "HUMAN PAPILLOMAVIRUS VACCINE" = "Human papillomavirus vaccine",
   "3 strain" = "REJECT", "B Strain" = "REJECT",
   "Polisaccaride pneumococcico sierotipo 19A" = "Pneumococcal polysaccharide serotype 19A",
-  "Toxoide diftrico" = "Diphtheria toxoid")
+  "Toxoide diftrico" = "Diphtheria toxoid",
+  # brand-less DTP-family combinations (pilot 2026-12-09)
+  "DIPHTHERIA, TETANUS, PERTUSSIS vaccine" = "Diphtheria toxoid|Pertussis vaccine|Tetanus toxoid",
+  "DIPHTHERIA, TETANUS, PERTUSSIS ACELLULAR, COMPONENT, HEPATITIS B RDNA, POLIOMYELITIS INACT. AND HAEMOPHILUS TYPE B CONJUGATE VACCINE ADSORBED" =
+    "Diphtheria toxoid|Haemophilus influenzae type b polysaccharide|Hepatitis b surface antigen|Pertussis vaccine|Poliovirus vaccine inactivated|Tetanus toxoid",
+  "Diphtheria toxoid, tetanus toxoid, pertussis toxoid, filamentous haemagglutinin, pertactin" =
+    "Bordetella pertussis filamentous hemagglutinin|Bordetella pertussis pertactin autotransporter|Bordetella pertussis toxin|Diphtheria toxoid|Tetanus toxoid",
+  "Tdap vaccine booster" = "Diphtheria toxoid|Pertussis vaccine|Tetanus toxoid")
 got <- vc(names(lists))
 bad <- names(lists)[is.na(got) | got != lists]
 check(!length(bad), sprintf("%d lists/valencies/generic strings are read exactly%s", length(lists),
                             if (length(bad)) paste0(" (wrong: ", paste(substr(bad, 1, 50), collapse = "; "), ")") else ""))
 never2 <- c("RECOMBINANT OSPA TYPE 1/2 ANTIGEN CONTAINING PROTECTIVE ELEMENTS FROM SEROTYPE 1 AND 2",
             "AAV serotype 2 and 9", "Dengue serotypes 1, 2, 3 and 4", "11-valent Streptococcus pneumoniae conjugate vaccine",
-            "Pneumococcal 21-valent Conjugate Vaccine", "Pneumococcal polysaccharide-Protein D conjugates", "HPV16 E6/E7 peptides")
+            "Pneumococcal 21-valent Conjugate Vaccine", "Pneumococcal polysaccharide-Protein D conjugates", "HPV16 E6/E7 peptides",
+            "111In-DTPA-octreotide", "CHX A-DTPA anti-CD66 antibody")
 got <- vc(never2)
 check(all(is.na(got)), paste0("other serotype lists, unknown valencies and carrier-only strings are left to the model",
                               if (any(!is.na(got))) paste0(" (placed: ", paste(never2[!is.na(got)], collapse = "; "), ")") else ""))
 check(any(grepl("Pneumococcal polysaccharide serotype <serotype/type>", vaccine_prompt_patterns(VR), fixed = TRUE)) &&
         !grepl("{list:", vaccine_prompt_patterns(VR), fixed = TRUE),
       "the prompt shows a list rule as its component pattern")
+check(!grepl("{combo:", vaccine_prompt_patterns(VR), fixed = TRUE), "the prompt shows the DTP rule as its components")
 regc <- registry_empty()
 for (cn in c("Diphtheria toxoid", "Tetanus toxoid", "Pneumococcal polysaccharide serotype 18C"))
   regc <- registry_add(regc, canonical = cn, confidence = 1, decided_by = "registry", model_id = "chembl+epar")$registry
@@ -330,7 +339,7 @@ o2 <- cm("--no-vaccines", paste0("--only=", file.path(tmp, "worklist.csv")), "--
 jv <- jsonlite::fromJSON(file.path(HPCD, "jobs", "tv", "job.json"))
 jg <- jsonlite::fromJSON(file.path(HPCD, "jobs", "tg", "job.json"))
 rq <- function(t) paste(readLines(file.path(HPCD, "jobs", t, "requests.jsonl")), collapse = "\n")
-check(jv$prompt_version == "substance-mint-vaccine-v2" && grepl("ONE COMPONENT IS NOT THE VACCINE", jv$system) &&
+check(jv$prompt_version == "substance-mint-vaccine-v3" && grepl("ONE COMPONENT IS NOT THE VACCINE", jv$system) &&
         jg$prompt_version == "substance-mint-v4" && !grepl("ONE COMPONENT IS NOT THE VACCINE", jg$system),
       "--vaccines exports with the vaccine prompt, --no-vaccines with the general one")
 check(grepl("21-valent", rq("tv")) && !grepl("VELCADE", rq("tv"), ignore.case = TRUE) &&
@@ -343,13 +352,13 @@ check(length(users) == 2L && !any(grepl("pneumococcal", users, ignore.case = TRU
 for (t in c("tv", "tg")) system2("python3", c(pp("tests", "llm_hpc_fake_answers.py"), file.path(HPCD, "jobs", t)), stdout = FALSE)
 invisible(cm("--hpc-import=tv")); invisible(cm("--hpc-import=tg"))
 mc <- read_csv(file.path(V2, "C_mint_clusters.csv"), show_col_types = FALSE, col_types = cols(.default = "c"))
-check(setequal(unique(mc$prompt_version), c("substance-mint-vaccine-v2", "substance-mint-v4")) &&
-        all(mc$prompt_version[grepl("valent", mc$raw_substance)] == "substance-mint-vaccine-v2") &&
-        all(grepl("^vblk_", mc$block_id[mc$prompt_version == "substance-mint-vaccine-v2"])),
+check(setequal(unique(mc$prompt_version), c("substance-mint-vaccine-v3", "substance-mint-v4")) &&
+        all(mc$prompt_version[grepl("valent", mc$raw_substance)] == "substance-mint-vaccine-v3") &&
+        all(grepl("^vblk_", mc$block_id[mc$prompt_version == "substance-mint-vaccine-v3"])),
       "a vaccine job imports under the vaccine prompt version whatever flags are given")
 om <- cm("--materialise")
 a5 <- read_csv(file.path(V2, "assignments.csv"), show_col_types = FALSE, col_types = cols(.default = "c"))
-check(any(grepl("using substance-mint-v4 \\+ substance-mint-vaccine-v2", om)) &&
+check(any(grepl("using substance-mint-v4 \\+ substance-mint-vaccine-v3", om)) &&
         all(c("VELCADE 1 mg powder", "Pneumococcal 21-valent Conjugate Vaccine") %in% a5$raw_substance),
       "materialise keeps both prompt lines: general and vaccine strings are both assigned")
 unlink(tmp, recursive = TRUE)

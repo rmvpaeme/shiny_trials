@@ -214,6 +214,8 @@ ans <- list(apply_refs(mk(1L, "paracetamol tablets"), refs), apply_refs(mk(1L, "
             apply_refs(mk(9L, "z"), refs))
 check(ans[[1]]$clusters[[1]]$canonical == "Paracetamol", "ref_index becomes the exact registry name")
 check(is.na(ans[[5]]$clusters[[1]]$canonical), "ref_index out of range is a no-vote")
+check(apply_refs(mk(0L, "Paracetamolum  [14 trials]"), refs)$clusters[[1]]$canonical == "Paracetamolum",
+      "an echoed '[14 trials]' is stripped from a minted name")
 it <- tibble(key = "k", members = list(tibble(raw_substance = c("a", "b"))))
 co <- consensus_clusters(ans, it, n_members = 2L, attrs = c("salt_form", "brand"),
                          type_field = "substance_type", fold = fold_name)
@@ -249,6 +251,33 @@ hc <- function(q) substance_candidates(q, ri_c, k = 5L)$entity_id
 check(length(hc("MK-4830")) == 0L, "a code name with other digits retrieves nothing (MK-4830)")
 check(identical(hc("MK 3475")[1], e_pem), "a code name with the same digits still retrieves (MK 3475 -> Pembrolizumab)")
 check(e_par %in% hc("Paracetamol 500 mg"), "a drug name with a strength is not treated as a code")
+
+cat("\n== D merge guard: names a merge never crosses ==\n")
+# Wrong merges from su-merge-pilot (2026-12-18), and right ones that must pass.
+clash <- function(a, b) merge_name_clash(a, b)
+check(identical(clash("Neisseria meningitidis group c polysaccharide conjugate",
+                      "Neisseria meningitidis group a polysaccharide conjugate"), "letter"),
+      "serogroup C never merges into serogroup A")
+check(identical(clash("Influenza a virus hemagglutinin (H5N1)", "Influenza a virus hemagglutinin"), "code"),
+      "an influenza subtype never merges into the generic antigen")
+check(identical(clash("Pneumococcal polysaccharide serotype 19a", "Pneumococcal polysaccharide serotype 19f"), "code"),
+      "serotype 19A never merges into 19F")
+check(identical(clash("Bimatoprost grenod", "Bimatoprost"), "not_salt") &&
+        identical(clash("Gemcitabine elaidate", "Gemcitabine"), "not_salt"),
+      "a derivative with its own INN is not a salt of its parent")
+ok_pairs <- list(c("Dexamethasone sodium phosphate", "Dexamethasone"),
+                 c("Pemetrexed disodium hemipentahydrate", "Pemetrexed"),
+                 c("Irinotecan anhydrous free-base", "Irinotecan"),
+                 c("Methylprednisolone hemisuccinate", "Methylprednisolone"),
+                 c("Recombinant human interferon alfa-2a", "Interferon alfa-2a"),
+                 c("Olmesartan medoxomil", "Olmesartan"),
+                 c("Hepatitis b virus hbsag surface protein antigen", "Hepatitis b surface antigen"),
+                 c("Japanese-encephalitis virus, inactivated (attenuated)", "Japanese encephalitis virus, inactivated"),
+                 c("Salmeterol|fluticasone propionate", "Fluticasone propionate|salmeterol xinafoate"),
+                 c("Split influenza virus, inactivated, containing antigen: a/california/7/2009 (h1n1)v like strain",
+                   "Influenza virus vaccine"))
+check(all(vapply(ok_pairs, function(p) is.na(clash(p[[1]], p[[2]])), logical(1))),
+      "salts, hydrates, ester prodrugs, form words, reorderings and strain-named influenza still merge")
 
 cat("\n== check_priority.R / audit_synonyms.R ==\n")
 reg_w <- reg |> filter(!entity_id %in% c(e_mod2, e_mod3))   # start without synonyms

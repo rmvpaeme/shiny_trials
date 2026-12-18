@@ -226,6 +226,45 @@ is_placebo <- function(x) str_detect(str_to_lower(coalesce(as.character(x), ""))
   "liuos|injektioneste|jauhe|tabletti|kuiva|aine)\\b"
 )
 
+# Added 2026-12-18 after the mint pilots: ~126 residue strings such as
+# "ml solucion inyectable y para perfusion EFG" or "ml, roztwor do infuzji"
+# reached the model (which then called them not_a_substance). The words left
+# over were connectives (3+ letters; shorter ones never count as content), the
+# Spanish generic marker EFG, and form words. Kept apart from .UNIT_ONLY so a
+# code name is still judged on the old list: "ET-700", "IM-101", "AMP 224"
+# keep their letters there.
+.FORM_EXTRA <- paste0(
+  "\\b(und|oder|fur|ein|con|para|efg|",
+  "infuzji|infuziju|infuzio|injektio|suste|solvent|solvant|losungsmittel|",
+  "colirio|collirio|collyre|eye\\s+drops?|eye\\s+gel|drops?|creme|crema|crme|kram|",
+  "krem|zel|salbe|pomada|geeli|shampoo|gel|vaginal|kutan|cutanea|buvable|sirop|",
+  "syrup|liquid|spinaal|rectale|ampullen|ampoule|amp|patrone|sterile|prep|sol|",
+  "ivim|inf|prick|emulsion|dispersion|suspension|suspensie|prolonged|release|",
+  "granules|intramuscular|intravenous|",
+  # Endings across the EU languages in the residue (it, pt, ro, pl, cs, sk, lt,
+  # lv, hu, fi, sv, no, da, nl, de, fr, es). Explicit endings, never an open
+  # stem: "solu\\w*" also removed SOLUMEDROL, Solupred and Soluvit, "perfu\\w*"
+  # Perfusalgan, and "til" the TIL cell therapy.
+  "solu(?:tion|tions|cion|ciones|cao|zione|zioni|tie|tia|tiei)|solv(?:ent|ente|ant|ens|ensa)|",
+  "infus(?:ion|ions|ione|ioni|ie|ao|e)\\w*vatska|infus(?:ion|ione|ioni|ie|ao|e)s?|",
+  "infusions\\w*|infusj\\w*|infuz(?:ji|iju|ijam|io|iohoz|ni|ny|e|ii|ia)|infuu\\w*|infusioon\\w*|",
+  "inyec(?:table|tables|cion|ciones)|injek(?:tion\\w*|ci\\w*|tio\\w*|cn\\w*|nios)|",
+  "injec(?:tion|tions|tie|table|tables|tabil\\w*|cao)|injet(?:avel|aveis)|iniett(?:abile|abili)|",
+  "perfu(?:sion|sao|zion|zabil\\w*|zij\\w*)|",
+  "concentr(?:ate|ato|ado|at|aat|ation)|koncentr(?:at|atas|atu|atum|atem)|konsentr(?:at|aatti)|",
+  "roztw(?:or|oru)|roztok|oldat\\w*|tirpal\\w*|wstrzyk\\w*|sporzadz\\w*|",
+  "sospensione|suspensi(?:on|ones|ota|e|a|jon)|suspensjon|emulsi(?:on|one|ja)|liuos\\w*|",
+  "oppl\\w*sning|losning|lsning|prefilled|preremplie|precargada|voorgevulde|",
+  "fertigspritze|seringue|jeringa|spuit|syringe|pen|cartridge|sachet|unidose|",
+  "multidose|recipient|container|varten|pentru|pulbere|till|zum|pro|por|",
+  "per|een|sans|conservateur|anwendung|gebruik|bruk|anvandning|einnehmen|",
+  "administration|parenteral|parenterale|intraveneuze|intravenosa|orali|gocce|",
+  "augentropfen|oogdruppels|nebuliseur|inhalation|lyophilisate|tablete?|",
+  "filmdragerade|filmtabletten|medicinal|medicinaal|pfsyr|pref|enfants|vaeske|",
+  "vatska|neusspray|spray|pricktestlosung|provokationstestlosung|verdunnungsmittel|",
+  "lyofilizat|proszku|proszek|kapslar|kapsler|kapseli|kuiva|aine|neste)\\b"
+)
+
 # Returns the reason a string is junk, or NA if it is not.
 junk_reason <- function(x) {
   s   <- coalesce(as.character(x), "")
@@ -246,12 +285,14 @@ junk_reason <- function(x) {
   residual <- key |>
     str_remove_all(regex(.dose_pattern, ignore_case = TRUE)) |>
     str_remove_all(regex(.form_pattern, ignore_case = TRUE)) |>
-    str_remove_all(regex(.UNIT_ONLY,    ignore_case = TRUE)) |>
-    str_remove_all("[^[:alnum:] ]") |>
-    str_squish()
+    str_remove_all(regex(.UNIT_ONLY,    ignore_case = TRUE))
+  words_left <- residual |> str_remove_all(regex(.FORM_EXTRA, ignore_case = TRUE)) |>
+    str_remove_all("[^[:alnum:] ]") |> str_squish()
+  residual <- residual |> str_remove_all("[^[:alnum:] ]") |> str_squish()
 
-  # A word of 3+ letters, or any letter-plus-digit combination (a code name).
-  has_content <- str_detect(residual, "[a-z]{3,}") |
+  # A word of 3+ letters, or any letter-plus-digit combination (a code name),
+  # the code judged before .FORM_EXTRA is removed.
+  has_content <- str_detect(words_left, "[a-z]{3,}") |
     (str_detect(residual, "[a-z]") & str_detect(residual, "[0-9]"))
 
   case_when(
@@ -322,6 +363,69 @@ ELEMENTAL_BASE <- c(
 )
 
 salt_pattern <- paste0("^(.*?)[ -]+(", paste(SALT_SUFFIX, collapse = "|"), ")$")
+
+# ── Name clashes a merge must never cross (D_consolidate guard) ───────────────
+# Measured on the merge pilot (su-merge-pilot, 2026-12-18), 50 merges of which
+# about 6 were wrong: meningococcal group C -> group A, H5N1 / H5N8 / H9N2
+# haemagglutinin -> generic influenza A haemagglutinin, bimatoprost grenod ->
+# bimatoprost, gemcitabine elaidate -> gemcitabine. Three name tests, each
+# returning a reason (or NA when the merge may go ahead):
+#   letter    the single-letter words differ (group a / c, influenza a / b,
+#             hepatitis b / hepatitis)
+#   code      a word with a digit is on one side only (h5n1, 19a, 2a, 21-...)
+#   not_salt  one name is the other plus extra words, and an extra word is not
+#             a salt, hydrate, ester or form word (grenod, elaidate)
+# A merge held back here goes to the reader, not into the registry.
+MERGE_FORM_WORDS <- c(
+  tolower(SALT_SUFFIX),
+  "hemisuccinate", "phosphoric", "acid", "free", "base", "freebase", "diacid",
+  "tromethamine", "ditromethamine", "trometamol", "meglumine", "lysine",
+  "arginine", "dimeglumine", "camsylate", "edisylate", "esilate", "isetionate",
+  "napsylate", "hyclate", "pentahydrate", "medoxomil", "axetil", "cilexetil",
+  "pivoxil", "proxetil", "mofetil", "etexilate", "rdna", "recombinant", "human",
+  "crystalline", "amorphous", "micronised", "micronized", "powder", "di",
+  "mono", "tri", "hemi", "sesquihydrate", "salt", "hydrogen", "dihydrogen",
+  "bisulfate", "hydrogensulfate", "sulfate", "sulphate",
+  # vaccine preparation words (not "conjugate": PPV and PCV are different vaccines)
+  "inactivated", "attenuated", "live", "adsorbed", "purified", "split", "virion"
+)
+
+.merge_words <- function(x) {
+  t <- strsplit(tolower(stringi::stri_trans_general(as.character(x), "Latin-ASCII")),
+                "[^a-z0-9]+")[[1L]]
+  t[nzchar(t)]
+}
+
+.flu_generic <- function(x) {
+  w <- .merge_words(x)
+  "influenza" %in% w && !any(grepl("[0-9]", w)) && !any(grepl("^[a-z]$", w)) &&
+    !any(w %in% c("hemagglutinin", "haemagglutinin", "neuraminidase"))
+}
+.flu_strain <- function(x) grepl("(^|[^a-z])[ab]/[a-z]", tolower(x))
+
+merge_name_clash <- function(a, b) {
+  # Decision 2026-12-06: a strain-named influenza vaccine string goes to the
+  # generic influenza vaccine. Its strain letters and years are not a clash.
+  if ((.flu_strain(a) && .flu_generic(b)) || (.flu_strain(b) && .flu_generic(a))) return(NA_character_)
+  wa <- .merge_words(a); wb <- .merge_words(b)
+  la <- unique(wa[grepl("^[a-z]$", wa)]); lb <- unique(wb[grepl("^[a-z]$", wb)])
+  if (!setequal(la, lb)) return("letter")
+  da <- unique(wa[grepl("[0-9]", wa)]); db <- unique(wb[grepl("[0-9]", wb)])
+  if (!setequal(da, db)) return("code")
+  if (grepl("|", a, fixed = TRUE) || grepl("|", b, fixed = TRUE)) return(NA_character_)
+  # Base + extra words: the shorter name is the start or the end of the longer
+  # one (word-wise), as in pick_winner(). A word inserted in the middle is a
+  # rewording, not a salt, and is left to the model.
+  long <- if (length(wa) >= length(wb)) wa else wb
+  short <- if (length(wa) >= length(wb)) wb else wa
+  n <- length(short)
+  if (!n || length(long) == n) return(NA_character_)
+  extra <- if (identical(long[seq_len(n)], short)) long[-seq_len(n)]
+           else if (identical(utils::tail(long, n), short)) utils::head(long, length(long) - n)
+           else character()
+  if (length(extra) && !all(extra %in% MERGE_FORM_WORDS | grepl("hydrate$", extra))) return("not_salt")
+  NA_character_
+}
 
 substance_fold <- function(x) {
   tolower(stringr::str_squish(stringi::stri_trans_general(as.character(x), "Latin-ASCII")))

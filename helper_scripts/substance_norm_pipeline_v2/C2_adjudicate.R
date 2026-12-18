@@ -67,7 +67,7 @@ if (!dry_run && !hpc$any) {
 }
 
 MODEL_ID        <- LLM_HPC_MODEL_ID
-PROMPT_VERSION  <- "substance-adjudicate-v1"
+PROMPT_VERSION  <- "substance-adjudicate-v2"
 MAX_TOKENS      <- 2048L
 MAX_STRINGS     <- 15L
 MAX_RUN_NAMES   <- 6L
@@ -121,6 +121,20 @@ SYSTEM_PROMPT <- paste(
   "  Never choose a look-alike.",
   "- A code matches only the same code: BNT162b1 and BNT162b2 are different compounds.",
   "- A combination ('a|b') matches only the same combination.",
+  "- A serotype, serogroup, subtype or type matches only the same one: meningococcal",
+  "  group C is not group A, H5N1 haemagglutinin is not generic influenza A",
+  "  haemagglutinin, HPV type 16 is not type 18.",
+  "- A DESCRIPTION OR GENERIC NAME IS NOT A PRODUCT. 'Autologous T cells expressing a",
+  "  CD19 chimeric antigen receptor', 'RSV vaccine', 'dendritic cell vaccine' match a",
+  "  specific product or INN (Tisagenlecleucel, a bivalent RSV vaccine) ONLY when a",
+  "  string names that product by brand, code or INN. Otherwise choose the generic",
+  "  candidate, or 0.",
+  "- A BRAND IS ITS ACTIVE SUBSTANCE. Work out which substance the brand contains, then",
+  "  choose the candidate that IS that substance. A candidate that shares letters or a",
+  "  syllable with the brand is not evidence: Cerubidin is daunorubicin, not esorubicin",
+  "  or 'rubicin'.",
+  "- The current name can itself be wrong. If none of the candidates is the substance",
+  "  the strings name, answer 0 with a LOW confidence, so a person checks it.",
   "- Answer 0 when no candidate is the same substance, or when you are not sure: a new",
   "  substance is a correct outcome, a wrong match is not.",
   "",

@@ -412,6 +412,40 @@ publish.
   only hits with the same digits, in the C_mint reference lists, C2 questions,
   the synonym audit and D's registry-alias pairs. Pilot 2026-12-09: audit
   suspects 51 → 14 (one real), D alias pairs 317 → 133.
+- **Packaging fragments no longer reach the model.** Strings such as "ml
+  solución inyectable y para perfusión EFG", "ml, roztwór do infuzji" or "ml
+  concentrato per soluzione per infusione" (what is left when a product name is
+  split from its form) were minted and then called not_a_substance. The junk
+  filter now knows the form words of the EU languages in the corpus, with
+  explicit endings so brands survive (SOLUMEDROL, Soluvit, Perfusalgan, TIL,
+  C.E.R.A.), and still judges code names (ET-700, IM-101) on the old list. 339
+  residue strings (744 trial pairs) are rejected before the model.
+- **DTP-family combinations without a brand are placed by rule** (vaccine rules
+  v3, vaccine prompt v3): the components the string names, in the registry's
+  names; pertussis is "Pertussis vaccine" unless its antigens are named. The
+  hexavalent "DIPHTHERIA, TETANUS, PERTUSSIS ACELLULAR, COMPONENT, HEPATITIS B
+  RDNA, …" was minted with six free-text components. "Tdap"/"DTaP" count; DTPA
+  (a chelator) does not.
+- **An echoed "[N trials]" is stripped from minted names** before the vote (13 of
+  3,020 pilot votes carried the prompt's annotation).
+- **Merges never cross a serotype, subtype or derivative (pilot 2026-12-18).**
+  Of 50 merges the model proposed, 5 were wrong: H5N1 / H5N8 / H9N2
+  haemagglutinin into the generic influenza A antigen, bimatoprost grenod into
+  bimatoprost, gemcitabine elaidate into gemcitabine. D_consolidate now holds a
+  merge back when the single-letter words differ (group A / C), when a word with
+  a digit is on one side only (H5N1, 19A), or when one name is the other plus a
+  word that is not a salt, hydrate, ester or form word (grenod, elaidate).
+  Strain-named influenza strings may still join the generic influenza vaccine.
+  On the pilot: 10 held (the 5 wrong ones and 5 unusual esters / strain names for
+  review), every salt rollup and reordering still merges.
+- **Adjudication prompt v2.** C2 chose a product for a description (CD19 CAR-T
+  cells -> Brexucabtagene autoleucel, "RSV vaccines" -> the bivalent product) and
+  a look-alike for a brand (Cerubidin -> Esorubicin). New rules: a description or
+  generic name is not a product unless a string names it; a brand is its active
+  substance, shared letters are not evidence; a subtype or serogroup matches only
+  itself; a wrong current name with no right candidate gets 0 at low confidence.
+- `D_consolidate.R --with-model` asks only groups holding a model-minted entity
+  (a plain `--limit` took the first groups by id, all registry entities).
 - **C2 asks about every new name the registry resembles,** also when an earlier
   materialise already made it a model entity (it compared against model
   entities too, so a materialised pilot got 0 synonym questions; now 24).

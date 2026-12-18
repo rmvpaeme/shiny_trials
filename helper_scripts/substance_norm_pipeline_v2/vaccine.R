@@ -36,7 +36,7 @@
 #
 # Needs: dplyr, readr, stringr, stringi.
 
-VACCINE_RULES_VERSION <- "vaccine-rules-v2"   # v2: serotype/type lists, valencies, generic names
+VACCINE_RULES_VERSION <- "vaccine-rules-v3"   # v2: serotype/type lists, valencies, generic names; v3: DTP-family combinations
 
 vaccine_key <- function(x) {
   x <- stringi::stri_trans_general(as.character(x), "Latin-ASCII")
@@ -111,8 +111,49 @@ VACCINE_LISTS <- list(
   paste(sprintf(cfg$component, tok), collapse = "|")
 }
 
+# Brand-less DTP-family combinations ("DIPHTHERIA, TETANUS, PERTUSSIS ACELLULAR,
+# COMPONENT, HEPATITIS B RDNA, POLIOMYELITIS INACT. AND HAEMOPHILUS TYPE B
+# CONJUGATE VACCINE"): the combination of the components the string names, in
+# the registry's component names. The model minted these with long free-text
+# components (pilot 2026-12-09). Pertussis is split into its antigens only when
+# the string names them; otherwise it is the generic "Pertussis vaccine" (the
+# number of acellular antigens differs between products: 2, 3 or 5).
+.DTP_PARTS <- list(
+  list(re = "diph?th?e?ri|dipt|difter|dift",  name = "Diphtheria toxoid",  family = "Diphtheria vaccine"),
+  list(re = "tetan|tetn",                     name = "Tetanus toxoid",     family = "Tetanus vaccine"),
+  list(re = "hepatit\\w*\\s*b\\b|\\bhbsag\\b|\\bhep\\s*b\\b|\\bhbv\\b",
+       name = "Hepatitis b surface antigen", family = "Hepatitis B vaccine"),
+  list(re = "haemophil|hemophil|\\bhib\\b|polyribosyl",
+       name = "Haemophilus influenzae type b polysaccharide", family = "Hib vaccine"))
+.DTP_PERT <- c("Bordetella pertussis toxin" = "pertussis\\s+tox|\\bpt\\b|toxoide?\\s+pertuss",
+               "Bordetella pertussis filamentous hemagglutinin" = "filament|fibrillar|\\bfha\\b",
+               "Bordetella pertussis pertactin autotransporter" = "pertactin|\\bprn\\b",
+               "Bordetella pertussis fimbriae 2 and 3" = "fimbri|\\bfim\\b")
+.DTP_FAMILY_ORDER <- c("Diphtheria vaccine", "Tetanus vaccine", "Pertussis vaccine", "Hepatitis B vaccine",
+                       "Polio vaccine", "Hib vaccine")
+.vaccine_dtp <- function(key) {
+  parts <- character(); fam <- "Pertussis vaccine"
+  abbr <- grepl("\\b(?:t?dap|dtp|dtwp)\\b", key, perl = TRUE)     # Tdap, DTaP, DTP, DTwP: D + T + P (not DTPA, a chelator)
+  for (p in .DTP_PARTS) {
+    if (grepl(p$re, key, perl = TRUE) || (abbr && p$name %in% c("Diphtheria toxoid", "Tetanus toxoid"))) {
+      parts <- c(parts, p$name); fam <- c(fam, p$family)
+    }
+  }
+  pert <- names(.DTP_PERT)[vapply(.DTP_PERT, grepl, logical(1), x = key, perl = TRUE)]
+  parts <- c(parts, if (length(pert)) pert else "Pertussis vaccine")
+  if (grepl("polio|\\bipv\\b|\\bopv\\b", key, perl = TRUE)) {
+    parts <- c(parts, if (grepl("\\blive\\b|\\boral\\b|\\bopv\\b|sabin", key, perl = TRUE))
+      "Poliovirus vaccine live oral" else "Poliovirus vaccine inactivated")
+    fam <- c(fam, "Polio vaccine")
+  }
+  if (length(parts) < 2L) return(NA_character_)
+  fam <- intersect(.DTP_FAMILY_ORDER, fam)
+  structure(paste(unique(parts), collapse = "|"), family = paste(fam, collapse = "|"))
+}
+
 .vaccine_fill <- function(template, caps, key = NA_character_) {
   if (startsWith(template, "{list:")) return(.vaccine_list(sub("^\\{list:([a-z]+)\\}$", "\\1", template), key))
+  if (identical(template, "{combo:dtp}")) return(.vaccine_dtp(key))
   if (!grepl("{1}", template, fixed = TRUE)) return(template)
   v <- caps[!is.na(caps) & nzchar(caps)]
   if (!length(v)) return(NA_character_)
@@ -138,11 +179,12 @@ VACCINE_LISTS <- list(
     if (!any(hit)) next
     idx <- todo[hit]
     caps <- m[hit, -1L, drop = FALSE]
-    canon <- vapply(seq_along(idx), function(j) .vaccine_fill(tab$canonical[[i]], caps[j, ], keys[idx[j]]),
-                    character(1))
+    filled <- lapply(seq_along(idx), function(j) .vaccine_fill(tab$canonical[[i]], caps[j, ], keys[idx[j]]))
+    canon <- vapply(filled, function(v) as.character(v)[[1L]], character(1))
+    fam <- vapply(filled, function(v) attr(v, "family") %||% tab$family[[i]], character(1))
     ok <- !is.na(canon)
     out$rule_id[idx[ok]] <- tab$rule_id[[i]]
-    out$family[idx[ok]] <- tab$family[[i]]
+    out$family[idx[ok]] <- fam[ok]
     out$canonical[idx[ok]] <- .vaccine_sort_combo(canon[ok])
     todo <- setdiff(todo, idx[ok])
   }
@@ -233,6 +275,10 @@ vaccine_prompt_patterns <- function(rules) {
   is_list <- startsWith(r$canonical, "{list:")
   r$canonical[is_list] <- vapply(sub("^\\{list:([a-z]+)\\}$", "\\1", r$canonical[is_list]),
                                  function(n) sprintf(VACCINE_LISTS[[n]]$component, "{1}"), character(1))
+  r$canonical[r$canonical == "{combo:dtp}"] <- paste(
+    "Diphtheria toxoid|Tetanus toxoid|Pertussis vaccine (or the named pertussis antigens)",
+    "(+ Hepatitis b surface antigen, Poliovirus vaccine inactivated,",
+    "Haemophilus influenzae type b polysaccharide when named)")
   r$canonical <- gsub("{1}", "<serotype/type>", r$canonical, fixed = TRUE)
   r <- r[!duplicated(r$canonical), , drop = FALSE]
   by_fam <- split(r$canonical, r$family)

@@ -37,6 +37,9 @@
 #   Rscript .../D_consolidate.R --sync --limit=5
 #   Rscript .../D_consolidate.R --batch
 #   Rscript .../D_consolidate.R --apply                 # execute model merges
+#   --with-model   ask only groups holding at least one model-minted entity
+#                  (pilots: plain --limit takes the first groups by id, which
+#                  are all registry entities)
 
 suppressPackageStartupMessages({
   library(dplyr); library(readr); library(tibble); library(purrr); library(jsonlite); library(stringr)
@@ -69,6 +72,7 @@ do_sync     <- "--sync"        %in% args
 do_batch    <- "--batch"       %in% args
 do_apply    <- "--apply"       %in% args
 limit       <- suppressWarnings(as.integer(arg_value("--limit")))
+with_model  <- "--with-model"  %in% args
 poll_batch  <- arg_value("--poll")
 THRESHOLD   <- as.numeric(arg_value("--threshold", "0.60"))
 MAX_GROUP   <- as.integer(arg_value("--max-group", "12"))
@@ -263,6 +267,9 @@ pick_winner <- function(canons, impact, decided = NULL) {
 blocked_merge <- function(a_name, b_name, a_type, b_type) {
   a <- tolower(a_name); b <- tolower(b_name)
   if (identical(fold_key(a_name), fold_key(b_name))) return(FALSE)
+  # Serogroup/type letters, subtype or serotype codes, and non-salt extra words
+  # (merge_name_clash, substance_common.R) block whatever the model said.
+  if (!is.na(merge_name_clash(a_name, b_name))) return(TRUE)
   if (is_salt_of(a, b) || is_salt_of(b, a)) return(FALSE)
   # Both are registry pref_names and neither is the other's salt: different drugs.
   if (a %in% ref_canon && b %in% ref_canon) return(TRUE)
@@ -480,12 +487,15 @@ if (do_apply && !do_batch && !do_sync && is.na(poll_batch)) {
   if (any(m$blocked)) {
     cat(sprintf("\nHELD BACK %d merge(s) by the guard:\n", sum(m$blocked)))
     for (i in which(m$blocked)) {
-      cat(sprintf("   %-34s <- %-34s (conf %.2f)\n",
+      why <- merge_name_clash(name_of[[m$loser_id[[i]]]], name_of[[m$winner_id[[i]]]])
+      cat(sprintf("   %-34s <- %-34s (conf %.2f, %s)\n",
                   name_of[[m$winner_id[[i]]]], name_of[[m$loser_id[[i]]]],
-                  m$confidence[[i]]))
+                  m$confidence[[i]], dplyr::coalesce(why, "registry/type")))
     }
-    cat("Both are reference pref_names and neither is the other's salt form,\n")
-    cat("or their types and names both disagree. Edit the file to override.\n")
+    cat("letter = serogroup/type letters differ; code = a subtype/serotype code on one\n")
+    cat("side only; not_salt = the extra words are not a salt or form; registry/type =\n")
+    cat("both are reference pref_names and neither is the other's salt form, or their\n")
+    cat("types and names both disagree. Edit the file to override.\n")
   }
   m <- m |> filter(!blocked)
   out <- registry_apply_merges(reg, asg, m |> select(loser_id, winner_id, reason),
@@ -581,6 +591,11 @@ work <- groups |>
 cache <- llm_cache_read(MERGE_PATH)
 done  <- if (is.null(cache)) character() else unique(cache$cache_key[!is.na(cache$winner_id)])
 work  <- work |> filter(!key %in% done)
+if (with_model) {
+  model_ids <- live$entity_id[live$decided_by %in% "model"]
+  work <- work |> filter(purrr::map_lgl(ids, ~ any(.x %in% model_ids)))
+  message(sprintf("--with-model: %d group(s) hold a model-minted entity", nrow(work)))
+}
 if (!is.na(limit) && limit > 0L) work <- head(work, limit)
 message(sprintf("groups to ask: %d (%d already cached)", nrow(work), length(done)))
 if (!nrow(work)) { message("Nothing to ask."); quit(save = "no", status = 0L) }

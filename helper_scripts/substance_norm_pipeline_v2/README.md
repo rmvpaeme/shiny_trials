@@ -149,6 +149,13 @@ standing as a registry hit (`decided_by = "registry"`, channel `vaccine_rule` /
   product (13-valent → Prevenar 13). A string naming only the family ("COVID-19
   vaccine", "Meningococcal vaccine") gets the family's generic entity, and "3
   strain" / "B strain" are rejected.
+- DTP-family combinations without a brand ("DIPHTHERIA, TETANUS, PERTUSSIS
+  ACELLULAR, COMPONENT, HEPATITIS B RDNA, POLIOMYELITIS INACT. AND HAEMOPHILUS
+  TYPE B CONJUGATE VACCINE", "Tdap") become the combination of the components
+  they name (`{combo:dtp}`): Diphtheria toxoid, Tetanus toxoid, the pertussis
+  antigens when named (otherwise "Pertussis vaccine"), Poliovirus vaccine
+  inactivated, Hepatitis b surface antigen, Haemophilus influenzae type b
+  polysaccharide. A brand still goes to its product first.
 - Combination components take the registry's own spelling, here and when a
   minted combination is snapped.
 - Influenza context: a bare strain place ("California") or reassortant code is

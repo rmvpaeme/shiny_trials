@@ -100,13 +100,15 @@ if (!is.na(model_override) && !(retry_failed || singletons || !is.na(limit))) {
 }
 
 GENERAL_PROMPT_VERSION <- "substance-mint-v4"
-VACCINE_PROMPT_VERSION <- "substance-mint-vaccine-v2"   # v1: vaccine rules, family
+VACCINE_PROMPT_VERSION <- "substance-mint-vaccine-v3"   # v1: vaccine rules, family
                                         #     name patterns from vaccine_rules.csv,
                                         #     one family per block.
                                         # v2 (pilot 2026-12-07): a list is exactly
                                         #     its components, generic stays generic,
                                         #     no virus guessed from a strain name, a
                                         #     cell-therapy description is no brand.
+                                        # v3 (2026-12-18): the rule list shows the
+                                        #     DTP-family combination rule.
 PROMPT_VERSION <- if (vax_only) VACCINE_PROMPT_VERSION else GENERAL_PROMPT_VERSION
 # general mint history:                 # v1: told the model flu strain names are
                                         #     not substances; no registry framing.
@@ -420,6 +422,12 @@ apply_refs <- function(value, refs, members = NULL) {
   if (is.data.frame(cl)) cl <- purrr::transpose(as.list(cl))
   n_ref <- if (is.null(refs)) 0L else nrow(refs)
   value$clusters <- lapply(cl, function(c1) {
+    # The prompt lists members as "name  [14 trials]"; a run that copies the
+    # annotation into the name (13 of 3,020 votes in the 2026-12-07 pilot) must
+    # vote for the same name as the runs that did not.
+    if (is.character(c1$canonical) && length(c1$canonical) == 1L && !is.na(c1$canonical)) {
+      c1$canonical <- trimws(sub("\\s*\\[\\s*[0-9]+\\s+trials?\\s*\\]\\s*$", "", c1$canonical))
+    }
     ri <- suppressWarnings(as.integer(unlist(c1$ref_index %||% 0L))[1L])
     if (!is.na(ri) && ri != 0L) {
       if (ri < 0L || ri > n_ref) { c1$canonical <- NA_character_; return(c1) }
