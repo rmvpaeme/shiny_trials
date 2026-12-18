@@ -1,6 +1,6 @@
 # EU Paediatric Trial Monitor
 
-**v0.22.7** | R Shiny | EUCTR + CTIS | 51,311 deduplicated trials in the current local cache | MIT
+**v0.25.0-beta** | R Shiny | EUCTR + CTIS | 51,311 deduplicated trials in the current local cache | MIT
 
 Authors: Ruben Van Paemel and Levi Hoste
 

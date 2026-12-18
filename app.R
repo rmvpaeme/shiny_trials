@@ -1,5 +1,5 @@
 # ============================================================================
-# app.R  (v0.22.7 — hidden Not Authorised trials are announced at the count and as a chip)
+# app.R  (v0.25.0-beta — the dashboard code lives in R/: a data layer, an app layer and one module per tab)
 # ============================================================================
 
 suppressPackageStartupMessages({

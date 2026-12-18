@@ -52,21 +52,25 @@ about_ui <- function(id) {
                    icon("file-alt"), " Open Preprocessing Report")),
           h4(icon("history")," Changelog"),
           tags$ul(
+            tags$li(tags$b("v0.25.0-beta (2026-12-17):"),
+              tags$ul(
+                tags$li("Sponsor-type charts show Industry, Non-commercial and Unknown; trials without a sponsor type are shown as Unknown instead of being left out."),
+                tags$li("Charts show their axis titles again, and the map legend shows value ranges."),
+                tags$li("Organ class, condition, country and phase filters match the selected values exactly: values with brackets now find their trials, and 'Ireland' no longer includes 'Northern Ireland'."),
+                tags$li("Shared links and saved filter files restore long sponsor or product selections and the date range correctly; the PDF report renders again."),
+                tags$li("A free-text search that is not a valid pattern is searched as plain text instead of emptying the dashboard."),
+                tags$li("The dashboard code was reorganised into modules; apart from these fixes it behaves as before.")
+              )),
             tags$li(tags$b("v0.22.7 (2026-12-02):"),
               tags$ul(
                 tags$li("The trial count says how many Not Authorised (refused) applications the default status filter hides, with a link to include them."),
                 tags$li("Active filters shows a 'Status: default' chip, because the default status selection itself excludes Not Authorised.")
-              )),
-            tags$li(tags$b("v0.22.6 (2026-11-30):"),
-              tags$ul(
-                tags$li("Per-million rates divide each trial by its country's population in the trial's own registration year (Eurostat, EU/EEA), instead of a single 2023 snapshot."),
-                tags$li("New filter: COVID-19 trials (All / Exclude / Only), part of the 2021 peak in EudraCT registrations.")
               ))
           ),
           p(tags$a(href="https://github.com/rmvpaeme/shiny_trials/blob/main/CHANGELOG.md",
                    target="_blank", icon("external-link-alt"), " Full changelog on GitHub")),
           hr(),
-          p(em(paste0("v0.22.7 — ",Sys.Date()," · Ruben Van Paemel, Levi Hoste")),style="opacity:0.5;")
+          p(em(paste0("v0.25.0-beta — ",Sys.Date()," · Ruben Van Paemel, Levi Hoste")),style="opacity:0.5;")
       ),
     ),
     fluidRow(

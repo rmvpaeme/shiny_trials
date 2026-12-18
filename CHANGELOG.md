@@ -12,8 +12,8 @@ update it sends were compared with the pinned commit 536e325 (after the fixes)
 and are identical.
 
 This ships together with the HPC normalisation work (next entry) as v0.25. It
-is a beta: the branch has not reached `main`, and the version lines in the app
-and README still read v0.22.7 until it does. `DATA_PROCESSING_VERSION` is
+is a beta: the branch has not reached `main`. The version lines in the app,
+the About tab and the README read v0.25.0-beta. `DATA_PROCESSING_VERSION` is
 unchanged, so no cache rebuild.
 
 ### For users
