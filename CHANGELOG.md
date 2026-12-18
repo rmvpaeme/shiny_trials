@@ -344,6 +344,14 @@ publish.
   answers by a vote (at least 3 of 5) and feeds one answer to the pass's own
   parser. Cache, registry and label files keep their exact columns. A split
   vote has confidence ≤ 0.6, so it lands in the review queue.
+- **A person can veto or accept a proposed sponsor merge.** `--apply` reads
+  `D_merge_overrides.csv` beside the registry (loser, winner, veto/accept,
+  note; keyed on canonical names, so it survives a rebuild). A veto drops the
+  proposal at any confidence; an accept lets it past the 0.8 gate and the
+  mis-index guard, but never creates a merge the model did not propose. First
+  use on the rebuild: 5 vetoes (CMC Ambroise Paré, Blue Earth, a bare
+  "Centre Hospitalier Régional Universitaire", St Vincent, IDIVAL) and 23
+  accepts (IRST, GOTEL, Janssen Biologics, H. Lundbeck, ...).
 - **A settled sponsor dispute is not asked again when the registry grows.**
   The adjudication key includes the candidate names, so after the round-2 mint
   the export re-asked 104 groups adjudicated in round 1 and would have left two

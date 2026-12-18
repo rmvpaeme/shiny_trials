@@ -377,6 +377,58 @@ registry_apply_merges <- function(reg, assignments, merges, model_id = NA_charac
   list(registry = reg2, assignments = assignments2, applied = nrow(m), refused = sum(blocked))
 }
 
+# ── Merge overrides (read at D_consolidate --apply) ───────────────────────────
+# A person's verdict on a merge the model PROPOSED. Keyed on canonical names
+# (folded), not entity ids, because ids change between rebuilds.
+#   action = veto    the proposal is dropped, whatever its confidence
+#   action = accept  the proposal passes the confidence gate and the mis-index
+#                    guard; it never creates a merge the model did not propose
+# winner_canonical "*" vetoes the loser going into ANY winner (a bare generic
+# name such as "Centre Hospitalier Régional Universitaire").
+MERGE_OVERRIDE_COLS <- c("loser_canonical", "winner_canonical", "action", "note")
+
+merge_overrides_read <- function(path) {
+  if (is.null(path) || !file.exists(path)) {
+    return(tibble::tibble(loser_canonical = character(), winner_canonical = character(),
+                          action = character(), note = character()))
+  }
+  ov <- readr::read_csv(path, show_col_types = FALSE, progress = FALSE,
+                        col_types = readr::cols(.default = "c"))
+  bad <- setdiff(MERGE_OVERRIDE_COLS[1:3], names(ov))
+  if (length(bad)) stop(path, " lacks column(s): ", paste(bad, collapse = ", "), call. = FALSE)
+  ov$action <- tolower(trimws(ov$action))
+  if (any(!ov$action %in% c("veto", "accept")))
+    stop(path, ": action must be 'veto' or 'accept'", call. = FALSE)
+  ov
+}
+
+# merges: proposals with loser_canonical, winner_canonical, confidence.
+# Returns the merges to apply, with .override = "accept" / NA (veto rows gone,
+# unforced rows below min_confidence gone). Attribute "vetoed" holds the rows
+# an override removed, "unused" the override rows that matched no proposal.
+merge_overrides_apply <- function(merges, overrides, min_confidence = 0.8) {
+  k <- function(x) sponsor_fold_key(dplyr::coalesce(x, ""))
+  conf <- suppressWarnings(as.numeric(merges$confidence))
+  ov <- overrides
+  pair <- paste(k(ov$loser_canonical), k(ov$winner_canonical), sep = "\r")
+  any_w <- ov$winner_canonical %in% "*"
+  m_pair <- paste(k(merges$loser_canonical), k(merges$winner_canonical), sep = "\r")
+  m_loser <- k(merges$loser_canonical)
+  hit <- function(act) {
+    p <- pair[ov$action == act & !any_w]; l <- k(ov$loser_canonical[ov$action == act & any_w])
+    m_pair %in% p | m_loser %in% l
+  }
+  veto <- hit("veto"); acc <- hit("accept") & !veto
+  used <- vapply(seq_len(nrow(ov)), function(i)
+    if (any_w[i]) any(m_loser == k(ov$loser_canonical[i])) else any(m_pair == pair[i]), logical(1))
+  merges$.override <- ifelse(acc, "accept", NA_character_)
+  keep <- !veto & (acc | (!is.na(conf) & conf >= min_confidence))
+  out <- merges[keep, , drop = FALSE]
+  attr(out, "vetoed") <- merges[veto, , drop = FALSE]
+  attr(out, "unused") <- ov[!used, , drop = FALSE]
+  out
+}
+
 # ── Surface forms for indexing ────────────────────────────────────────────────
 # The retrieval vocabulary is the canonicals PLUS every raw string already
 # assigned to one. Indexing only canonicals would mean a new variant is compared

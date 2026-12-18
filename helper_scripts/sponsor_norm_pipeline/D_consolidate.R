@@ -50,6 +50,8 @@
 #   Rscript .../D_consolidate.R --batch
 #   Rscript .../D_consolidate.R --batch --poll=<id>
 #   Rscript .../D_consolidate.R --apply            # write the merges
+#     (reads D_merge_overrides.csv beside the registry when present: a
+#      person's veto / accept per proposed merge, keyed on canonical names)
 #
 # HPC (Qwen, 5 runs + consensus; see helper_scripts/llm_norm/hpc.R)
 #   Rscript .../D_consolidate.R --translate --hpc-export=<tag>   then --hpc-import=<tag>
@@ -109,6 +111,7 @@ REG_PATH   <- file.path(V2, "registry.csv")
 ASG_PATH   <- file.path(V2, "assignments.csv")
 CACHE_PATH <- file.path(V2, "D_consolidate_merges.csv")
 TR_PATH    <- file.path(V2, "D_translate.csv")
+OVERRIDE_PATH <- file.path(V2, "D_merge_overrides.csv")   # by hand; see merge_overrides_read()
 BLOCKS_PATH <- file.path(Sys.getenv("DATA_DIR", unset = pp("data")), "sponsor_blocks.csv")
 SPEND_PATH <- file.path(V2, "llm_spend.csv")
 
@@ -124,12 +127,24 @@ message(sprintf("registry: %d live entities", nrow(live)))
 if (do_apply) {
   m <- llm_cache_read(CACHE_PATH)
   if (is.null(m)) stop("No merge decisions at ", CACHE_PATH, call. = FALSE)
-  merges <- m |>
-    filter(!is.na(winner_id), !is.na(loser_id), loser_id != winner_id) |>
-    mutate(confidence = suppressWarnings(as.numeric(confidence))) |>
-    filter(confidence >= 0.8) |>
-    select(loser_id, winner_id, reason)
-  message(sprintf("%d merge(s) at confidence >= 0.8", nrow(merges)))
+  # A person's veto / accept per proposed merge (registry.R, merge_overrides_*):
+  # veto drops a proposal, accept lets it past the 0.8 gate and the guard below.
+  ov <- merge_overrides_read(OVERRIDE_PATH)
+  proposed <- m |> filter(!is.na(winner_id), !is.na(loser_id), loser_id != winner_id)
+  merges <- merge_overrides_apply(proposed, ov, min_confidence = 0.8)
+  vetoed <- attr(merges, "vetoed"); unused <- attr(merges, "unused")
+  acc <- merges |> filter(.override %in% "accept")
+  merges <- merges |> select(loser_id, winner_id, reason, .override)
+  message(sprintf("%d merge(s) at confidence >= 0.8 or accepted by hand (%d override row(s) in %s)",
+                  nrow(merges), nrow(ov), basename(OVERRIDE_PATH)))
+  for (i in seq_len(nrow(vetoed)))
+    message(sprintf("  VETOED  %s <- %s", vetoed$winner_canonical[i], vetoed$loser_canonical[i]))
+  for (i in seq_len(nrow(acc)))
+    message(sprintf("  ACCEPTED %s <- %s (model %s)", acc$winner_canonical[i], acc$loser_canonical[i],
+                    acc$confidence[i]))
+  for (i in seq_len(nrow(unused)))
+    message(sprintf("  override matched no proposal: %s <- %s (%s)", unused$winner_canonical[i],
+                    unused$loser_canonical[i], unused$action[i]))
 
   # MIS-INDEX GUARD — two weak signals ANDed, because each alone is useless.
   #
@@ -178,7 +193,8 @@ if (do_apply) {
     left_join(canon |> rename(loser_id = entity_id, lc = canonical), by = "loser_id") |>
     mutate(sim = dice(wc, lc))
   blocked <- chk |>
-    filter(!is.na(winner_type), !is.na(loser_type),
+    filter(!.override %in% "accept",
+           !is.na(winner_type), !is.na(loser_type),
            winner_type != loser_type,
            !winner_type %in% "unknown", !loser_type %in% "unknown",
            sim < 0.30)
@@ -192,7 +208,7 @@ if (do_apply) {
     merges <- merges |> anti_join(blocked, by = c("loser_id", "winner_id"))
   }
   message(sprintf("applying %d merge(s)", nrow(merges)))
-  out <- registry_apply_merges(reg, asg, merges, MODEL_ID, PROMPT_VERSION)
+  out <- registry_apply_merges(reg, asg, merges |> select(-".override"), MODEL_ID, PROMPT_VERSION)
   registry_write(out$registry, REG_PATH)
   assignments_write(out$assignments, ASG_PATH)
   message(sprintf("applied %d, refused %d (human-decided)", out$applied, out$refused))
