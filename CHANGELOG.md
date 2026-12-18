@@ -344,6 +344,16 @@ publish.
   answers by a vote (at least 3 of 5) and feeds one answer to the pass's own
   parser. Cache, registry and label files keep their exact columns. A split
   vote has confidence ≤ 0.6, so it lands in the review queue.
+- **Sponsors are named in their own language.** New step
+  `D_native_names.R` (after D --apply): an entity with an English name
+  ('Aarhus University Hospital') takes a native name only when one already
+  exists for it (other mint runs, merged rows, earlier labels) and passes three
+  checks: native wording, same kind (a university is not its hospital), every
+  distinctive word matched (exonyms such as Munich / München). A rename is a
+  merge into the native row, so a later mint of the English name still lands
+  on it; an English twin that is already live is merged. `D_native_overrides.csv`
+  holds a person's word (a name, or 'keep'). Rebuild: 64 renamed, 7 duplicates
+  merged; same label as the Claude reference 77.2% -> 80.1% of trial rows.
 - **A person can veto or accept a proposed sponsor merge.** `--apply` reads
   `D_merge_overrides.csv` beside the registry (loser, winner, veto/accept,
   note; keyed on canonical names, so it survives a rebuild). A veto drops the

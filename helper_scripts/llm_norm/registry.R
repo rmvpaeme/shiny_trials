@@ -377,6 +377,62 @@ registry_apply_merges <- function(reg, assignments, merges, model_id = NA_charac
   list(registry = reg2, assignments = assignments2, applied = nrow(m), refused = sum(blocked))
 }
 
+# ── Rename (a new name for the SAME organisation) ─────────────────────────────
+# Renaming a canonical in place breaks idempotent materialisation: the mint
+# cache still holds the old name, registry_from_clusters() finds no row with
+# it, and the next run mints a duplicate entity. So a rename is a merge: the
+# new name becomes the live row (a merged-away row that already carries it is
+# revived, otherwise a new row is added with the old row's attributes) and the
+# old row is merged into it. The old name keeps resolving, through the chain.
+# renames: entity_id (live), canonical (new name), note. Human-decided
+# entities are refused; a new name already live on ANOTHER entity is a merge
+# question, not a rename, and is refused too.
+registry_rename <- function(reg, assignments, renames) {
+  out <- list(registry = reg, assignments = assignments, renamed = 0L,
+              refused = renames[0, , drop = FALSE])
+  if (!nrow(renames)) return(out)
+  if (!"note" %in% names(renames)) renames$note <- NA_character_
+  refused <- list()
+  for (i in seq_len(nrow(renames))) {
+    e <- renames$entity_id[[i]]; nm <- renames$canonical[[i]]
+    row <- match(e, reg$entity_id)
+    why <- if (is.na(row) || !is.na(reg$merged_into[[row]])) "not a live entity"
+      else if (reg$decided_by[[row]] %in% "human") "human-decided"
+      else if (identical(reg$canonical[[row]], nm)) "same name"
+      else NA_character_
+    same <- which(reg$canonical %in% nm)
+    if (is.na(why) && length(same) && any(resolve_entity(reg, reg$entity_id[same]) != e))
+      why <- "name belongs to another entity"
+    if (!is.na(why)) { refused[[length(refused) + 1L]] <- dplyr::mutate(renames[i, ], why = why); next }
+    if (length(same)) {
+      x <- same[[1L]]
+      for (col in c("legal_entity", "parent", "entity_type"))
+        if (is.na(reg[[col]][[x]])) reg[[col]][[x]] <- reg[[col]][[row]]
+      reg$merged_into[[x]] <- NA_character_
+      reg$note[[x]] <- dplyr::coalesce(renames$note[[i]], reg$note[[x]])
+      new_id <- reg$entity_id[[x]]
+    } else {
+      added <- registry_add(reg, canonical = nm, legal_entity = reg$legal_entity[[row]],
+                            parent = reg$parent[[row]], entity_type = reg$entity_type[[row]],
+                            salt_form = reg$salt_form[[row]], brand = reg$brand[[row]],
+                            confidence = suppressWarnings(as.numeric(reg$confidence[[row]])),
+                            decided_by = reg$decided_by[[row]], model_id = reg$model_id[[row]],
+                            prompt_version = reg$prompt_version[[row]], note = renames$note[[i]])
+      reg <- added$registry; new_id <- added$entity_ids
+    }
+    reg$merged_into[[row]] <- new_id
+    reg$note[[row]] <- dplyr::coalesce(reg$note[[row]], paste0("renamed to ", nm))
+    out$renamed <- out$renamed + 1L
+  }
+  keep_human <- assignments$decided_by %in% "human"
+  moved <- resolve_entity(reg, assignments$entity_id)
+  assignments$entity_id <- ifelse(keep_human, assignments$entity_id, moved)
+  out$registry <- reg; out$assignments <- assignments
+  out$refused <- if (length(refused)) dplyr::bind_rows(refused) else
+    dplyr::mutate(renames[0, , drop = FALSE], why = character())
+  out
+}
+
 # ── Merge overrides (read at D_consolidate --apply) ───────────────────────────
 # A person's verdict on a merge the model PROPOSED. Keyed on canonical names
 # (folded), not entity ids, because ids change between rebuilds.
