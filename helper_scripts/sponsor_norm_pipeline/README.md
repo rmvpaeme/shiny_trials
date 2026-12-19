@@ -21,7 +21,7 @@ sponsors.
 
 | Step | Script | Model | What it does |
 |---|---|---|---|
-| 1 | `1_export_trial_sponsors.R` | — | `trials_cache.rds` → `data/trial_sponsors_raw.csv` (`_id, raw_sponsor, is_commercial, raw_sponsor_full`). Applies the joint-sponsor splits in `S_split.csv`: a split trial gets one row per sponsor, `raw_sponsor` = the part, `raw_sponsor_full` = the original string |
+| 1 | `1_export_trial_sponsors.R` | — | `trials_cache.rds` → `data/trial_sponsors_raw.csv` (`_id, raw_sponsor, is_commercial, raw_sponsor_full`). Applies the joint-sponsor splits in `S_split.csv`: a split trial gets one row per sponsor, `raw_sponsor` = the part, `raw_sponsor_full` = the original string. `is_commercial` is the register's own flag for the trial's **first** sponsor (CTIS `isCommercial`, else CTIS `commercial`, else EUCTR B.3.1/B.3.2 status; `TRUE`/`FALSE` or "Commercial"/"Non-Commercial", NA otherwise); every split row of a trial carries it. `E_emit.R` lets it win over the model's type: `TRUE` → industry, `FALSE` turns a model "industry" into academic |
 | S | `S_split.R` | yes | Strings that may name several sponsors ("University of Edinburgh / NHS Lothian"): the model returns one verbatim part per organisation, 5-run vote on the HPC, no majority = kept whole → `$SPONSOR_V2_DIR/S_split.csv`. Re-run step 1 afterwards. Subsidiaries of one company and a department with its hospital stay whole |
 | A | `A_block.R` | — | Groups similar strings into blocks (canopy over a token/n-gram graph) → `data/sponsor_blocks.csv` |
 | B | `B_mint.R` | yes | Names each block's clusters: canonical (the **brand**: "Novartis", not "Novartis Pharma AG"), legal entity, parent, type |
@@ -169,6 +169,7 @@ are listed apart and never form a family. It writes
 for a fixed canonical list in the mint prompt. Review it; do not apply it
 blindly.
 
-`normalise_sponsors.R` and `derive_sponsor_canonical.R` are the retired v1
-matcher, kept only for `tests/derivation/`. The rest of v1 is in `LEGACY/`
-(gitignored) and git history.
+The v1 matcher (`normalise_sponsors.R`, `derive_sponsor_canonical.R`), its
+config (`config/sponsor_norm_pipeline/`) and `tests/derivation/` were retired
+to `LEGACY/` (gitignored) on 2026-12-19. They are recoverable from git history
+with `git show 2ceabf6:<path>`.

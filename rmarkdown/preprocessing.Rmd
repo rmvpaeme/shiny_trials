@@ -196,8 +196,9 @@ sub_rejected <- read_optional_csv(log_dir, "substance_rejected.csv")
 # ── Sponsor normalisation v2 artefacts ────────────────────────────────────────
 # The deterministic matcher and its config (2_sponsor_alias_index.csv,
 # final_sponsor_canonical_map.csv, 3_sponsor_review_queue.csv, the match_score /
-# match_source / match_reason columns) were retired with the v2 rewrite; the
-# scripts now live in LEGACY/. Nothing below reads them.
+# match_source / match_reason columns) were retired with the v2 rewrite. All v1
+# sponsor scripts and their config (config/sponsor_norm_pipeline/) now live in
+# LEGACY/, outside git. Nothing below reads them.
 #
 # Reading the OLD data/sponsor_normalisation_log.csv here would be worse than
 # reading nothing: it still exists on disk, and its schema is close enough that

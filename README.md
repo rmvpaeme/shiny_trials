@@ -262,8 +262,7 @@ stringr and lubridate and loads only the data layer, then runs
 │   ├── pip_decisions.csv
 │   ├── review_ledger/       Human curation decisions (display priority 1)
 │   ├── sponsor_norm_v2/     Sponsor registry, assignments, decision caches
-│   ├── substance_norm_v2/   Substance registry, assignments, ChEMBL/EPAR caches
-│   └── sponsor_norm_pipeline/   Retired v1 matcher config (regression baseline)
+│   └── substance_norm_v2/   Substance registry, assignments, ChEMBL/EPAR caches
 ├── curation_app/            Reviewer app, separate deployment        -> README
 ├── helper_scripts/
 │   ├── llm_norm/            Shared model layer, HPC backend, consensus -> README
