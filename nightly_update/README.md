@@ -45,8 +45,11 @@ runs per request and a vote (see
 | job ended, incomplete | resubmit (the runner resumes); give up after 3 tries |
 | job complete | fetch results; `hpc_cycle.R --advance` (import, then export the next stage); push; `qsub` |
 
-A cycle takes about four nights: start, assign → mint, mint → native (sponsor
-native names, `D_native_names --ask`), native → done. Results
+A cycle takes about three nights: start (sponsor joint strings `S_split` and
+assign, one submission), assign → mint, mint → adjudicate (disputed sponsor
+names `B2_adjudicate` and native names `D_native_names --ask`, one
+submission), adjudicate → done. A stage with nothing to ask is passed the same
+night. Results
 become labels in the same night's `rebuild_cache.R`. The container side only
 reads and writes files under `/shiny_trials/hpc_norm`. **Only this host script
 talks to the HPC.**

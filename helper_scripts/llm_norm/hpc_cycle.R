@@ -6,16 +6,21 @@
 # script resolves them on the UGent HPC (Qwen, LLM_HPC_RUNS runs + consensus) in
 # the same order the nightly used:
 #
-#   stage "assign"   new strings are offered to the EXISTING registry first
-#                    (sponsor C_assign, substance B_assign), pick-from-list
+#   stage "assign"   new sponsor strings that may name several sponsors are
+#                    split (S_split), and in the same submission every new string
+#                    is offered to the EXISTING registry first (sponsor
+#                    C_assign, substance B_assign), pick-from-list
 #   stage "mint"     only what abstained is given a canonical of its own
 #                    (sponsor B_mint singletons, substance C_mint)
-#   stage "native"   sponsor entities still named in English are renamed to
-#                    their native name (D_native_names: first from names that
-#                    already exist for them, then the model is asked)
-#   stage "done"     clusters materialised; E_emit runs in the nightly as usual
+#   stage "adjudicate"  in one submission: the sponsor mint's disputed names are
+#                    settled (B2_adjudicate), and the new entities still named in
+#                    English are asked for their native name (D_native_names)
+#   stage "done"     E_emit runs in the nightly as usual
 #
-# Each stage is one HPC round trip, so a cycle takes up to three. It is driven by
+# Each stage with work is one HPC submission (all its jobs in one qsub), so a
+# cycle takes at most three round trips; a stage with nothing to ask is passed
+# the same night. Every sponsor pass works on this cycle's strings only (the
+# native step also on last cycle's: see native_scope()). It is driven by
 # nightly_update/hpc_cycle.sh on the server HOST, which owns everything that
 # touches the network (rsync, ssh, qsub). This script runs in the container and
 # never needs credentials: it only reads and writes files under LLM_HPC_DIR and
@@ -52,6 +57,9 @@ pp <- function(...) file.path(project_root, ...)
 source(pp("helper_scripts", "llm_norm", "client.R"))
 source(pp("helper_scripts", "llm_norm", "registry.R"))
 source(pp("helper_scripts", "llm_norm", "hpc.R"))
+source(pp("helper_scripts", "llm_norm", "consensus.R"))
+source(pp("helper_scripts", "sponsor_norm_pipeline", "split_apply.R"))
+source(pp("helper_scripts", "sponsor_norm_pipeline", "adjudicate_apply.R"))
 
 args <- commandArgs(trailingOnly = TRUE)
 arg_value <- function(flag) {
@@ -76,6 +84,7 @@ STATE    <- file.path(CYC_DIR, paste0(cycle, ".json"))
 JOBS     <- file.path(CYC_DIR, paste0(cycle, ".jobs"))
 SP_BLOCKS  <- file.path(SP_V2, sprintf("hpc_%s_blocks.csv", cycle))
 SP_ABSTAIN <- file.path(SP_V2, sprintf("hpc_%s_abstained.csv", cycle))
+SP_SPLIT   <- file.path(SP_V2, sprintf("hpc_%s_split.csv", cycle))
 dir.create(CYC_DIR, recursive = TRUE, showWarnings = FALSE)
 
 RSCRIPT <- file.path(R.home("bin"), "Rscript")
@@ -191,24 +200,76 @@ if (!is.na(status)) {
   quit(save = "no", status = 0L)
 }
 
-# ── Start: export stage "assign" ──────────────────────────────────────────────
+# Sponsor strings in trial_sponsors_raw.csv with no assignment yet, with their
+# trial counts.
+new_sponsor_strings <- function() {
+  raw <- read_csv(file.path(DATA_DIR, "trial_sponsors_raw.csv"),
+                  show_col_types = FALSE, progress = FALSE)
+  asg <- assignments_read(file.path(SP_V2, "assignments.csv"))
+  raw |>
+    filter(!is.na(raw_sponsor), nzchar(trimws(raw_sponsor))) |>
+    count(raw_sponsor, name = "n_trials") |>
+    filter(!raw_sponsor %in% asg$raw_sponsor) |>
+    arrange(desc(n_trials))
+}
+
+# Strings whose sponsor entity may still need a native name: this cycle's and
+# the previous cycle's (its disputed names were settled after its native ask).
+native_scope <- function() {
+  files <- list.files(SP_V2, pattern = "^hpc_.*_blocks\\.csv$", full.names = TRUE)
+  prev <- setdiff(files, SP_BLOCKS)
+  prev <- if (length(prev)) prev[which.max(file.mtime(prev))] else character()
+  out <- file.path(SP_V2, sprintf("hpc_%s_native_scope.csv", cycle))
+  strings <- unlist(lapply(c(SP_BLOCKS[file.exists(SP_BLOCKS)], prev), function(f)
+    read_csv(f, show_col_types = FALSE, progress = FALSE, col_types = cols(.default = "c"))$raw_sponsor))
+  write_csv(tibble(raw_sponsor = unique(strings)), out, na = "", eol = "\n")
+  out
+}
+
+# Materialise THIS cycle's minted strings (a subset), as the nightly does: a
+# full re-materialisation would rewrite decided_at_utc on every assignment row.
+# Settled disputes replace the mint's plurality name first.
+materialise_mint <- function(strings) {
+  if (!length(strings)) return(invisible(0L))
+  mint <- llm_cache_read(file.path(SP_V2, "B_mint_clusters.csv"))
+  fresh <- if (is.null(mint)) NULL else mint |>
+    filter(raw_sponsor %in% strings, !is.na(canonical), model_id == LLM_HPC_MODEL_ID)
+  if (is.null(fresh) || !nrow(fresh)) return(invisible(0L))
+  fresh <- sponsor_adjudicate_apply(fresh, sponsor_adjudicate_read(sponsor_adjudicate_path(SP_V2)))
+  reg <- registry_read(file.path(SP_V2, "registry.csv"))
+  fresh <- sponsor_rejoin_canonicals(fresh, reg)
+  built <- registry_from_clusters(fresh, reg, assignments_read(file.path(SP_V2, "assignments.csv")))
+  registry_write(built$registry, file.path(SP_V2, "registry.csv"))
+  assignments_write(built$assignments, file.path(SP_V2, "assignments.csv"))
+  invisible(nrow(fresh))
+}
+
+# ── Start: export stage "assign" (with the split) ─────────────────────────────
+# S_split and C_assign go in ONE submission: every new string is offered to the
+# registry whole, joint candidates included. On import a string that was split
+# loses its whole-string assignment; its parts that are already known are
+# assigned already, and a part never seen before becomes an ordinary new string
+# once the nightly's 1_export applies the split, so next week's cycle takes it.
 
 if (!is.na(start)) {
   if (!is.null(state_read())) {
     message("cycle ", cycle, " already exists — use --advance=", cycle)
     quit(save = "no", status = 2L)
   }
-  # Sponsors: every raw string with no assignment, as one singleton block each,
-  # exactly the nightly's work list (it never touches sponsor_blocks.csv).
-  raw <- read_csv(file.path(DATA_DIR, "trial_sponsors_raw.csv"),
-                  show_col_types = FALSE, progress = FALSE)
-  asg <- assignments_read(file.path(SP_V2, "assignments.csv"))
-  todo <- raw |>
-    filter(!is.na(raw_sponsor), nzchar(trimws(raw_sponsor))) |>
-    count(raw_sponsor, name = "n_trials") |>
-    filter(!raw_sponsor %in% asg$raw_sponsor) |>
-    arrange(desc(n_trials))
+  todo <- new_sponsor_strings()
   message(sprintf("sponsor: %d new string(s)", nrow(todo)))
+  # Split: only strings with a separator, and never one S_split already answered.
+  done <- if (file.exists(sponsor_split_path(SP_V2)))
+    read_csv(sponsor_split_path(SP_V2), show_col_types = FALSE, progress = FALSE,
+             col_types = cols(.default = "c"))$raw_sponsor else character()
+  cand <- todo |> filter(sponsor_split_candidate(raw_sponsor), !raw_sponsor %in% done)
+  message(sprintf("sponsor: %d of them may name several sponsors", nrow(cand)))
+  write_csv(cand |> select(raw_sponsor), SP_SPLIT, na = "", eol = "\n")
+  if (nrow(cand)) {
+    run(sp_script("S_split.R"), paste0("--only=", SP_SPLIT), paste0("--hpc-export=", cycle, "-sp-split"))
+  }
+  # Assign: every new string as one singleton block each, exactly the nightly's
+  # work list (it never touches sponsor_blocks.csv).
   todo |>
     mutate(block_id = sprintf("hb_%05d", row_number()), block_size = 1L) |>
     select(raw_sponsor, block_id, n_trials, block_size) |>
@@ -222,7 +283,7 @@ if (!is.na(start)) {
   run(su_script("A_resolve.R"), "--incremental")
   run(su_script("B_assign.R"), paste0("--hpc-export=", cycle, "-su-assign"))
 
-  state_write("assign", exported(paste0(cycle, c("-sp-assign", "-su-assign"))))
+  state_write("assign", exported(paste0(cycle, c("-sp-split", "-sp-assign", "-su-assign"))))
   quit(save = "no", status = 0L)
 }
 
@@ -237,10 +298,25 @@ jobs <- unlist(s$jobs)
 
 if (identical(s$stage, "assign")) {
   assert_complete(jobs)
-  if (paste0(cycle, "-sp-assign") %in% jobs) {
-    guarded(SP_V2, "raw_sponsor",
-            run(sp_script("C_assign.R"), paste0("--hpc-import=", cycle, "-sp-assign")))
+  if (paste0(cycle, "-sp-split") %in% jobs) {
+    run(sp_script("S_split.R"), paste0("--hpc-import=", cycle, "-sp-split"))
   }
+  sp <- sponsor_split_read(sponsor_split_path(SP_V2))
+  split_now <- if (is.null(sp)) character() else sp$raw_sponsor
+  guarded(SP_V2, "raw_sponsor", {
+    if (paste0(cycle, "-sp-assign") %in% jobs) {
+      run(sp_script("C_assign.R"), paste0("--hpc-import=", cycle, "-sp-assign"))
+    }
+    # A string split this cycle is not one organisation: drop the whole-string
+    # assignment C_assign just made (it was not there before this stage, so the
+    # safety check does not see it as an existing assignment).
+    asg <- assignments_read(file.path(SP_V2, "assignments.csv"))
+    drop <- asg$raw_sponsor %in% split_now & !asg$decided_by %in% "human"
+    if (any(drop)) {
+      message(sprintf("split strings: %d whole-string assignment(s) dropped", sum(drop)))
+      assignments_write(asg[!drop, , drop = FALSE], file.path(SP_V2, "assignments.csv"))
+    }
+  })
   if (paste0(cycle, "-su-assign") %in% jobs) {
     guarded(SU_V2, "raw_substance",
             run(su_script("B_assign.R"), paste0("--hpc-import=", cycle, "-su-assign")))
@@ -249,11 +325,13 @@ if (identical(s$stage, "assign")) {
 
   # What abstained is computed from the registry, not read from C_abstained.csv:
   # C_assign does not rewrite that file when it has nothing to ask, so it can be
-  # stale exactly when every new string lacked candidates.
+  # stale exactly when every new string lacked candidates. Split strings are not
+  # minted whole.
   blocks <- if (file.exists(SP_BLOCKS)) read_csv(SP_BLOCKS, show_col_types = FALSE, progress = FALSE) else NULL
   if (!is.null(blocks) && nrow(blocks)) {
     asg <- assignments_read(file.path(SP_V2, "assignments.csv"))
-    ab <- blocks |> filter(!raw_sponsor %in% asg$raw_sponsor) |> select(raw_sponsor)
+    ab <- blocks |> filter(!raw_sponsor %in% asg$raw_sponsor, !raw_sponsor %in% split_now) |>
+      select(raw_sponsor)
     write_csv(ab, SP_ABSTAIN, na = "", eol = "\n")
     if (nrow(ab)) {
       run(sp_script("B_mint.R"), "--singletons", paste0("--blocks=", SP_BLOCKS),
@@ -276,26 +354,32 @@ if (identical(s$stage, "assign")) {
   quit(save = "no", status = 0L)
 }
 
+# ── Mint imported: adjudication and native names go in ONE submission ─────────
+# The undisputed new entities are materialised now and asked for their native
+# name; the disputed strings are asked to B2 in the same submission and
+# materialised after it. Their entities get native names from existing names
+# at once, and the model's answer in next week's ask (native_scope()).
+
 if (identical(s$stage, "mint")) {
   assert_complete(jobs)
+  disputed <- character()
   if (paste0(cycle, "-sp-mint") %in% jobs) {
-    guarded(SP_V2, "raw_sponsor", {
-      run(sp_script("B_mint.R"), paste0("--hpc-import=", cycle, "-sp-mint"))
-      # Materialise THIS cycle's strings only, as the nightly does — a full
-      # re-materialisation would rewrite decided_at_utc on every assignment row.
-      mint <- llm_cache_read(file.path(SP_V2, "B_mint_clusters.csv"))
-      ab   <- read_csv(SP_ABSTAIN, show_col_types = FALSE, progress = FALSE)
-      fresh <- mint |>
-        filter(raw_sponsor %in% ab$raw_sponsor, !is.na(canonical),
-               model_id == LLM_HPC_MODEL_ID)
-      if (nrow(fresh)) {
-        reg <- registry_read(file.path(SP_V2, "registry.csv"))
-        fresh <- sponsor_rejoin_canonicals(fresh, reg)
-        built <- registry_from_clusters(fresh, reg, assignments_read(file.path(SP_V2, "assignments.csv")))
-        registry_write(built$registry, file.path(SP_V2, "registry.csv"))
-        assignments_write(built$assignments, file.path(SP_V2, "assignments.csv"))
-      }
-    })
+    guarded(SP_V2, "raw_sponsor", run(sp_script("B_mint.R"), paste0("--hpc-import=", cycle, "-sp-mint")))
+    ab <- read_csv(SP_ABSTAIN, show_col_types = FALSE, progress = FALSE)$raw_sponsor
+    votes_path <- file.path(SP_V2, "B_mint_votes.csv")
+    if (file.exists(votes_path)) {
+      d <- sponsor_disputed(read_csv(file.path(SP_V2, "B_mint_clusters.csv"), show_col_types = FALSE,
+                                     progress = FALSE, col_types = cols(.default = "c")),
+                            read_csv(votes_path, show_col_types = FALSE, progress = FALSE,
+                                     col_types = cols(.default = "c")))
+      disputed <- intersect(d$raw_sponsor, ab)
+    }
+    message(sprintf("sponsor mint: %d string(s), %d disputed", length(ab), length(disputed)))
+    guarded(SP_V2, "raw_sponsor", materialise_mint(setdiff(ab, disputed)))
+    if (length(disputed)) {
+      run(sp_script("B2_adjudicate.R"), paste0("--only=", SP_ABSTAIN), paste0("--blocks=", SP_BLOCKS),
+          paste0("--hpc-export=", cycle, "-sp-adj"))
+    }
   }
   su_mint <- intersect(paste0(cycle, c("-su-mint", "-su-mint1", "-su-mintvax", "-su-mintvax1")), jobs)
   if (length(su_mint)) {
@@ -305,26 +389,36 @@ if (identical(s$stage, "mint")) {
     })
   }
   # New mints come in English ('University of X'). Rename from names that
-  # already exist for the entity, then ask the model about the rest.
-  # Only the entities behind THIS cycle's strings (SP_BLOCKS): existing,
-  # reviewed entities are never renamed or asked about unattended.
+  # already exist for the entity, then ask the model about the rest. Only the
+  # entities behind this and last cycle's strings: existing, reviewed entities
+  # are never renamed or asked about unattended.
   if (file.exists(SP_BLOCKS)) {
-    only <- paste0("--only-strings=", SP_BLOCKS)
+    only <- paste0("--only-strings=", native_scope())
     guarded(SP_V2, "raw_sponsor", run(sp_script("D_native_names.R"), "--apply", "--no-merge", only))
     run(sp_script("D_native_names.R"), "--ask", only, paste0("--hpc-export=", cycle, "-sp-native"))
   }
-  state_write("native", exported(paste0(cycle, "-sp-native")))
+  writeLines(disputed, file.path(SP_V2, sprintf("hpc_%s_disputed.txt", cycle)))
+  state_write("adjudicate", exported(paste0(cycle, c("-sp-adj", "-sp-native"))))
   quit(save = "no", status = 0L)
 }
 
-if (identical(s$stage, "native")) {
+if (identical(s$stage, "adjudicate")) {
   assert_complete(jobs)
-  if (paste0(cycle, "-sp-native") %in% jobs) {
-    guarded(SP_V2, "raw_sponsor", {
+  dis_path <- file.path(SP_V2, sprintf("hpc_%s_disputed.txt", cycle))
+  disputed <- if (file.exists(dis_path)) readLines(dis_path) else character()
+  guarded(SP_V2, "raw_sponsor", {
+    if (paste0(cycle, "-sp-adj") %in% jobs) {
+      run(sp_script("B2_adjudicate.R"), paste0("--hpc-import=", cycle, "-sp-adj"))
+    }
+    materialise_mint(disputed)
+    if (paste0(cycle, "-sp-native") %in% jobs) {
       run(sp_script("D_native_names.R"), "--ask", paste0("--hpc-import=", cycle, "-sp-native"))
-      run(sp_script("D_native_names.R"), "--apply", "--no-merge", paste0("--only-strings=", SP_BLOCKS))
-    })
-  }
+    }
+    if (file.exists(SP_BLOCKS)) {
+      run(sp_script("D_native_names.R"), "--apply", "--no-merge",
+          paste0("--only-strings=", file.path(SP_V2, sprintf("hpc_%s_native_scope.csv", cycle))))
+    }
+  })
   state_write("done", character())
   message("cycle ", cycle, " done. The nightly's E_emit turns these into labels.")
   quit(save = "no", status = 0L)

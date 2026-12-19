@@ -45,6 +45,8 @@ for n_req, line in enumerate(open(os.path.join(job_dir, "requests.jsonl"))):
             elif kind.endswith("_assign"):
                 # every other string abstains, so the mint stage has work
                 pick = 0 if int(req["custom_id"][:2], 16) % 2 else 1
+                if "sponsor" in kind:   # sponsors all abstain: the mint, B2 and native stages get work
+                    pick = 0
                 ans = {"chosen_index": pick, "confidence": 0.9, "reason": "fake"}
             elif kind.endswith("_mint"):
                 m = members(user)
@@ -56,12 +58,20 @@ for n_req, line in enumerate(open(os.path.join(job_dir, "requests.jsonl"))):
                     canon = SYNONYMS[n_req % len(SYNONYMS)]
                 if r == 4:
                     canon = canon.upper() + " GmbH" if "sponsor" in kind else canon.upper()
+                if "sponsor" in kind and n_req == 0 and r >= 3:
+                    # the first sponsor request is a 2-2 tie: disputed, so B2 has work
+                    canon = "Zebra Different Organisation Number Two"
                 key = "substance_type" if "substance" in kind else "entity_type"
                 cl = {"canonical": canon, "member_indices": list(range(1, len(m) + 1)),
                       key: "unknown", "confidence": 0.9, "reason": "fake"}
                 if "substance" in kind:
                     cl["ref_index"] = 0
                 ans = {"clusters": [cl]}
+            elif kind.endswith("_split"):
+                # split on ' / ' (verbatim pieces), else the whole string
+                s = re.search(r"Sponsor string:\n(.*)", user).group(1)
+                parts = [p.strip() for p in re.split(r"\s+/\s+", s) if p.strip()]
+                ans = {"parts": parts if len(parts) > 1 else [s], "confidence": 0.9, "reason": "fake"}
             elif kind.endswith("_native"):
                 # a 'native name': 'University' -> 'Universiteit', else an echo
                 en = re.search(r"English name: (.*)", user).group(1)

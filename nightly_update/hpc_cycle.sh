@@ -8,8 +8,9 @@
 #   stage submitted, job done   -> fetch, hpc_cycle.R --advance (in Docker), push, qsub
 #   stage submitted, running    -> nothing (checked again next night)
 #
-# so a cycle needs about four nights: start, assign->mint, mint->native,
-# native->done (a stage with nothing to run is passed the same night). The
+# so a cycle needs about three nights: start (split + assign), assign->mint,
+# mint->adjudicate (+ native names), adjudicate->done (a stage with nothing
+# to run is passed the same night). The
 # nightly's own E_emit turns the result into labels the same night it lands.
 #
 # The split of responsibilities is the security boundary:

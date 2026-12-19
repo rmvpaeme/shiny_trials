@@ -37,6 +37,8 @@
 #   Rscript .../B2_adjudicate.R --hpc-import=<tag>
 #   then: Rscript .../C_assign.R --materialise             # applies the decisions
 #   --blocks=<csv> as in B_mint (trial counts per string; optional here)
+#   --only=<csv with raw_sponsor>: only disputes among these strings (the HPC
+#   cycle: this cycle's mint, never older disputes)
 #
 # Output: $SPONSOR_V2_DIR/B2_adjudicate.csv, one row per disputed string asked:
 #   cache_key, mint_cache_key, block_id, raw_sponsor, mint_canonical,
@@ -174,6 +176,12 @@ if (!is.na(hpc$import)) {
   votes <- read_csv(VOTES_PATH, show_col_types = FALSE, progress = FALSE,
                     col_types = cols(.default = "c"))
   disputed <- sponsor_disputed(clusters, votes)
+  only_path <- arg_value("--only")
+  if (!is.na(only_path)) {
+    keep <- read_csv(only_path, show_col_types = FALSE, col_types = cols(.default = "c"))
+    if (!"raw_sponsor" %in% names(keep)) stop("--only file needs a raw_sponsor column", call. = FALSE)
+    disputed <- disputed |> filter(raw_sponsor %in% keep$raw_sponsor)
+  }
   message(sprintf("disputed mint strings: %d", nrow(disputed)))
   if (!nrow(disputed)) { message("Nothing to adjudicate."); quit(save = "no", status = 0L) }
 

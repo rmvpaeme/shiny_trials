@@ -1,6 +1,6 @@
 #!/bin/bash
 # End-to-end check of the HPC backend on a COPY of the live state:
-# weekly cycle (start -> assign -> mint -> native -> done) and both D_consolidate passes,
+# weekly cycle (start -> assign+split -> mint -> adjudicate+native -> done) and both D_consolidate passes,
 # with simulated answers instead of the HPC, then E_emit for both domains.
 #
 #   tests/with_scratch_v2.sh tests/llm_hpc_roundtrip.sh
@@ -40,6 +40,14 @@ sp <- Sys.getenv("SPONSOR_V2_DIR"); su <- Sys.getenv("SUBSTANCE_V2_DIR")
 raw <- read_csv(file.path(d, "trial_sponsors_raw.csv"), show_col_types = FALSE, col_types = cols(.default = "c"))
 a <- read_csv(file.path(sp, "assignments.csv"), show_col_types = FALSE)
 new <- head(setdiff(unique(na.omit(raw$raw_sponsor)), a$raw_sponsor), n)
+# plus one joint string ('A / B') so the split stage has work
+spl <- file.path(sp, "S_split.csv")
+asked <- if (file.exists(spl)) read_csv(spl, show_col_types = FALSE)$raw_sponsor else character()
+joint <- setdiff(grep("^[^/]{4,} / [^/]{4,}$", unique(na.omit(raw$raw_sponsor)), value = TRUE),
+                 c(a$raw_sponsor, asked))
+stopifnot(length(joint) > 0L)
+new <- unique(c(new, joint[[1]]))
+writeLines(joint[[1]], file.path(Sys.getenv("SCRATCH_ROOT"), "joint_sponsor.txt"))
 write_csv(raw |> filter(raw_sponsor %in% c(a$raw_sponsor, new)), file.path(d, "trial_sponsors_raw.csv"))
 rs <- read_csv(file.path(d, "trial_substances_raw.csv"), show_col_types = FALSE, col_types = cols(.default = "c"))
 sa <- read_csv(file.path(su, "assignments.csv"), show_col_types = FALSE)
@@ -58,19 +66,35 @@ writeLines(newsub, file.path(Sys.getenv("SCRATCH_ROOT"), "new_substances.txt"))
 cat(length(new), "sponsor and", length(newsub), "substance strings to resolve\n")
 EOF
 
-say "cycle: start (exports stage assign)"
+stage_is() { grep -q "\"stage\": \"$1\"" "$LLM_HPC_DIR/cycles/t1.json" || { echo "expected stage $1"; cat "$LLM_HPC_DIR/cycles/t1.json"; exit 1; }; }
+has_job() { grep -qx "t1-$1" "$LLM_HPC_DIR/cycles/t1.jobs" || { echo "stage lists no t1-$1 job"; exit 1; }; }
+say "cycle: start (exports stage assign: split + assign in one submission)"
 Rscript helper_scripts/llm_norm/hpc_cycle.R --start=t1
+stage_is assign; has_job sp-split; has_job sp-assign
 fake_stage t1
-say "cycle: advance (imports assign, exports mint)"
+say "cycle: advance (imports split + assign, exports mint)"
 Rscript helper_scripts/llm_norm/hpc_cycle.R --advance=t1
+stage_is mint
 fake_stage t1
-say "cycle: advance (imports mint, materialises, exports native names)"
+say "cycle: advance (imports mint, materialises the undisputed, exports adjudication + native names)"
 Rscript helper_scripts/llm_norm/hpc_cycle.R --advance=t1
-grep -q '"stage": "native"' "$LLM_HPC_DIR/cycles/t1.json"
+stage_is adjudicate; has_job sp-adj; has_job sp-native
 fake_stage t1
-say "cycle: advance (imports native names, renames)"
+say "cycle: advance (imports adjudication + native names, materialises the disputed, renames)"
 Rscript helper_scripts/llm_norm/hpc_cycle.R --advance=t1
-grep -q '"stage": "done"' "$LLM_HPC_DIR/cycles/t1.json"
+stage_is done
+Rscript --vanilla -e 'sp <- Sys.getenv("SPONSOR_V2_DIR"); root <- Sys.getenv("SCRATCH_ROOT")
+  joint <- readLines(file.path(root, "joint_sponsor.txt"))
+  a <- read.csv(file.path(sp, "assignments.csv"))
+  if (joint %in% a$raw_sponsor) stop("the joint string kept its whole-string assignment: ", joint)
+  ab <- read.csv(file.path(sp, "hpc_t1_abstained.csv"))
+  if (joint %in% ab$raw_sponsor) stop("the joint string was minted whole: ", joint)
+  adj <- read.csv(file.path(sp, "B2_adjudicate.csv"))
+  n_adj <- sum(adj$batch_id == "hpc:t1-sp-adj")
+  if (!n_adj) stop("no adjudication from this cycle")
+  dis <- readLines(file.path(sp, "hpc_t1_disputed.txt"))
+  if (!all(dis %in% a$raw_sponsor)) stop("a disputed string was not materialised after adjudication")
+  cat("split: whole string dropped (", joint, "); adjudicated:", n_adj, "string(s), all materialised\n")'
 [ -s "$LLM_HPC_DIR/cycles/t1.jobs" ] && { echo "done stage lists jobs"; exit 1; }
 Rscript --vanilla -e 'r <- read.csv(file.path(Sys.getenv("SPONSOR_V2_DIR"), "registry.csv"))
   live <- r[is.na(r$merged_into) | r$merged_into == "", ]
@@ -138,13 +162,20 @@ for (f in c("trial_sponsor_labels.csv", "trial_substance_labels.csv")) {
   check(paste(f, "header unchanged"), identical(new, sub(",raw_sponsor_full$", "", old)))
 }
 
-new_sp <- readLines(file.path(s, "new_sponsors.txt"))
+# The joint string is split, so it is not assigned whole; its unseen parts are
+# new strings for the next cycle (the nightly's 1_export applies the split).
+joint <- readLines(file.path(s, "joint_sponsor.txt"))
+new_sp <- setdiff(readLines(file.path(s, "new_sponsors.txt")), joint)
 a <- rd(file.path(sp, "assignments.csv"))
-check(sprintf("all %d new sponsor strings are assigned", length(new_sp)),
+check(sprintf("all %d new (unsplit) sponsor strings are assigned", length(new_sp)),
       all(new_sp %in% a$raw_sponsor[!is.na(a$entity_id)]))
+check("the split string is not assigned whole", !joint %in% a$raw_sponsor)
 q <- a |> filter(raw_sponsor %in% new_sp)
-check("their confidence reflects 4/5 agreement (<= 0.8 x model confidence)",
-      all(as.numeric(q$confidence) <= 0.9 * 4 / 5 + 1e-9))
+adj <- grepl("^\\[adjudicated\\]", q$reason)
+check("minted confidence reflects 4/5 agreement (<= 0.8 x model confidence)",
+      all(as.numeric(q$confidence[!adj]) <= 0.9 * 4 / 5 + 1e-9))
+check("an adjudicated string's confidence is the agreement only (3 of 4 answered = 0.75)",
+      any(adj) && all(abs(as.numeric(q$confidence[adj]) - 0.75) < 1e-9))
 new_su <- readLines(file.path(s, "new_substances.txt"))
 sa <- rd(file.path(su, "assignments.csv"))
 check(sprintf("all %d new substance strings are assigned", length(new_su)),
