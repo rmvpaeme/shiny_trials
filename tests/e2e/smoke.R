@@ -5,7 +5,7 @@
 #   tests/with_scratch_app.sh Rscript tests/e2e/smoke.R
 #   RECORD_FILTER_FIXTURES=1 tests/with_scratch_app.sh Rscript tests/e2e/smoke.R
 #
-# Why. app.R is about to be split into modules. testServer-based tests
+# Why. The app is split into modules (one per tab, in R/). testServer-based tests
 # (tests/app_*_equivalence.R) compare outputs, but they never run the page's
 # JavaScript: the ?f= URL rewrite, the KPI/question-card/preset click handlers
 # in the header, file upload, download hrefs, conditionalPanel conditions and

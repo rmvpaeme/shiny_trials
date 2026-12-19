@@ -107,7 +107,7 @@ if (freeze_baseline) {
   file.copy(OUT_PATH, BASE_PATH, overwrite = TRUE)
   message("froze regression baseline -> ", basename(BASE_PATH))
   message("  from ", OUT_PATH)
-  message("  Make sure that file is the OLD pipeline's output, not v2's.")
+  message("  Make sure that file is a labels run you have checked: later diffs measure against it.")
 }
 
 baseline <- if (file.exists(BASELINE)) {
@@ -115,11 +115,11 @@ baseline <- if (file.exists(BASELINE)) {
 } else NULL
 if (is.null(baseline)) {
   message("No baseline at ", BASELINE, ".")
-  message("  Regenerate the old pipeline's labels and freeze them:")
-  message("    cp data/trial_sponsor_labels.csv /tmp/v2_labels.csv")
-  message("    Rscript LEGACY/sponsor_norm_pipeline/3_build_sponsor_labels.R")
-  message("    mv data/trial_sponsor_labels.csv ", basename(BASE_PATH))
-  message("    cp /tmp/v2_labels.csv data/trial_sponsor_labels.csv")
+  message("  The v1 label scripts that made the original baseline are retired to LEGACY/ (gitignored).")
+  message("  Freeze a checked labels file instead: with it at data/trial_sponsor_labels.csv, run")
+  message("    Rscript .../E_emit.R --freeze-baseline")
+  message("  which copies it to ", basename(BASE_PATH), " before the run overwrites it,")
+  message("  or compare against a file kept elsewhere with --baseline=path.")
 }
 
 # ── Resolve ───────────────────────────────────────────────────────────────────
@@ -266,9 +266,9 @@ if (!is.null(baseline) && all(c("_id", "sponsor_clean") %in% names(baseline))) {
   # somebody fixes the baseline.
   if (assert_clean) {
     cat("--assert-no-regressions: cannot assert without a baseline.\n")
-    cat("  Create one from the OLD pipeline's output:\n")
-    cat("    Rscript LEGACY/sponsor_norm_pipeline/3_build_sponsor_labels.R\n")
+    cat("  Freeze one from a checked data/trial_sponsor_labels.csv (the v1 scripts are retired):\n")
     cat("    Rscript .../E_emit.R --freeze-baseline\n")
+    cat("  or pass a kept copy with --baseline=path.\n")
     quit(save = "no", status = 2L)
   }
 }

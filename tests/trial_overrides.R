@@ -1,7 +1,10 @@
 # Per-trial overrides are applied, typed correctly, and REFUSED where they
 # would collide with the registries.
 #
-#   CACHE_PATH=<a current cache> DB_PATH=<its db> Rscript tests/trial_overrides.R
+#   tests/with_scratch_app.sh Rscript tests/trial_overrides.R
+#
+# It sources app.R, so run it only through that wrapper (it sets CACHE_PATH and
+# DB_PATH to scratch copies); a bare Rscript run can rebuild the real cache.
 #
 # Writes only to a temp directory; TRIAL_OVERRIDES_PATH is pointed at it and the
 # real data/trial_overrides.csv is never read or written.

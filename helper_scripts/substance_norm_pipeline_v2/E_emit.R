@@ -101,7 +101,7 @@ if (freeze_baseline) {
   }
   file.copy(OUT_PATH, BASE_PATH)
   message("froze regression baseline -> ", basename(BASE_PATH))
-  message("  from ", OUT_PATH, " — make sure that is the OLD pipeline's output.")
+  message("  from ", OUT_PATH, " — make sure that is a labels run you have checked: later diffs measure against it.")
 }
 
 baseline <- if (file.exists(BASELINE)) {
@@ -109,9 +109,10 @@ baseline <- if (file.exists(BASELINE)) {
 } else NULL
 if (is.null(baseline)) {
   message("No baseline at ", BASELINE, ".")
-  message("  Regenerate v1's labels and freeze them:")
-  message("    Rscript helper_scripts/substance_norm_pipeline/3_build_substance_labels.R")
+  message("  The v1 label scripts that made the original baseline are retired to LEGACY/ (gitignored).")
+  message("  Freeze a checked labels file instead: with it at data/trial_substance_labels.csv, run")
   message("    Rscript .../E_emit.R --freeze-baseline")
+  message("  or compare against a file kept elsewhere with --baseline=path.")
 }
 
 # ── Resolve ───────────────────────────────────────────────────────────────────

@@ -160,10 +160,10 @@ prepare_trial_data <- function(db_path = DB_PATH, collection = DB_COLLECTION) {
   
   # ── DB cleanup: remove records with invalid IDs before any processing ────────
   # These DELETEs stay: ctrdata::dbFindIdsUniqueTrials() fails on UUID,
-  # meta-info and -3RD records (see helper_scripts/clean_db.R), and the nightly
-  # has no separate cleanup step. What used to be lost with them is which
-  # EudraCT trials have third-country (non-EEA) sites, so record the -3RD IDs
-  # first. The file accumulates: a -3RD record deleted tonight is not
+  # meta-info and -3RD records, and the nightly has no separate cleanup step
+  # (the old standalone cleanup script is retired). What used to be lost with
+  # them is which EudraCT trials have third-country (non-EEA) sites, so record
+  # the -3RD IDs first. The file accumulates: a -3RD record deleted tonight is not
   # re-downloaded until the trial changes, so the union is the only full list.
   raw_con <- DBI::dbConnect(RSQLite::SQLite(), db_path)
   third_ids <- DBI::dbGetQuery(raw_con,
@@ -1108,7 +1108,8 @@ prepare_trial_data <- function(db_path = DB_PATH, collection = DB_COLLECTION) {
 
   # ── Substance labels for product_search dropdown ─────────────────────────────
   # Preferred: read pre-built trial_substance_labels.csv (written by
-  # 3_build_substance_labels.R during cache rebuild — no runtime normalisation cost).
+  # helper_scripts/substance_norm_pipeline_v2/E_emit.R during cache rebuild — no
+  # runtime normalisation cost).
   # Fallback: compute inline if the file is absent (first run / dev environment).
   substance_label_path <- file.path(dirname(db_path), "trial_substance_labels.csv")
   if (file.exists(substance_label_path)) {
@@ -1123,7 +1124,7 @@ prepare_trial_data <- function(db_path = DB_PATH, collection = DB_COLLECTION) {
                       sum(!is.na(result$substance_label)), nrow(result)))
     }, error = function(e) message("Could not load substance labels: ", e$message))
   } else {
-    message("trial_substance_labels.csv not found — run 3_build_substance_labels.R after cache rebuild.")
+    message("trial_substance_labels.csv not found — run helper_scripts/substance_norm_pipeline_v2/1_export_trial_substances.R then E_emit.R after cache rebuild.")
     tryCatch({
       sub_labels <- result %>%
         filter(!is.na(DIMP_inn_name), nchar(str_trim(DIMP_inn_name)) > 0) %>%

@@ -28,24 +28,8 @@ rscript_bin <- function() {
   if (file.exists(bin)) bin else "Rscript"
 }
 
-run_pipeline <- function(export_script, build_script, label, extra_args = character()) {
-  if (!file.exists(export_script) || !file.exists(build_script)) {
-    warning(label, " scripts not found — skipping")
-    return(invisible(FALSE))
-  }
-  status <- system2(rscript_bin(), export_script)
-  if (!identical(status, 0L)) {
-    warning(basename(export_script), " exited with status ", status)
-    return(invisible(FALSE))
-  }
-  status <- system2(rscript_bin(), c(build_script, extra_args))
-  if (!identical(status, 0L)) warning(basename(build_script), " exited with status ", status)
-  invisible(identical(status, 0L))
-}
-
-# run_pipeline() swallows failures into warnings, which is right for the
-# substance pipeline but useless when the caller has to branch. run_step()
-# returns the status.
+# run_step() runs one pipeline script and returns its exit status (127 when
+# the script is missing) instead of raising, so the caller can branch on it.
 run_step <- function(script, args = character(), label = basename(script)) {
   if (!file.exists(script)) {
     message("SKIP  ", label, " — not found at ", script)

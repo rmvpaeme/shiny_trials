@@ -6,10 +6,11 @@
 #                   strain names, isolates and ratios: rejoin_slash_names())
 #
 # One row per trial-substance pair (after splitting multi-substance strings).
-# This is the input to 3_build_substance_labels.R.
+# This is the input to the later passes (A_resolve.R) and to E_emit.R, which
+# writes data/trial_substance_labels.csv.
 #
 # Usage:
-#   Rscript helper_scripts/substance_norm_pipeline/1_export_trial_substances.R
+#   Rscript helper_scripts/substance_norm_pipeline_v2/1_export_trial_substances.R
 #
 # Environment:
 #   CACHE_PATH  override for cache file (default: trials_cache.rds)

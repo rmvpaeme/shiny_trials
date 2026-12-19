@@ -6,7 +6,8 @@
 #   is_commercial — trial-level commercial sponsor flag, when available
 #
 # One row per trial (trials have one primary sponsor).
-# This is the input to 3_build_sponsor_labels.R.
+# This is the input to the later passes (A_block.R, S_split.R,
+# N_nightly_resolve.R) and to E_emit.R, which writes data/trial_sponsor_labels.csv.
 #
 # Usage:
 #   Rscript helper_scripts/sponsor_norm_pipeline/1_export_trial_sponsors.R

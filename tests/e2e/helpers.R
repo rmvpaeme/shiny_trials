@@ -3,10 +3,11 @@
 # Sourced, not run. Starts the dashboard in a background R process on a free
 # local port, attaches a headless Chrome to it through shinytest2, and offers
 # small DOM helpers that find elements by tab name, visible text, CSS class or
-# id SUFFIX ([id$='plot_phase']). The app is about to be split into modules;
-# an output called `plot_phase` today will be `phase-plot_phase` tomorrow, and
-# a suffix selector finds both. The sidebar filters and `tabs` stay in the root
-# server (backward-compatibility contract), so those are addressed by id.
+# id SUFFIX ([id$='plot_phase']). The app is split into one module per tab, so
+# an output called `plot_phase` in the module is `phase-plot_phase` in the page,
+# and a suffix selector finds it either way. The sidebar filters and `tabs`
+# stay in the root server (backward-compatibility contract), so those are
+# addressed by id.
 #
 # Exit codes follow the repo convention: the caller exits 2 ("cannot
 # measure") when e2e_preflight() returns a reason.

@@ -3679,7 +3679,7 @@
       "checksum": "56a3db314fff1202a3dedebebec71142"
     },
     "R/data_prep.R": {
-      "checksum": "a121689dc29f1e96580e225f462e0689"
+      "checksum": "5c4c3d7586c4ac477225f32622cdfeba"
     },
     "R/cache.R": {
       "checksum": "ef8e9b53d4f1da4b99685775bc8636c2"
@@ -3758,9 +3758,6 @@
     },
     "rmarkdown/comparison_report.Rmd": {
       "checksum": "e5860d3d2dd807401670b07b110b733c"
-    },
-    "pediatric_trials_cache.rds": {
-      "checksum": "676733e9e0b2f937393301d2fefe233a"
     },
     "rmarkdown/preprocessing.Rmd": {
       "checksum": "1f480812e2ec5c4f17a0817187bdf15f"
