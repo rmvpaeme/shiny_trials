@@ -268,7 +268,7 @@ stringr and lubridate and loads only the data layer, then runs
 │   ├── llm_norm/            Shared model layer, HPC backend, consensus -> README
 │   ├── sponsor_norm_pipeline/      1_export, A_block ... E_emit, nightly -> README
 │   ├── substance_norm_pipeline_v2/ 1_export, A_resolve ... E_emit, nightly -> README
-│   ├── update_pip_decisions.R, create_local_test_db.R, clean_db.R
+│   ├── update_pip_decisions.R, create_local_test_db.R
 ├── nightly_update/          Nightly deploy and the weekly HPC cycle  -> README
 ├── rmarkdown/               Report templates and the preprocessing audit
 ├── tests/                   See below; e2e/ holds the browser tests
