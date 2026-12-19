@@ -790,3 +790,24 @@ synonym_audit <- function(reg, asg, alias_path = NULL, inn_path = NULL, ri = NUL
 
 SYNONYM_DETERMINISTIC <- c("canonical", "alias", "alias_identity", "ladder", "salt", "inn",
                            "punct", "combo")
+
+# ── B_assign: a match needs every run to agree ───────────────────────────────
+# Measured on rb-su-assign (2026-12-19), against the Claude reference: matches
+# with 3/5 or 4/5 runs agreeing were wrong about half the time (Holoxan ->
+# Cefotaxime, Albyl-E -> Diclofenac, erotinib -> Icotinib), because the model
+# picks a nearby candidate when the right one is not on the slate. 5/5 matches
+# were wrong about 6% of the time, close to Claude. A match below `min_agree`
+# runs becomes an abstention, so the string goes to C_mint, which sees the same
+# registry names and can still choose one. Only matches are demoted:
+# abstentions and not-a-substance answers keep the normal consensus rule.
+# `res` is a consensus_choice() result.
+assign_require_agreement <- function(res, min_agree) {
+  if (is.null(res) || !isTRUE(res$ok)) return(res)
+  i <- suppressWarnings(as.integer(res$value$chosen_index))
+  if (length(i) != 1L || is.na(i) || i <= 0L) return(res)
+  if (isTRUE(res$agreement >= min_agree)) return(res)
+  res$value$reason <- sprintf("[below %d agreeing runs: candidate %d abstained] %s",
+                              min_agree, i, res$value$reason %||% "")
+  res$value$chosen_index <- 0L
+  res
+}

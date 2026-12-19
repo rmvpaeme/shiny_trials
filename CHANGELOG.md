@@ -447,6 +447,14 @@ publish.
   (a chelator) does not.
 - **An echoed "[N trials]" is stripped from minted names** before the vote (13 of
   3,020 pilot votes carried the prompt's annotation).
+- **A B_assign match needs all 5 runs to agree** (`--min-agreement`, default
+  all runs). On `rb-su-assign` (9,200 requests), matches with 3/5 or 4/5 runs
+  agreeing differed from the Claude reference 70% of the time and were mostly
+  wrong (Holoxan → Cefotaxime, Albyl-E → Diclofenac): the model picks a nearby
+  candidate when the right one is not on the slate. 5/5 matches were wrong
+  about 6% of the time. A weaker match is now an abstention and goes to
+  C_mint, which sees the same registry names. 709 of 3,834 matches moved;
+  abstentions and not-a-substance answers keep the normal consensus rule.
 - **Merges never cross a serotype, subtype or derivative (pilot 2026-12-18).**
   Of 50 merges the model proposed, 5 were wrong: H5N1 / H5N8 / H9N2
   haemagglutinin into the generic influenza A antigen, bimatoprost grenod into

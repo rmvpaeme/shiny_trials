@@ -382,6 +382,22 @@ check(is.na(apply_refs(one(1:2), cr, mem)$clusters[[1]]$canonical) &&
         apply_refs(one(2L), cr, mem)$clusters[[1]]$canonical == pn &&
         apply_refs(one(1:2), cr)$clusters[[1]]$canonical == pn,
       "C_mint drops a combination name for a cluster holding a one-component string")
+cat("\n== B_assign import: a match needs every run ==\n")
+it <- tibble(cands = list(tibble(label = c("A", "B", "C"))))
+ans <- function(ix) lapply(ix, function(i) list(chosen_index = i, confidence = 0.9, reason = "r"))
+r5 <- assign_require_agreement(consensus_choice(ans(c(2, 2, 2, 2, 2)), it, lo = -1L), 5L)
+r4 <- assign_require_agreement(consensus_choice(ans(c(2, 2, 2, 2, 1)), it, lo = -1L), 5L)
+r3 <- assign_require_agreement(consensus_choice(ans(c(2, 2, 2, 1, 3)), it, lo = -1L), 5L)
+rn <- assign_require_agreement(consensus_choice(ans(c(-1, -1, -1, -1, 2)), it, lo = -1L), 5L)
+ra <- assign_require_agreement(consensus_choice(ans(c(0, 0, 0, 2, 2)), it, lo = -1L), 5L)
+r4b <- assign_require_agreement(consensus_choice(ans(c(2, 2, 2, 2, 1)), it, lo = -1L), 4L)
+check(r5$value$chosen_index == 2L, "5/5 match kept")
+check(r4$value$chosen_index == 0L && r3$value$chosen_index == 0L &&
+        grepl("^\\[below 5 agreeing runs: candidate 2 abstained\\] \\[4/5\\]", r4$value$reason),
+      "4/5 and 3/5 matches become abstentions, the reason keeps the vote")
+check(rn$value$chosen_index == -1L && ra$value$chosen_index == 0L,
+      "not-a-substance and abstain answers keep the normal consensus rule")
+check(r4b$value$chosen_index == 2L, "--min-agreement=4 keeps a 4/5 match")
 unlink(tmp, recursive = TRUE)
 cat(sprintf("\n%s (%d failure%s)\n", if (!length(failures)) "ALL CHECKS PASSED" else "CHECKS FAILED",
             length(failures), if (length(failures) == 1L) "" else "s"))

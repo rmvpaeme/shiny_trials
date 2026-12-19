@@ -36,7 +36,7 @@
 #
 # HPC (Qwen, 5 runs + consensus; see helper_scripts/llm_norm/hpc.R)
 #   Rscript .../B_assign.R --hpc-export=<tag> [--limit=N]
-#   Rscript .../B_assign.R --hpc-import=<tag>
+#   Rscript .../B_assign.R --hpc-import=<tag> [--min-agreement=N]   # default: all runs
 
 suppressPackageStartupMessages({
   library(dplyr); library(readr); library(tibble); library(purrr); library(jsonlite)
@@ -81,6 +81,9 @@ limit      <- suppressWarnings(as.integer(arg_value("--limit")))
 poll_batch <- arg_value("--poll")
 round_no   <- suppressWarnings(as.integer(arg_value("--round", "1")))
 hpc <- llm_hpc_flags(args)
+# HPC import: runs that must agree before a match is kept (assign_require_agreement
+# in substance_common.R). Default: all of them.
+min_agree  <- suppressWarnings(as.integer(arg_value("--min-agreement", as.character(LLM_HPC_RUNS))))
 
 if (!dry_run && !do_sync && !do_batch && !cands_only && !rebuild_lists &&
     is.na(poll_batch) && !hpc$any) {
@@ -556,8 +559,11 @@ if (!is.na(hpc$export)) {
 }
 if (!is.na(hpc$import)) {
   rows <- llm_hpc_import(job,
-                         consensus = function(a, it) consensus_choice(a, it, lo = -1L),
+                         consensus = function(a, it) assign_require_agreement(
+                           consensus_choice(a, it, lo = -1L), min_agree),
                          parse = function(o, it, bid) parse_choice(o, it, bid))
+  demoted <- sum(grepl("^\\[below [0-9]+ agreeing runs", rows$reason))
+  message(sprintf("  %d match(es) below %d agreeing runs -> abstained", demoted, min_agree))
   if (nrow(rows)) save_rows(rows)
   quit(save = "no", status = 0L)
 }

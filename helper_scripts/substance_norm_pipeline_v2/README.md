@@ -95,6 +95,7 @@ Rscript $U/D_consolidate.R --rollup
 
 # model passes on the HPC (export -> hpcllm submit -> hpcllm fetch -> import)
 Rscript $U/B_assign.R --hpc-export=<tag>     ;  Rscript $U/B_assign.R --hpc-import=<tag>
+#   a match needs all runs to agree (--min-agreement=N); a weaker one abstains
 Rscript $U/B_assign.R --rebuild-lists
 Rscript $U/C_mint.R --no-vaccines --hpc-export=<tag>   ;  Rscript $U/C_mint.R --hpc-import=<tag>
 Rscript $U/C_mint.R --no-vaccines --singletons --hpc-export=<tag2>   # and import
