@@ -386,7 +386,12 @@ registry_apply_merges <- function(reg, assignments, merges, model_id = NA_charac
 # old row is merged into it. The old name keeps resolving, through the chain.
 # renames: entity_id (live), canonical (new name), note. Human-decided
 # entities are refused; a new name already live on ANOTHER entity is a merge
-# question, not a rename, and is refused too.
+# question, not a rename, and is refused too. "Already live" ignores accents,
+# case, spaces and punctuation (name_accent_key): 'Universita degli Studi di
+# Torino' next to 'Università degli Studi di Torino' is one organisation twice.
+name_accent_key <- function(x) {
+  tolower(gsub("[^A-Za-z0-9]", "", stringi::stri_trans_general(dplyr::coalesce(x, ""), "Latin-ASCII")))
+}
 registry_rename <- function(reg, assignments, renames) {
   out <- list(registry = reg, assignments = assignments, renamed = 0L,
               refused = dplyr::mutate(renames[0, , drop = FALSE], why = character()))
@@ -401,7 +406,8 @@ registry_rename <- function(reg, assignments, renames) {
       else if (identical(reg$canonical[[row]], nm)) "same name"
       else NA_character_
     same <- which(reg$canonical %in% nm)
-    if (is.na(why) && length(same) && any(resolve_entity(reg, reg$entity_id[same]) != e))
+    near <- which(name_accent_key(reg$canonical) == name_accent_key(nm))
+    if (is.na(why) && length(near) && any(resolve_entity(reg, reg$entity_id[near]) != e))
       why <- "name belongs to another entity"
     if (!is.na(why)) { refused[[length(refused) + 1L]] <- dplyr::mutate(renames[i, ], why = why); next }
     if (length(same)) {

@@ -74,6 +74,22 @@ check(nrow(out) == 5L && identical(out$`_id`, c("t1", "t1", "t2", "t3", "t3")),
       "split trials get one row per part, in trial order")
 check(identical(out$raw_sponsor[1:2], c("University of Edinburgh", "NHS Lothian")) &&
         all(out$raw_sponsor_full[1:2] == raw), "parts in string order, original kept")
+check(identical(split_part_generic(c("Hospital", " University Hospital", "Hôpital", "NHS Lothian",
+                                     "Karolinska Institutet", "")),
+                c(TRUE, TRUE, TRUE, FALSE, FALSE, FALSE)),
+      "generic parts: only generic words (accents folded); an empty part is not 'generic'")
+write_csv(tibble(
+  cache_key = c("g1", "g2"), raw_sponsor = c("Karolinska Institutet/ Hospital", "Hospital / University Hospital"),
+  n_parts = 2L, parts = c("Karolinska Institutet || Hospital", "Hospital || University Hospital"),
+  prompt_version = "sponsor-split-v1", decided_at_utc = "2026-12-02T00:00:00Z"), file.path(tmp, "S_split.csv"))
+sp <- sponsor_split_read(file.path(tmp, "S_split.csv"))
+check(identical(sp$parts[[1]], "Karolinska Institutet"),
+      "a generic part is dropped: the string maps to the one organisation it names")
+check(identical(sp$parts[[2]], c("Hospital", "University Hospital")),
+      "all parts generic: the split is left as it was")
+g <- sponsor_split_apply(tibble(`_id` = "t9", raw_sponsor = "Karolinska Institutet/ Hospital"), sp)
+check(nrow(g) == 1L && g$raw_sponsor == "Karolinska Institutet" &&
+        g$raw_sponsor_full == "Karolinska Institutet/ Hospital", "one row, no 'missing' sponsor row")
 
 # ── app functions (app.R and the R/ files it loads) ──────────────────────────
 cat("app.R and R/\n")

@@ -283,7 +283,7 @@ message(sprintf("renamed %d; refused %d", out$renamed, nrow(out$refused)))
 # English entity is merged into the native one.
 dup <- out$refused |> filter(why == "name belongs to another entity")
 live2 <- registry_live(out$registry)
-dup <- dup |> mutate(winner_id = live2$entity_id[match(canonical, live2$canonical)]) |>
+dup <- dup |> mutate(winner_id = live2$entity_id[match(name_accent_key(canonical), name_accent_key(live2$canonical))]) |>
   filter(!is.na(winner_id), winner_id != entity_id)
 if (nrow(dup) && no_merge) {
   message(sprintf("--no-merge: %d English entit%s whose native name is live on another entity, left for a person:",

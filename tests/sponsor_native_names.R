@@ -90,6 +90,15 @@ check("a name live on another entity is refused (that is a merge)", "name belong
 check("a repeated rename of the same entity is refused, not applied twice", "not a live entity" %in% out$refused$why)
 check("renamed count", out$renamed == 2L)
 
+acc <- registry_empty() |> bind_rows(tibble(
+  entity_id = c("ent_000001", "ent_000002"), canonical = c("Universita degli Studi di Torino", "University of Turin"),
+  entity_type = "university", decided_by = "model", confidence = 1, merged_into = NA_character_))
+o2 <- registry_rename(acc, assignments_empty(), tibble(entity_id = "ent_000002", canonical = "Università degli Studi di Torino"))
+check("a name live on another entity without its accents is that entity (no accent duplicate)",
+      o2$renamed == 0L && identical(o2$refused$why, "name belongs to another entity"))
+check("name_accent_key ignores accents, case, hyphens and spaces",
+      name_accent_key("Fraunhofer-Gesellschaft") == name_accent_key("fraunhofer gesellschaft") &&
+      name_accent_key("Všeobecná") == name_accent_key("Vseobecna"))
 none <- registry_rename(reg, asg, tibble(entity_id = character(), canonical = character()))
 check("no renames: refused still has a why column", "why" %in% names(none$refused) && !nrow(none$refused))
 
