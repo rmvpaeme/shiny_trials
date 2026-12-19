@@ -10,9 +10,12 @@
 #                    (sponsor C_assign, substance B_assign), pick-from-list
 #   stage "mint"     only what abstained is given a canonical of its own
 #                    (sponsor B_mint singletons, substance C_mint)
+#   stage "native"   sponsor entities still named in English are renamed to
+#                    their native name (D_native_names: first from names that
+#                    already exist for them, then the model is asked)
 #   stage "done"     clusters materialised; E_emit runs in the nightly as usual
 #
-# Each stage is one HPC round trip, so a cycle takes two. It is driven by
+# Each stage is one HPC round trip, so a cycle takes up to three. It is driven by
 # nightly_update/hpc_cycle.sh on the server HOST, which owns everything that
 # touches the network (rsync, ssh, qsub). This script runs in the container and
 # never needs credentials: it only reads and writes files under LLM_HPC_DIR and
@@ -20,6 +23,8 @@
 #
 # Like the nightly it never runs D_consolidate. A wrong merge is the most
 # expensive error the pipeline can make; merges stay a reviewed, manual step.
+# For the same reason D_native_names runs with --no-merge: a native name that is
+# already live on another entity is listed in the log, not merged.
 #
 # Usage (inside the container)
 #   Rscript .../hpc_cycle.R --start=<cycle>     exports stage "assign"
@@ -297,6 +302,27 @@ if (identical(s$stage, "mint")) {
     guarded(SU_V2, "raw_substance", {
       for (t in su_mint) run(su_script("C_mint.R"), paste0("--hpc-import=", t))
       run(su_script("C_mint.R"), "--materialise")
+    })
+  }
+  # New mints come in English ('University of X'). Rename from names that
+  # already exist for the entity, then ask the model about the rest.
+  # Only the entities behind THIS cycle's strings (SP_BLOCKS): existing,
+  # reviewed entities are never renamed or asked about unattended.
+  if (file.exists(SP_BLOCKS)) {
+    only <- paste0("--only-strings=", SP_BLOCKS)
+    guarded(SP_V2, "raw_sponsor", run(sp_script("D_native_names.R"), "--apply", "--no-merge", only))
+    run(sp_script("D_native_names.R"), "--ask", only, paste0("--hpc-export=", cycle, "-sp-native"))
+  }
+  state_write("native", exported(paste0(cycle, "-sp-native")))
+  quit(save = "no", status = 0L)
+}
+
+if (identical(s$stage, "native")) {
+  assert_complete(jobs)
+  if (paste0(cycle, "-sp-native") %in% jobs) {
+    guarded(SP_V2, "raw_sponsor", {
+      run(sp_script("D_native_names.R"), "--ask", paste0("--hpc-import=", cycle, "-sp-native"))
+      run(sp_script("D_native_names.R"), "--apply", "--no-merge", paste0("--only-strings=", SP_BLOCKS))
     })
   }
   state_write("done", character())

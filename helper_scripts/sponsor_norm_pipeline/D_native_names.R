@@ -19,6 +19,12 @@
 #
 #   Rscript .../D_native_names.R [--names-from=<labels.csv>]          # dry run: writes the table
 #   Rscript .../D_native_names.R [--names-from=<labels.csv>] --apply  # renames
+#   ... --apply --no-merge   renames only; an English entity whose native name is
+#       live on another entity is listed, not merged (the HPC cycle: merges stay
+#       a reviewed, manual step)
+#   ... --only-strings=<csv with raw_sponsor>   only the entities those strings
+#       are assigned to (the HPC cycle: this cycle's new strings, so existing,
+#       reviewed entities are never renamed or asked about unattended)
 #   Rscript .../D_native_names.R [--names-from=...] --ask --hpc-export=<tag>
 #       asks the model about the entities still without a native name (not in
 #       an English-speaking country); then --hpc-import=<tag> writes
@@ -33,7 +39,14 @@
 # main EUCTR country. Entities without a candidate are left for a person.
 
 suppressPackageStartupMessages({ library(dplyr); library(readr); library(stringr); library(purrr) })
-pp <- function(...) file.path(getwd(), ...)
+# Paths from the script's own location, so it runs from any working directory
+# (the HPC cycle calls it inside the container).
+script_path <- local({
+  a <- commandArgs(FALSE); hit <- a[grepl("^--file=", a)]
+  if (length(hit)) normalizePath(sub("^--file=", "", hit[[1L]]), mustWork = TRUE) else NA_character_
+})
+project_root <- if (!is.na(script_path)) normalizePath(file.path(dirname(script_path), "..", "..")) else getwd()
+pp <- function(...) file.path(project_root, ...)
 source(pp("helper_scripts", "llm_norm", "client.R"))
 source(pp("helper_scripts", "llm_norm", "registry.R"))
 source(pp("helper_scripts", "llm_norm", "hpc.R"))
@@ -47,7 +60,9 @@ arg_value <- function(flag, default = NA_character_) {
 }
 do_apply <- "--apply" %in% args
 do_ask <- "--ask" %in% args
+no_merge <- "--no-merge" %in% args
 names_from <- arg_value("--names-from")
+only_strings <- arg_value("--only-strings")
 hpc <- llm_hpc_flags(args)
 if (hpc$any && !do_ask) stop("--hpc-export / --hpc-import go with --ask.", call. = FALSE)
 if (do_ask && do_apply) stop("--ask and --apply are separate steps.", call. = FALSE)
@@ -158,6 +173,9 @@ ask_native <- function(res) {
   quit(save = "no", status = 0L)
 }
 
+# The import needs only the job and the model cache.
+if (do_ask && !is.na(hpc$import)) ask_native(NULL)
+
 reg <- registry_read(REG_PATH); asg <- assignments_read(ASG_PATH)
 live <- registry_live(reg)
 a <- asg |> select(raw_sponsor, entity_id)
@@ -177,7 +195,16 @@ todo <- live |>
   select(entity_id, canonical, entity_type) |>
   left_join(n_tr, by = "entity_id") |> left_join(main_cc, by = "entity_id") |>
   mutate(trials = coalesce(trials, 0L))
+if (!is.na(only_strings)) {
+  if (!file.exists(only_strings)) stop("--only-strings: no file ", only_strings, call. = FALSE)
+  os <- read_csv(only_strings, show_col_types = FALSE, col_types = cols(.default = "c"))
+  ents <- unique(resolve_entity(reg, asg$entity_id[asg$raw_sponsor %in% os$raw_sponsor]))
+  todo <- todo |> filter(entity_id %in% ents)
+  message(sprintf("--only-strings: %d string(s) -> %d entit(ies) considered",
+                  nrow(os), length(ents)))
+}
 message(sprintf("live non-industry entities with an English name: %d", nrow(todo)))
+if (!nrow(todo)) { message("Nothing to rename or ask."); quit(save = "no", status = 0L) }
 
 # Candidate pool.
 term <- tibble(entity_id = resolve_entity(reg, reg$entity_id), name = reg$canonical)
@@ -258,7 +285,12 @@ dup <- out$refused |> filter(why == "name belongs to another entity")
 live2 <- registry_live(out$registry)
 dup <- dup |> mutate(winner_id = live2$entity_id[match(canonical, live2$canonical)]) |>
   filter(!is.na(winner_id), winner_id != entity_id)
-if (nrow(dup)) {
+if (nrow(dup) && no_merge) {
+  message(sprintf("--no-merge: %d English entit%s whose native name is live on another entity, left for a person:",
+                  nrow(dup), if (nrow(dup) == 1L) "y" else "ies"))
+  for (i in seq_len(nrow(dup)))
+    message(sprintf("  %s ?<- %s", dup$canonical[[i]], reg$canonical[match(dup$entity_id[[i]], reg$entity_id)]))
+} else if (nrow(dup)) {
   mg <- registry_apply_merges(out$registry, out$assignments,
                               dup |> transmute(loser_id = entity_id, winner_id,
                                                reason = "native name of the same organisation (D_native_names)"))

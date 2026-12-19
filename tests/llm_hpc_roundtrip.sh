@@ -1,6 +1,6 @@
 #!/bin/bash
 # End-to-end check of the HPC backend on a COPY of the live state:
-# weekly cycle (start -> assign -> mint -> done) and both D_consolidate passes,
+# weekly cycle (start -> assign -> mint -> native -> done) and both D_consolidate passes,
 # with simulated answers instead of the HPC, then E_emit for both domains.
 #
 #   tests/with_scratch_v2.sh tests/llm_hpc_roundtrip.sh
@@ -64,9 +64,22 @@ fake_stage t1
 say "cycle: advance (imports assign, exports mint)"
 Rscript helper_scripts/llm_norm/hpc_cycle.R --advance=t1
 fake_stage t1
-say "cycle: advance (imports mint, materialises)"
+say "cycle: advance (imports mint, materialises, exports native names)"
+Rscript helper_scripts/llm_norm/hpc_cycle.R --advance=t1
+grep -q '"stage": "native"' "$LLM_HPC_DIR/cycles/t1.json"
+fake_stage t1
+say "cycle: advance (imports native names, renames)"
 Rscript helper_scripts/llm_norm/hpc_cycle.R --advance=t1
 grep -q '"stage": "done"' "$LLM_HPC_DIR/cycles/t1.json"
+[ -s "$LLM_HPC_DIR/cycles/t1.jobs" ] && { echo "done stage lists jobs"; exit 1; }
+Rscript --vanilla -e 'r <- read.csv(file.path(Sys.getenv("SPONSOR_V2_DIR"), "registry.csv"))
+  live <- r[is.na(r$merged_into) | r$merged_into == "", ]
+  n <- sum(grepl("^Fake Universiteit of ", live$canonical))
+  left <- sum(grepl("^Fake University of ", live$canonical))
+  cat("native stage:", n, "renamed,", left, "still English\n")
+  if (!n) { print(read.csv(file.path(Sys.getenv("SPONSOR_V2_DIR"), "D_native_model.csv")))
+            print(read.csv(file.path(Sys.getenv("SPONSOR_V2_DIR"), "D_native_names.csv")))
+            stop("the native stage renamed nothing") }'
 
 say "D_consolidate round trips (3 groups each)"
 Rscript helper_scripts/sponsor_norm_pipeline/D_consolidate.R --hpc-export=d-sp --limit=3

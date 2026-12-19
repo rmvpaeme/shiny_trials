@@ -49,6 +49,9 @@ for n_req, line in enumerate(open(os.path.join(job_dir, "requests.jsonl"))):
             elif kind.endswith("_mint"):
                 m = members(user)
                 canon = "Fake " + (m[0] if m else "x")[:40]
+                if "sponsor" in kind:   # English-looking, so the native stage has work
+                    # no punctuation: native_pick refuses a name with , ; ( ) /
+                    canon = "Fake University of " + re.sub(r"[,;()/]", " ", (m[0] if m else "x")[:30]).strip()
                 if ADVERSARIAL and "substance" in kind:
                     canon = SYNONYMS[n_req % len(SYNONYMS)]
                 if r == 4:
@@ -59,6 +62,10 @@ for n_req, line in enumerate(open(os.path.join(job_dir, "requests.jsonl"))):
                 if "substance" in kind:
                     cl["ref_index"] = 0
                 ans = {"clusters": [cl]}
+            elif kind.endswith("_native"):
+                # a 'native name': 'University' -> 'Universiteit', else an echo
+                en = re.search(r"English name: (.*)", user).group(1)
+                ans = {"native_name": en.replace("University", "Universiteit"), "confidence": 0.9}
             elif kind.endswith("_translate"):
                 ans = {"english_name": re.search(r"Organisation: (.*)", user).group(1), "confidence": 0.9}
             else:  # consolidate: merge the first two, leave the rest alone
