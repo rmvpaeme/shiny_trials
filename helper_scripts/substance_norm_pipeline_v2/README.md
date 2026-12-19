@@ -79,7 +79,8 @@ alias, so a minted "Rifampin" still snaps.
 | `$SUBSTANCE_V2_DIR/registry_aliases.csv` | ChEMBL/EPAR aliases per entity (retrieval index) |
 | `$SUBSTANCE_V2_DIR/chembl_cache.csv`, `epar_cache.csv` | reference INPUTS, committed so the pipeline runs offline |
 | `$SUBSTANCE_V2_DIR/E_review_queue.csv` | **read by the curation app** |
-| `B_assign_decisions.csv`, `C_mint_clusters.csv`, `D_consolidate_merges.csv`, `D_salt_rollups.csv` | decision caches |
+| `B_assign_decisions.csv`, `C_mint_clusters.csv`, `D_consolidate_merges.csv` | decision caches |
+| `D_salt_rollups.csv` | salt/ester rollup proposals written by `D_consolidate.R --rollup`, for a person to review; nothing reads it back (`--rollup --apply` recomputes the proposals), so it is not a decision cache |
 
 ## Running it
 

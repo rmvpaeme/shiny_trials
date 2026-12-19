@@ -243,6 +243,7 @@ superuser, which can read every password hash and disable the audit trail.
 app.R              shell: auth gate, four tabs, snapshot + pool at startup
 export.R           THE WRITER. Postgres -> registries + trial_overrides.csv
 deploy.R           allowlisted deploy to Posit
+apply_app_role.R   creates/rotates the least-privilege app role over DBI
 R/field_spec.R  ★  the recoded-field catalogue — SHARED with ../app.R
 R/github.R         snapshot fetch: resolve by SHA, atomic swap, degraded mode
 R/store.R          the decision store; every write parameterised
@@ -250,8 +251,10 @@ R/auth.R           login, roles, idle expiry
 R/sample.R         stratified draw and assignment
 R/norm_review.R    tab 2      R/trials.R  tab 1
 R/stats.R          tab 3      R/admin.R   tab 4
+R/util.R           APP_VERSION, snapshot banner and other helpers the modules share
 sql/schema.sql     tables, latest-wins views, disagreement views
 sql/app_role.sql   least-privilege role for the deployed app
+sql/seed_admin.sql.example  template to seed the first admin (copy, fill, run, delete)
 ```
 
 ★ `field_spec.R` is sourced by **both** apps. It lives here because a Posit

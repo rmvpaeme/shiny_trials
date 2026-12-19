@@ -13,9 +13,11 @@ SOURCE_BRANCH="${SOURCE_BRANCH:-main}"
 DEPLOY_BRANCH="${DEPLOY_BRANCH:-deploy}"
 REMOTE="${REMOTE:-origin}"
 PUSH_TIMEOUT_SECONDS="${PUSH_TIMEOUT_SECONDS:-120}"
-# Force-added below: data/*labels*, data/*log* and the raw exports are gitignored
-# so they never reach main, but the deploy branch is how they reach Posit — the
-# app reads data/trial_sponsor_labels.csv at startup.
+# Force-added below: data/*labels* and data/*log* are gitignored so they never
+# reach main; the raw exports (data/trial_sponsors_raw.csv, trial_substances_raw.csv)
+# are tracked on main, and tonight's fresh copies are staged over them. The deploy
+# branch is how all of these reach Posit — the app reads
+# data/trial_sponsor_labels.csv at startup.
 #
 # The four config/ entries are the curation app's inputs. It runs on Posit with
 # a read-only filesystem and no database, so it fetches everything it displays

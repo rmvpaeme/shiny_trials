@@ -260,7 +260,6 @@ stringr and lubridate and loads only the data layer, then runs
 ├── CHANGELOG.md             Release history
 ├── config/
 │   ├── pip_decisions.csv
-│   ├── review_ledger/       Human curation decisions (display priority 1)
 │   ├── sponsor_norm_v2/     Sponsor registry, assignments, decision caches
 │   └── substance_norm_v2/   Substance registry, assignments, ChEMBL/EPAR caches
 ├── curation_app/            Reviewer app, separate deployment        -> README
@@ -291,7 +290,18 @@ tests/with_scratch_v2.sh Rscript tests/emit_human_unassign.R
 tests/with_scratch_v2.sh tests/llm_hpc_roundtrip.sh   # weekly HPC cycle end to end, simulated answers
 tests/nightly_scripts_agree.sh                  # the two nightly copies have not drifted
 tests/no_secrets.sh                             # run before every push
-Rscript tests/curation_round_trip.R             # and the other tests/curation_*.R
+Rscript tests/sponsor_joint_split.R             # joint sponsor strings split into two sponsor lines
+Rscript tests/sponsor_adjudicate.R              # disputed mint names: find, read, apply decisions
+Rscript tests/sponsor_native_names.R            # native sponsor names and registry renames
+Rscript tests/review_routing.R                  # sponsor mint review routing rule
+Rscript tests/merge_overrides.R                 # merge overrides read at D_consolidate --apply
+Rscript tests/substance_priority.R              # registry vocabulary beats model answers; snap ladder
+Rscript tests/substance_vaccines.R              # influenza strains and slash names kept whole; EPAR vaccines
+tests/with_scratch_v2.sh tests/substance_rebuild_roundtrip.sh   # substance full rebuild end to end, simulated answers
+tests/nightly_publish.sh                        # publish_live() in the deploy script copies the live registry
+Rscript tests/curation_deploy_scope.R           # curation modules find their constants when run as Posit runs them
+Rscript tests/field_spec_matches_cache.R        # curation_app/R/field_spec.R names columns the cache has
+# tests/curation_*.R: see curation_app/README.md (round trip via with_scratch_v2.sh)
 Rscript tests/app_deploy_scope.R                # R/ needs nothing app.R assigns; no Shiny in the data layer
 Rscript tests/manifest_lists_sources.R          # manifest.json lists every sourced file, current checksums
 Rscript tests/module_namespacing.R              # module ids go through ns(); CSS/JS selectors name real ids
@@ -302,6 +312,8 @@ tests/with_scratch_app.sh Rscript tests/app_load_equivalence.R      # startup lo
 tests/with_scratch_app.sh Rscript tests/app_outputs_equivalence.R   # every output vs the pinned baseline
 tests/with_scratch_app.sh Rscript tests/app_update_messages.R       # input update messages vs the pinned baseline
 tests/with_scratch_app.sh Rscript tests/e2e/smoke.R                 # browser: every tab, links, downloads, modal
+tests/with_scratch_app.sh Rscript tests/e2e/walkthrough.R           # browser: one screenshot per tab, to compare by eye
+tests/with_scratch_app.sh Rscript tests/trial_overrides.R           # per-trial overrides applied, collisions refused
 APP_REBUILD_EQUIV=1 tests/with_scratch_app.sh Rscript tests/app_rebuild_equivalence.R   # slow: cache rebuild vs baseline
 ```
 

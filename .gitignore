@@ -3,21 +3,16 @@ data/*log*
 data/*labels*
 
 .DS_Store
-data/.DS_Store
 trials_cache_local.rds
 trials_cache_small.rds
-trials_cache_full.rds
 
-manuscript/*
-./manuscript/*
-manuscript/session_notes.md
+manuscript/
 manuscript.md
 MANU.md
 CLAUDE.md
 claude.md
 AGENTS.md
 AGENTS/
-AGENTS/*
 
 # External review material — the repo is public, these are not.
 feedback/
@@ -66,11 +61,6 @@ curation_app/**/*.sqlite-*
 *_secrets*
 *.env
 .env.*
-
-# Superseded sponsor-normalisation scripts, kept on disk for reference.
-# Recoverable from git history if ever needed again.
-LEGACY/
-rmarkdown/preprocessing.html
 
 # Nightly sponsor resolution runtime state.
 #

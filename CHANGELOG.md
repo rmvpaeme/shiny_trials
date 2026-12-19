@@ -120,6 +120,25 @@ sourced uses a name assigned further down.
   `normalize_sponsor_name_legacy()`, and `library(stringdist)`, which had no
   call site in the dashboard. `stringdist` stays in `manifest.json` because
   `ctrdata` imports it.
+- **Retired files (repo cleanup, 2026-12-19).** Nothing live read any of
+  these; local copies are in the gitignored `LEGACY/2026-12-19/`, and each is
+  recoverable with `git show 2ceabf6:<path>`. The v1 sponsor matcher
+  (`helper_scripts/sponsor_norm_pipeline/normalise_sponsors.R`,
+  `derive_sponsor_canonical.R`), its config `config/sponsor_norm_pipeline/`,
+  and `tests/derivation/` (already broken: it sourced v1 substance scripts that
+  no longer exist). `helper_scripts/clean_db.R`: do not run it from history, it
+  deletes EUCTR `-3RD` rows without recording their ids, which
+  `prepare_trial_data()` now does safely on every rebuild (its fourth step,
+  deleting records without a `ctrname`, is retired with it). The unused map
+  geometry `data/world_countries.rds`, the old mint-cache copy
+  `config/sponsor_norm_v2/archive/B_mint_clusters_v1.csv` (every row is in the
+  live cache), and the two v1 gold fixtures
+  `tests/fixtures/{sponsor,substance}_normalisation_gold.csv`.
+  `trials_cache_small.rds` and `config/substance_norm_v2/N_nightly_runs.csv`
+  are no longer tracked (local files, now gitignored). `rebuild_cache.R` loses
+  its unused `run_pipeline()`, `manifest.json` no longer lists
+  `pediatric_trials_cache.rds` (a file that exists nowhere), and comments and
+  messages that named v1 scripts now name the current ones.
 
 ### How the code is organised
 

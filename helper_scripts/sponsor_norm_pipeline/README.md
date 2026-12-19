@@ -28,6 +28,7 @@ sponsors.
 | B2 | `B2_adjudicate.R` | yes (HPC) | Strings whose HPC mint name had fewer than 3 of 5 votes or a tie: the model **chooses** (thinking off, 5-run vote) among the names the runs proposed and the nearest names already in use, or 0 = keep the mint's answer → `$SPONSOR_V2_DIR/B2_adjudicate.csv`. Strings the runs named identically are one question. C_assign applies the decisions before building the registry |
 | C | `C_assign.R` | yes | Matches every remaining string to one of ≤10 retrieved registry entries, or 0 = none. Also materialises the mint cache into the registry (`--materialise`), after applying `B2_adjudicate.csv`. |
 | D | `D_consolidate.R` | yes | `--translate`: English name per high-impact entity (catches "UZ Gent" / "Ghent University Hospital"). Then partitions candidate duplicate groups; `--apply` writes the merges behind a mis-index guard. |
+| D2 | `D_native_names.R` | — / yes | Runs after `D_consolidate --apply`, before `E_emit`. Renames an entity to its native-language name ("Aarhus Universitetshospital", not "Aarhus University Hospital") only when that name already exists for it (other mint runs, merged rows, `--names-from` labels, or the model's answer from `--ask`, kept at 4/5 runs); `registry_rename()` merges the English row into the native one. Dry run writes `D_native_names.csv`; `--apply` renames; `D_native_overrides.csv` is a person's word. The weekly HPC cycle runs it only on the entities behind the cycle's new strings (`--only-strings=`): `--apply --no-merge` after the mint, `--ask` for those still without a native name, and `--apply --no-merge` again after the import |
 | E | `E_emit.R` | — | Per-trial labels, the review queue, the per-string log, and the regression gate |
 | N | `N_nightly_resolve.R` | — / yes | New strings only. Default: queue them for the weekly HPC cycle. |
 
@@ -54,10 +55,17 @@ outside the work tree, because the deploy runs `git reset --hard` every night.
 ## The display label: human curation first
 
 ```text
-1. human curation   config/review_ledger/review_decisions.csv, and decided_by = "human" rows
+1. human curation   decided_by = "human" rows, and config/review_ledger/review_decisions.csv if present
 2. pipeline label   data/trial_sponsor_labels.csv (sponsor_clean)
 3. raw sponsor      sponsor_name
 ```
+
+`config/review_ledger/review_decisions.csv` is an optional legacy input: the
+retired v1 reviewer app wrote it, it is not in the repo, and the dashboard
+(`read_human_sponsor_decisions()` in `R/labels.R`, path `REVIEW_LEDGER_PATH`)
+and the preprocessing report still read it when it exists. The latest row per
+raw string wins. Current curation decisions reach the pipeline as
+`decided_by = "human"` rows through the curation app's export.
 
 Human rows are never overwritten by a re-run, a human entity is never merged
 away, and `route_for_review()` leaves decided strings out of the queue. A
