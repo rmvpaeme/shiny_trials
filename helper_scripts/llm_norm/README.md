@@ -255,6 +255,8 @@ Rscript $S/D_consolidate.R --hpc-export=sp-merge            # read the merges, t
 Rscript $S/D_consolidate.R --apply                         # D_merge_overrides.csv: a person's veto / accept
 Rscript $S/D_native_names.R --names-from=$REF/data/trial_sponsor_labels.csv          # dry run, read D_native_names.csv, then:
 Rscript $S/D_native_names.R --names-from=$REF/data/trial_sponsor_labels.csv --apply  # native names (user decision 2026-12-18)
+Rscript $S/D_native_names.R --names-from=$REF/data/trial_sponsor_labels.csv --ask --hpc-export=sp-native  # the rest: model names them
+# ... --ask --hpc-import=sp-native, then the dry run and --apply again (model answers at >= 4/5 runs)
 Rscript $S/E_emit.R --diff-only --baseline=$REF/data/trial_sponsor_labels.csv   # vs the reference, not main's baseline
 ```
 

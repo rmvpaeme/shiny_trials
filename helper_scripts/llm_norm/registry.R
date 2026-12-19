@@ -389,7 +389,7 @@ registry_apply_merges <- function(reg, assignments, merges, model_id = NA_charac
 # question, not a rename, and is refused too.
 registry_rename <- function(reg, assignments, renames) {
   out <- list(registry = reg, assignments = assignments, renamed = 0L,
-              refused = renames[0, , drop = FALSE])
+              refused = dplyr::mutate(renames[0, , drop = FALSE], why = character()))
   if (!nrow(renames)) return(out)
   if (!"note" %in% names(renames)) renames$note <- NA_character_
   refused <- list()

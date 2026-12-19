@@ -49,6 +49,14 @@ check("a lower tier wins over more votes in a higher tier", identical(p$name, "L
 p <- native_pick("Odense University Hospital", cand(c("ODENSE UNIVERSITETSHOSPITAL", "Odense Universitetshospital, Afd. X")))
 check("ALL-CAPS and comma strings are not names", is.na(p$name))
 check("no candidates -> NA", is.na(native_pick("Herlev Hospital", cand(character()))$name))
+p <- native_pick("Netherlands Cancer Institute", cand("Nederlands Kanker Instituut", 5L, 3L))
+check("a model answer (tier 3) may translate descriptive words", identical(p$name, "Nederlands Kanker Instituut") && p$tier == 3)
+p <- native_pick("Netherlands Cancer Institute", cand("Nederlands Kanker Instituut", 5L, 1L))
+check("... a tier-1 candidate may not (every-word check)", is.na(p$name))
+p <- native_pick("University of Cologne", cand("Uniklinik Köln", 5L, 3L))
+check("a model answer still fails the kind check (university -> its hospital)", is.na(p$name))
+p <- native_pick("Bispebjerg Hospital", cand("Bispebjerg hospital", 5L, 3L))
+check("a model echo that differs only in case is not a rename", is.na(p$name))
 
 cat("== registry_rename\n")
 reg <- registry_empty() |> bind_rows(tibble(
@@ -81,6 +89,9 @@ check("a human-decided entity is refused", "human-decided" %in% out$refused$why)
 check("a name live on another entity is refused (that is a merge)", "name belongs to another entity" %in% out$refused$why)
 check("a repeated rename of the same entity is refused, not applied twice", "not a live entity" %in% out$refused$why)
 check("renamed count", out$renamed == 2L)
+
+none <- registry_rename(reg, asg, tibble(entity_id = character(), canonical = character()))
+check("no renames: refused still has a why column", "why" %in% names(none$refused) && !nrow(none$refused))
 
 cat("== idempotence: a later materialise of the English name lands on the native entity\n")
 clusters <- tibble(cache_key = "k", block_id = "b1", cluster_no = 1, canonical = "Odense University Hospital",

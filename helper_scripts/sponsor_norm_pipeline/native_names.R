@@ -101,17 +101,26 @@ names_share_place <- function(native, english) {
 
 # One canonical, its candidates (name, n, tier: lower tier wins). Returns the
 # chosen native name or NA, with the reason a candidate was dropped.
+# Tier 3 is the model's own answer to "what is the official native name"
+# (D_native_names --ask, kept only at 4/5 runs or better): it may translate a
+# descriptive word ('Netherlands Cancer Institute' -> 'Nederlands Kanker
+# Instituut'), so the native-wording and every-word checks do not apply to it;
+# the kind check and the branch check still do.
 native_pick <- function(canonical, cands) {
   none <- list(name = NA_character_, why = "no native candidate")
   if (!nrow(cands)) return(none)
   c1 <- cands[!is.na(cands$name) & nzchar(cands$name), , drop = FALSE]
-  c1 <- c1[name_is_native(c1$name) & !grepl("[,;()/]", c1$name) & c1$name != toupper(c1$name), , drop = FALSE]
+  model <- c1$tier >= 3L
+  c1 <- c1[(model | name_is_native(c1$name)) & !grepl("[,;()/]", c1$name) &
+             c1$name != toupper(c1$name) & sponsor_fold_key(c1$name) != sponsor_fold_key(canonical), ,
+           drop = FALSE]
+  model <- c1$tier >= 3L
   if (!nrow(c1)) return(none)
   en_f <- trimws(gsub(" +", " ", native_fold(canonical)))
   contains_en <- vapply(c1$name, function(n) grepl(en_f, trimws(gsub(" +", " ", native_fold(n))), fixed = TRUE),
                         logical(1))
   ok_kind <- name_kind(c1$name) == name_kind(canonical)
-  ok_place <- vapply(c1$name, names_share_place, logical(1), english = canonical)
+  ok_place <- model | vapply(c1$name, names_share_place, logical(1), english = canonical)
   c2 <- c1[ok_kind & ok_place & !contains_en, , drop = FALSE]
   if (!nrow(c2)) {
     return(list(name = NA_character_,
@@ -128,5 +137,5 @@ native_pick <- function(canonical, cands) {
   best <- agg$key[order(agg$tier, -agg$n)][[1L]]
   v <- c2[c2$key == best, , drop = FALSE]
   v <- v[order(-v$accent, -v$n), , drop = FALSE]
-  list(name = v$name[[1L]], why = NA_character_)
+  list(name = v$name[[1L]], why = NA_character_, tier = min(v$tier))
 }
