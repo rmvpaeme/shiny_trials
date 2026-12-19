@@ -596,7 +596,7 @@ identity_alias <- ref |>
 
 # The candidate ladder is v1's, unchanged, because it is the part that worked:
 # raw -> dose-stripped -> form-stripped -> first token. Every measurement in
-# PLANS/substance-normalisation-v2.md was taken with it.
+# PLANS/archive/substance-normalisation-v2.md was taken with it.
 cands <- map(strings$raw_substance, generate_candidates)
 hit_alias <- map_chr(cands, function(cc) {
   h <- cc[cc %in% names(alias_n)]

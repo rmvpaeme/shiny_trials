@@ -6,7 +6,7 @@
 # "Universitätsspital Basel" score near-identical — exactly the
 # University != University Hospital rule the pipeline is supposed to enforce.
 # The old matcher accepted at JW >= 0.92 and auto-collapsed at >= 0.985, and
-# PLANS/normalisation-llm-resolver.md records 87 live false positives from it.
+# PLANS/archive/normalisation-llm-resolver.md records 87 live false positives from it.
 #
 # Three channels replace it:
 #
@@ -25,7 +25,7 @@
 # "metotrexate" retrieves "methotrexate", "SODIO ASCORBATO" retrieves
 # "ascorbato de sodio". Enable with retrieve(extra_channels = TRUE).
 #
-# One correction to an earlier note: PLANS/normalisation-v2-handover.md §3.8
+# One correction to an earlier note: PLANS/archive/normalisation-v2-handover.md §3.8
 # records ch_ngram as returning NA scores. That was measured on the sponsor
 # corpus; over the substance index it returns 0 NA of 20 rows. The channel is
 # sound, it was simply not earning its cost for organisation names.

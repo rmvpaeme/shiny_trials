@@ -2,7 +2,7 @@
 #
 # The cleaning and candidate-ladder functions are ported UNCHANGED from v1's
 # normalise_substances.R. They are the part of the old pipeline that worked, and
-# every coverage number in PLANS/substance-normalisation-v2.md was measured with
+# every coverage number in PLANS/archive/substance-normalisation-v2.md was measured with
 # them. Do not "improve" them without re-measuring: 68.6% of trial-substance
 # pairs resolve through this ladder against ChEMBL alone.
 #
