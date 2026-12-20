@@ -1,5 +1,68 @@
 # Changelog
 
+## Unreleased — 2026-12-20 (UI revision, version stays v0.25.0-beta)
+
+A revision of every UI element of the dashboard, to make it consistent and to
+remove the layers of styling that had built up. The data, filters and numbers
+are unchanged.
+
+### For users
+
+- **One look across all tabs.** Every box has the same header colour (box
+  colours used to vary at random between blue, teal, orange and green without
+  meaning anything); plots have two standard heights (half and full width);
+  boxes in one row are equally tall; intro lines, empty states ("No ... for the
+  current filters."), axis titles ("Number of trials"), hover labels and
+  legends (below each chart) follow one pattern. The spinner uses the theme
+  colour.
+- **Colours.** The AdminLTE blue that was left in the filter chips, badges,
+  sidebar tabs, section headers and the single-country toggle is replaced by
+  the Nord palette. The About tab's status table now uses the same status
+  colours as the charts (Completed was blue there, yellow in every chart).
+- **Sidebar.** One "Compare paediatric vs adult" button (the Tools tab had a
+  second copy); the one-option Appearance picker is gone; filter groups have
+  a chevron instead of "(click to expand)"; the age group sits in the first
+  group, "Age, Search & Date", and counts in its badge; labels are sentence
+  case. Menu: "Phase Analytics" is now "Trial Phases", "PIP Analysis" is "PIP
+  Status", and every item has its own icon.
+- **Data Explorer** opens sorted by decision date, newest first, with a wide
+  Title column (the sort and the width pointed at the PIP and Transition
+  EudraCT columns).
+- **Top-N charts** (organ classes, conditions, substances, sponsors, first year
+  of a substance) grow with the number of bars shown, up to 50 (27 for organ
+  classes, the number of MedDRA classes); the slider is "Number shown" on
+  every tab.
+- **Smaller fixes.** Phase completion uses the phase colours; Geography says
+  it shows the top 30 countries; the PIP decision table says to pick a
+  compound instead of staying blank; the Overview has an Active Substances
+  card; the About tab lists the current filters and only the latest changelog
+  entry; trial lists drop an empty DataTables toolbar slot.
+
+### For maintainers
+
+- `APP_CSS` (`R/ui_assets.R`) is the one stylesheet. It replaces
+  `PRE_THEME_CSS`, `KPI_PRESET_CSS`, `FILTER_SIDEBAR_CSS`,
+  `LOADING_OVERLAY_CSS`, `generate_supplement_css()`, `SIDEBAR_SUBMENU_CSS`
+  and `NORD_LIGHT_SUPPLEMENT`; its colours are `--nord-*` custom properties
+  written from `THEMES[["Nord Light"]]`. The fresh theme and `APP_CSS` load
+  statically in `<head>`; `active_theme_ui()`, `output$active_theme`,
+  `input$theme_select`, the sidebar-pinning script and the `app-theme-ready`
+  event are removed.
+- New helpers in `R/ui_helpers.R`: `dash_box()`, `plot_out()`, `table_out()`,
+  `map_out()`, `download_btn()`, `section_header()`, `bar_height()`,
+  `alpha_col()`. `help_box()` takes `size`/`warn`; `empty_plotly()` uses theme
+  colours. `plt_layout_args()` gives every chart a horizontal legend below it
+  by default; `plt_layout()` sets `responsive = TRUE`.
+- `output$dl_comparison_report` is removed (the sidebar's
+  `dl_comparison_report_sidebar` stays). The Therapeutic Areas and Active
+  Substances charts are created in `renderUI` (`plot_organ_ui`,
+  `plot_term_ui`, `plot_top_substances_ui`, `plot_substance_debut_ui`).
+- `tests/module_namespacing.R` checks the new output wrappers' ids;
+  `tests/plt_layout.R` checks the default legend; the equivalence-test
+  baseline moves to the UI-revision commit.
+
+---
+
 ## v0.25.0-beta — 2026-12-17 (dashboard refactor)
 
 `app.R` was one file of about 7,500 lines (7,260 once dead code was removed).

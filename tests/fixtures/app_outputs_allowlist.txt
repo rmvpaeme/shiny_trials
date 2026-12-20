@@ -3,3 +3,94 @@
 # or to exist on one side only. One bare output id per line (no module prefix),
 # '#' starts a comment. An id listed here that turns out identical in every
 # fixture fails the test, so remove it once the change is in the baseline.
+
+# UI revision (2026-12-20): every output below changes only in presentation
+# (layout, legend, axis titles, hover text, colours, CSS classes instead of
+# inline styles, DT options); plot trace data and DT data are unchanged, apart
+# from table_explore's count column renamed "Trial Count" -> "Trials".
+# Removed: active_theme (static stylesheet), dl_comparison_report (duplicate
+# of dl_comparison_report_sidebar). New: the four *_ui wrappers that size the
+# Top-N charts.
+active_theme
+dl_comparison_report
+plot_organ_ui
+plot_term_ui
+plot_top_substances_ui
+plot_substance_debut_ui
+active_filters_row
+badge_search_date
+badge_trial
+country_compare_tab_ui
+explore_note
+explore_per_million_ui
+kpi_strip
+kpi_strip_compliance
+map_metric_ui
+map_table_ui
+map_trials_table
+mononational_btn_ui
+overview_footer
+pip_compound_decision_picker
+plot_cc_duration
+plot_cc_organ
+plot_cc_orphan
+plot_cc_participants
+plot_cc_phase
+plot_cc_pip
+plot_cc_results
+plot_cc_scope
+plot_cc_sponsor_type
+plot_cc_status
+plot_cc_year
+plot_compare_country
+plot_compare_duration
+plot_compare_organ
+plot_compare_orphan
+plot_compare_participants
+plot_compare_phase
+plot_compare_pip
+plot_compare_results
+plot_compare_scope
+plot_compare_status
+plot_compare_year
+plot_completion_cohort
+plot_completion_phase
+plot_completion_sponsor
+plot_country
+plot_country_cooccur
+plot_ctis_date_spread
+plot_decision_time
+plot_decision_time_sponsor
+plot_explore
+plot_general_trials_year
+plot_migration_signal
+plot_migration_timeline
+plot_organ
+plot_participants_hist
+plot_phase
+plot_phase_sponsor
+plot_phase_status
+plot_pip
+plot_pip_year
+plot_results_by_sponsor
+plot_results_compliance_overview
+plot_sponsor_bubble_area
+plot_sponsor_swimlane
+plot_substance_debut
+plot_substance_timeline
+plot_term
+plot_top_sponsors
+plot_top_sponsors_ui
+plot_top_substances
+plot_trial_duration
+recent_trials_table
+sponsor_compare_tab_ui
+sponsor_portfolio_ui
+stats_explore
+table_ctis_results_audit
+table_explore
+table_overdue
+table_pip_compound_complexity
+table_pip_compound_decisions
+table_results_posted
+trials_table

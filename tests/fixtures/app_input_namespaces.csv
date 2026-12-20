@@ -10,8 +10,12 @@
 input,module
 top_n_organ,therapeutic
 top_n_term,therapeutic
+plot_organ,therapeutic
+plot_term,therapeutic
 pip_compound_decision_token,pip
 sub_top_n,substances
+plot_top_substances,substances
+plot_substance_debut,substances
 map_metric,map
 eu_map_zoom,map
 eu_map_bounds,map

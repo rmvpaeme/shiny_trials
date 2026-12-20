@@ -3646,7 +3646,7 @@
   },
   "files": {
     "app.R": {
-      "checksum": "ed4c7915634987df2ca2b0154e58009c"
+      "checksum": "071442a70729e4a2219bfbd859e54541"
     },
     "curation_app/R/field_spec.R": {
       "checksum": "ec11c3abda9889cf64f467a381466619"
@@ -3688,70 +3688,70 @@
       "checksum": "8d1e819a4bf74654cdb91982dc6a1506"
     },
     "R/theme.R": {
-      "checksum": "c8d0980f8290da87c053e9b34a6612f7"
+      "checksum": "830092366a55ae152393b76f552c0aba"
     },
     "R/trial_modal.R": {
-      "checksum": "e54a7ef9c05007a8f8cb6acfeab5a5cb"
+      "checksum": "9af711ca7973f1f5b7e64d86dc2783da"
     },
     "R/ui_assets.R": {
-      "checksum": "8e9439f8d07a6f8ceca88d3872255254"
+      "checksum": "7eb6ea12b1f86e8d35b2fd9c8825a4cf"
     },
     "R/ui_helpers.R": {
-      "checksum": "985a4fcf2c9b30155733a04e4a292ddf"
+      "checksum": "15643a154b158cb19b5c13453d4d5c9e"
     },
     "R/filters.R": {
       "checksum": "d27bf5010b4bcc668df61e9edd436d61"
     },
     "R/sidebar.R": {
-      "checksum": "b9c5364d0557ad4a51298f8def86d59b"
+      "checksum": "157d90648fb4e3f001c2c3b469c34f6a"
     },
     "R/reports.R": {
-      "checksum": "39a3eff45fd51352921d0ddc06f97e96"
+      "checksum": "aebef7dff4ae5589f377e11c98f0c1e8"
     },
     "R/mod_about.R": {
-      "checksum": "a9ec1137ec280e5b52c7f450cca6e9c3"
+      "checksum": "5bc7fe67c4a78a540d81835e74e05197"
     },
     "R/mod_therapeutic.R": {
-      "checksum": "97494ecfa481e79b4b688f0e93c5ec28"
+      "checksum": "71d095b5c40f31e91234c16cf882ec39"
     },
     "R/mod_geography.R": {
-      "checksum": "5ed6cc90ed4ddb37998c2aac2bcd6f5f"
+      "checksum": "cb6e74b1e3c8946a8595c0572519b870"
     },
     "R/mod_phase.R": {
-      "checksum": "71f3c546b7ca8802c02742f3290c8d03"
+      "checksum": "de63fd6ece9eaa5cb88c943e7ebfa4cb"
     },
     "R/mod_pip.R": {
-      "checksum": "72f40d447944d95191d6ecd8ebb26778"
+      "checksum": "a116359d250a2a1a4d93f21eab6cf139"
     },
     "R/mod_substances.R": {
-      "checksum": "ef3c28f6a7f7d790d5d9f990d0e0bad0"
+      "checksum": "92c33cb348b44c513100d1cc9445bb93"
     },
     "R/mod_general_stats.R": {
-      "checksum": "046c0851d4ffef44eb730452d3b7a696"
+      "checksum": "7c447187a20ef6be985eff3ea35001ab"
     },
     "R/mod_migration.R": {
-      "checksum": "29a00e73b4e4690eebcfb0f1cc1a9eff"
+      "checksum": "dcec708aed9e0e3dbf78e457455b641f"
     },
     "R/mod_compliance.R": {
-      "checksum": "c7afddddfd89a920931a898a4064fe5d"
+      "checksum": "278605f1219c486e0443e3801bec6bca"
     },
     "R/mod_data_explorer.R": {
-      "checksum": "a2f87c6fe5b19d0bbd326951fdc66a79"
+      "checksum": "3490a01672543351885e3344424d1f65"
     },
     "R/mod_overview.R": {
-      "checksum": "ad36585437e4986578d79d4b5317b7d9"
+      "checksum": "c3d9328e15983624faf90f8010298411"
     },
     "R/mod_map.R": {
-      "checksum": "dd8d0282861de7a7af6517ab692af7de"
+      "checksum": "af4b6f3dc16b59c4eb1f11f29a75ca39"
     },
     "R/mod_chartbuilder.R": {
-      "checksum": "87c2041ec94f9d2b604c18b79070200a"
+      "checksum": "843b9d856c5c7194de70c4f2f08b9774"
     },
     "R/mod_sponsors.R": {
-      "checksum": "e753f6650f89eff37f29d314b932f3a1"
+      "checksum": "81a81fb4ea5a27f7853517ec6123dd7b"
     },
     "R/mod_compare.R": {
-      "checksum": "9981449391f2fae18853d3bc34815618"
+      "checksum": "40a56d297d7e915b1d7276f4ba87b0e4"
     },
     "config/population_by_year.csv": {
       "checksum": "317595a3c480d7a835bee9a5776fa92b"

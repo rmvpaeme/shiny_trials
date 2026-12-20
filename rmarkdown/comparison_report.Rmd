@@ -1,6 +1,6 @@
 ---
 title: "EU Paediatric Clinical Trials"
-subtitle: "Paediatric vs Adult Comparison Report · Dashboard v0.22.0"
+subtitle: "Paediatric vs Adult Comparison Report · Dashboard v0.25.0-beta"
 date: "`r format(Sys.Date(), '%B %d, %Y')`"
 output:
   pdf_document:

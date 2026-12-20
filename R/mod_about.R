@@ -52,14 +52,14 @@ about_ui <- function(id) {
                    icon("file-alt"), " Open preprocessing report")),
           h4(icon("history")," Changelog"),
           tags$ul(
-            tags$li(tags$b("v0.25.0-beta (2026-12-17):"),
+            tags$li(tags$b("v0.25.0-beta (2026-12-17, UI revision 2026-12-20):"),
               tags$ul(
                 tags$li("Sponsor-type charts show Industry, Non-commercial and Unknown; trials without a sponsor type are shown as Unknown instead of being left out."),
-                tags$li("Charts show their axis titles again, and the map legend shows value ranges."),
-                tags$li("Organ class, condition, country and phase filters match the selected values exactly: values with brackets now find their trials, and 'Ireland' no longer includes 'Northern Ireland'."),
-                tags$li("Shared links and saved filter files restore long sponsor or product selections and the date range correctly; the PDF report renders again."),
-                tags$li("A free-text search that is not a valid pattern is searched as plain text instead of emptying the dashboard."),
-                tags$li("The dashboard code was reorganised into modules; apart from these fixes it behaves as before.")
+                tags$li("Organ class, condition, country and phase filters match the selected values exactly, and shared links and saved filter files restore every selection."),
+                tags$li("Every tab looks the same: one box style, two plot heights, the same empty messages, axis titles and legends, and the Nord colours throughout."),
+                tags$li("The sidebar has one comparison-report button, sentence-case labels, and the age group in its first filter group. Phase Analytics is now Trial Phases, PIP Analysis is PIP Status."),
+                tags$li("The Data Explorer opens sorted by decision date with a wide Title column; Top-N charts grow with the number of bars shown."),
+                tags$li("The About tab's status table uses the same colours as the charts.")
               ))
           ),
           p(tags$a(href="https://github.com/rmvpaeme/shiny_trials/blob/main/CHANGELOG.md",

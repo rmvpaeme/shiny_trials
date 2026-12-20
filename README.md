@@ -50,8 +50,8 @@ downloadable reports.
 | Data Explorer | Searchable trial table, CSV/Excel export, trial-detail modal |
 | General Statistics | Volume, completion, participant counts, duration |
 | Active Substances, Therapeutic Areas | Normalised substances; MedDRA organ class and condition |
-| PIP Analysis | PIP identifiers, EMA decision matches, waiver/deferral evidence |
-| Phase Analytics, Result Reporting | Phase, status and sponsor type; results reported or not |
+| PIP Status | PIP identifiers, EMA decision matches, waiver/deferral evidence |
+| Trial Phases, Result Reporting | Phase, status and sponsor type; results reported or not |
 | Country / Sponsor Comparison | Side-by-side comparison across every dimension |
 | About | Data sources, preprocessing audit, definitions, changelog |
 
@@ -215,7 +215,7 @@ startup load, and wires the page together (`ui` and `server`). The code is in
 | Group | Files | Loaded by |
 |---|---|---|
 | Data layer (`DATA_LAYER_FILES`), no Shiny | `config.R` (paths, constants, `DATA_PROCESSING_VERSION`), `derive.R`, `meddra.R`, `pip.R`, `countries.R`, `labels.R` (sponsor labels, overrides), `choices.R` (filter choices, aliases), `filters.R` (filter state, `?f=` encoding), `data_prep.R` (`prepare_trial_data()`), `cache.R` (`load_trial_data()`), `startup.R` (`load_app_state()`) | `app.R`, `rebuild_cache.R`, tests |
-| App layer (`APP_LAYER_FILES`) | `theme.R` (palette, chart helpers), `trial_modal.R`, `ui_assets.R` (inline CSS/JS), `ui_helpers.R` (`kpi_card()`, `help_box()`, `empty_plotly()`, ...), `sidebar.R` (`sidebar_ui()`, `filters_server()`, `nav_server()`), `reports.R` (PDF downloads) | `app.R` |
+| App layer (`APP_LAYER_FILES`) | `theme.R` (palette, fresh AdminLTE theme, chart helpers), `trial_modal.R`, `ui_assets.R` (`APP_CSS`, the one stylesheet, and the inline JS), `ui_helpers.R` (`dash_box()`, `plot_out()`, `table_out()`, `download_btn()`, `help_box()`, `empty_plotly()`, `kpi_card()`, ...), `sidebar.R` (`sidebar_ui()`, `filters_server()`, `nav_server()`), `reports.R` (PDF downloads) | `app.R` |
 | Tab modules (also `APP_LAYER_FILES`) | `mod_<tab>.R`, each with `<tab>_ui(id)` and `<tab>_server(id, ...)`; the Sponsor and Country Comparison tabs are two instances of `mod_compare.R` | `app.R` |
 
 Rules that keep this working:
