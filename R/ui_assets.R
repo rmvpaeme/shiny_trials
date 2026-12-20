@@ -61,6 +61,10 @@ a:hover,a:focus{color:#4C6E96}
 /* ── Sidebar: report button, trial count, tabset ── */
 .sidebar-report{padding:10px 14px 6px}
 .sidebar-report .btn{font-size:13px;font-weight:600;padding:9px 12px;white-space:normal}
+/* downloadButton() always adds btn-default; the report button stays blue */
+.sidebar .sidebar-report .btn-primary{background:var(--nord-frost3);border-color:var(--nord-frost3);color:#fff}
+.sidebar .sidebar-report .btn-primary:hover,.sidebar .sidebar-report .btn-primary:focus{
+  background:#4C6E96;border-color:#4C6E96;color:#fff}
 .sidebar-report-caption{font-size:10px;opacity:0.6;margin:4px 0 0;text-align:center}
 .trial-count-bar{padding:6px 15px;display:flex;align-items:baseline;gap:2px;border-top:1px solid rgba(128,128,128,0.2)}
 .trial-count-n{font-size:18px;font-weight:700;line-height:1;color:var(--nord-frost1)}
@@ -231,6 +235,14 @@ table.dataTable thead th,table.dataTable thead td,
 .status-defs{font-size:13px;column-count:2;column-gap:30px}
 .status-defs dd{margin-bottom:6px}
 .about-footer{opacity:0.5;font-style:italic}
+.pipeline-report{margin:0 0 12px}
+.pipeline-report>.btn{margin-bottom:8px}
+.pipeline-report-sections{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.pipeline-report-label{font-size:12px;opacity:0.7;margin-right:2px}
+.content-wrapper a.pipeline-report-chip{display:inline-block;padding:2px 10px;border-radius:12px;font-size:12px;
+  background:var(--nord-bg1);border:1px solid var(--nord-bg2);color:var(--nord-frost3);text-decoration:none}
+.content-wrapper a.pipeline-report-chip:hover{background:var(--nord-bg2);color:var(--nord-fg0)}
+.content-wrapper .pipeline-report .btn-primary,.content-wrapper .pipeline-report .btn-primary:hover{color:#fff}
 
 /* ── Loading overlay (pure CSS, before Shiny and the theme load) ── */
 #app-loading-overlay{position:fixed;top:0;left:0;width:100%;height:100%;z-index:99999;background:var(--nord-side-bg);

@@ -43,13 +43,12 @@ about_ui <- function(id) {
             tags$a("ctrdata", href="https://cran.r-project.org/package=ctrdata", target="_blank"),
             " R package and stored in a local SQLite database. The database is refreshed automatically every night."),
           h4(icon("clipboard-check")," Pipeline Report"),
-          p("A detailed audit of every data preprocessing and normalisation step —
-                                        including per-field statistics, before/after examples, and a ranked
-                                        list of data quality issues with suggested fixes.
+          p("An interactive end-to-end audit of every ingestion, deduplication,
+                                        harmonisation, sponsor/substance v2 normalisation, and human-curation
+                                        step — including field lineage, worked trial traces, full searchable
+                                        raw-to-normalised mapping logs, and automated data quality checks.
                                         Regenerated automatically on each nightly cache rebuild."),
-          p(tags$a(href="preprocessing.html", target="_blank",
-                   class="btn btn-default btn-sm",
-                   icon("file-alt"), " Open preprocessing report")),
+          pipeline_report_links(),
           h4(icon("history")," Changelog"),
           tags$ul(
             tags$li(tags$b("v0.25.0-beta (2026-12-17, UI revision 2026-12-20):"),
@@ -111,6 +110,40 @@ about_ui <- function(id) {
       )
     )
   )
+}
+
+# The pipeline report (www/preprocessing.html, built by
+# preprocessing_report/build.R on each nightly cache rebuild): a button that
+# opens it, and a link to each of its nine sections (their ids are in
+# preprocessing_report/template.html). It opens in a new tab: it is a
+# self-contained page with its own navigation.
+PIPELINE_REPORT_SECTIONS <- c(
+  "Pipeline overview"          = "sec-overview",
+  "Field lineage"              = "sec-lineage",
+  "Deduplication"              = "sec-dedup",
+  "Field harmonisation"        = "sec-fields",
+  "Sponsors"                   = "sec-sponsors",
+  "Substances"                 = "sec-substances",
+  "Curation"                   = "sec-curation",
+  "Completeness"               = "sec-completeness",
+  "Data quality"               = "sec-quality")
+# The link carries the report file's modification time (?v=...), so a browser
+# that cached an earlier report (the old R Markdown one was served at the same
+# URL) fetches the rebuilt file instead of showing its old copy.
+pipeline_report_href <- function(anchor = NULL) {
+  f <- file.path("www", "preprocessing.html")
+  v <- if (file.exists(f)) format(file.mtime(f), "%Y%m%d%H%M%S") else "missing"
+  paste0("preprocessing.html?v=", v, if (!is.null(anchor)) paste0("#", anchor))
+}
+pipeline_report_links <- function() {
+  tags$div(class = "pipeline-report",
+    tags$a(href = pipeline_report_href(), target = "_blank", class = "btn btn-primary btn-sm",
+           icon("clipboard-check"), " Open pipeline report"),
+    tags$div(class = "pipeline-report-sections",
+      tags$span(class = "pipeline-report-label", "Go to:"),
+      lapply(names(PIPELINE_REPORT_SECTIONS), function(lbl)
+        tags$a(href = pipeline_report_href(PIPELINE_REPORT_SECTIONS[[lbl]]),
+               target = "_blank", class = "pipeline-report-chip", lbl))))
 }
 
 # The six dashboard status categories with their EUCTR and CTIS statuses. Each

@@ -3694,7 +3694,7 @@
       "checksum": "9af711ca7973f1f5b7e64d86dc2783da"
     },
     "R/ui_assets.R": {
-      "checksum": "7eb6ea12b1f86e8d35b2fd9c8825a4cf"
+      "checksum": "f5f239886c13d23b8f9f1a107f5f41f6"
     },
     "R/ui_helpers.R": {
       "checksum": "15643a154b158cb19b5c13453d4d5c9e"
@@ -3709,7 +3709,7 @@
       "checksum": "aebef7dff4ae5589f377e11c98f0c1e8"
     },
     "R/mod_about.R": {
-      "checksum": "5bc7fe67c4a78a540d81835e74e05197"
+      "checksum": "fc0d70aa7fc8cad6fb963ec174971c26"
     },
     "R/mod_therapeutic.R": {
       "checksum": "71d095b5c40f31e91234c16cf882ec39"
