@@ -119,6 +119,8 @@ sidebar_ui <- function() {
             downloadButton("dl_report", "Download PDF",
                            class = "btn-sm btn-default sidebar-tool-btn",
                            title = "A PDF report of the current filters"),
+            # The pipeline report (www/preprocessing.html), as on the About tab.
+            pipeline_report_download(class = "btn btn-default btn-sm sidebar-tool-btn"),
             tags$hr(),
             textOutput("data_info") %>% tagAppendAttributes(class = "data-info")
           )

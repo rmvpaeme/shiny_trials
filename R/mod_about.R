@@ -135,10 +135,22 @@ pipeline_report_href <- function(anchor = NULL) {
   v <- if (file.exists(f)) format(file.mtime(f), "%Y%m%d%H%M%S") else "missing"
   paste0("preprocessing.html?v=", v, if (!is.null(anchor)) paste0("#", anchor))
 }
+# A link that saves the report (one self-contained HTML file, readable offline)
+# instead of opening it. The file is static, so a plain download link works on
+# Posit and in Docker alike. Used here and in the sidebar's Tools tab.
+pipeline_report_download <- function(class) {
+  f <- file.path("www", "preprocessing.html")
+  built <- if (file.exists(f)) format(file.mtime(f), "%Y-%m-%d") else format(Sys.Date())
+  tags$a(href = pipeline_report_href(), class = class,
+         download = paste0("pipeline_report_", built, ".html"),
+         title = "Save the pipeline report as one self-contained HTML file",
+         icon("download"), " Download pipeline report (HTML)")
+}
 pipeline_report_links <- function() {
   tags$div(class = "pipeline-report",
     tags$a(href = pipeline_report_href(), target = "_blank", class = "btn btn-primary btn-sm",
            icon("clipboard-check"), " Open pipeline report"),
+    pipeline_report_download(class = "btn btn-default btn-sm"),
     tags$div(class = "pipeline-report-sections",
       tags$span(class = "pipeline-report-label", "Go to:"),
       lapply(names(PIPELINE_REPORT_SECTIONS), function(lbl)

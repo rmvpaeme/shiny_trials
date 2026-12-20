@@ -236,7 +236,7 @@ table.dataTable thead th,table.dataTable thead td,
 .status-defs dd{margin-bottom:6px}
 .about-footer{opacity:0.5;font-style:italic}
 .pipeline-report{margin:0 0 12px}
-.pipeline-report>.btn{margin-bottom:8px}
+.pipeline-report>.btn{margin:0 6px 8px 0}
 .pipeline-report-sections{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 .pipeline-report-label{font-size:12px;opacity:0.7;margin-right:2px}
 .content-wrapper a.pipeline-report-chip{display:inline-block;padding:2px 10px;border-radius:12px;font-size:12px;
