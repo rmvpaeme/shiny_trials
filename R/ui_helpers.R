@@ -4,23 +4,61 @@
 # by app.R when these functions run. Sourced into globalenv like every R/ file,
 # so nothing here may read a name that only app.R assigns (R/load_all.R).
 #
-# Each helper replaced copies that produced the same HTML; a copy that differed
-# stays where it was, or the difference is an argument. The output-equivalence
-# test (tests/app_outputs_equivalence.R) holds them to that.
+# Every tab builds its boxes, outputs, empty states and downloads with these,
+# so the tabs look and behave the same.
 
 # The centred icon, title and text a tab shows instead of its content when the
 # selection does not fit (no sponsor selected, too many countries, ...).
-# The compare tabs use the defaults; the sponsor portfolio is a little smaller
-# (padding = 42, icon_size = 42, icon_gap = 14).
-help_box <- function(icon_name, icon_color = "#3c8dbc", title, lines,
-                     padding = 60, icon_size = 48, icon_gap = 16) {
+# size = "compact" is the smaller version the sponsor portfolio uses inside a
+# tab that has other content; warn = TRUE colours the icon as a warning.
+help_box <- function(icon_name, title, lines, size = c("normal", "compact"), warn = FALSE) {
+  size <- match.arg(size)
+  t <- THEMES[["Nord Light"]]
   fluidRow(column(12, div(
-    style = paste0("padding:", padding, "px 20px;text-align:center;"),
-    tags$i(class = paste0("fa fa-", icon_name),
-           style = paste0("font-size:", icon_size, "px;color:", icon_color,
-                          ";margin-bottom:", icon_gap, "px;")),
+    class = paste("help-box", if (size == "compact") "help-box-compact"),
+    tags$i(class = paste0("fa fa-", icon_name, " help-box-icon"),
+           style = paste0("color:", if (warn) t$orange else t$frost3, ";")),
     h3(title),
     tagList(lines))))
+}
+
+# A dashboard box: every box has the same solid header (the status colour is
+# not used to mean anything), and an optional one-line intro above the content.
+dash_box <- function(title, ..., width = 12, intro = NULL) {
+  box(title = title, status = "primary", solidHeader = TRUE, width = width,
+      if (!is.null(intro)) p(class = "box-intro", intro),
+      ...)
+}
+
+# Outputs with the dashboard's spinner (type 6, the theme's spinner colour).
+# The first argument is the output id, named outputId like the constructors they
+# wrap, so tests/module_namespacing.R checks that it goes through ns().
+plot_out <- function(outputId, height = 420) {
+  withSpinner(plotlyOutput(outputId, height = if (is.numeric(height)) paste0(height, "px") else height),
+              type = 6, color = THEMES[["Nord Light"]]$spinner)
+}
+table_out <- function(outputId, ...) {
+  withSpinner(DT::dataTableOutput(outputId, ...), type = 6, color = THEMES[["Nord Light"]]$spinner)
+}
+map_out <- function(outputId, height = 520) {
+  withSpinner(leafletOutput(outputId, height = if (is.numeric(height)) paste0(height, "px") else height),
+              type = 6, color = THEMES[["Nord Light"]]$spinner)
+}
+
+# A download button inside a tab.
+download_btn <- function(outputId, label) {
+  downloadButton(outputId, label, class = "btn-sm btn-default dash-download")
+}
+
+# The heading that separates groups of boxes within a tab.
+section_header <- function(icon_name, text) {
+  tags$div(class = "analytics-section-header", icon(icon_name), " ", text)
+}
+
+# Height (px) of a horizontal bar chart with n bars, so labels never crowd.
+bar_height <- function(n) {
+  n <- as.integer(n %||% 20L)
+  max(300L, n * 22L + 60L)
 }
 
 # One coloured KPI card (Overview, Result Reporting). `id` is the card's
@@ -28,11 +66,10 @@ help_box <- function(icon_name, icon_color = "#3c8dbc", title, lines,
 # R/ui_assets.R) match the Overview cards by it, so it is not namespaced.
 # `val` is shown as given; the caller formats it.
 kpi_card <- function(id, val, label, ico, col) {
-  tags$div(id = id, class = "kpi-card",
-    style = sprintf("background:%s;border-top:none;", col),
-    tags$div(class = "kpi-icon", style = "color:rgba(255,255,255,0.8);", icon(ico)),
-    tags$div(class = "kpi-val",  style = "color:#fff;", val),
-    tags$div(class = "kpi-lbl",  style = "color:rgba(255,255,255,0.9);", label)
+  tags$div(id = id, class = "kpi-card", style = sprintf("background:%s;", col),
+    tags$div(class = "kpi-icon", icon(ico)),
+    tags$div(class = "kpi-val",  val),
+    tags$div(class = "kpi-lbl",  label)
   )
 }
 
@@ -55,14 +92,22 @@ ct_link_html <- function(register, ct_number, id) {
     TRUE ~ ct_number)
 }
 
-# The empty chart a plot shows when the filters leave no rows: a grey title
-# and a lighter hint below it. Most plots use the default texts; the two
-# Result Reporting plots have a different (title-less) empty chart of their own.
-empty_plotly <- function(title = "No data for current filters",
+# The empty chart a plot shows when the filters leave no rows: a muted title
+# and a lighter hint below it, in the theme's text colours.
+empty_plotly <- function(title = "No data for the current filters.",
                          note = "Adjust the sidebar filters to see data here.") {
+  t <- THEMES[["Nord Light"]]
   plotly_empty() %>% layout(
-    title = list(text = title, font = list(size = 14, color = "#888")),
-    annotations = list(text = note, showarrow = FALSE, font = list(size = 12, color = "#aaa")))
+    paper_bgcolor = t$chart_bg, plot_bgcolor = t$chart_bg,
+    title = list(text = title, font = list(size = 14, color = alpha_col(t$fg2, 0.75))),
+    annotations = list(text = note, showarrow = FALSE, font = list(size = 12, color = alpha_col(t$fg2, 0.55)))) %>%
+    config(displayModeBar = FALSE)
+}
+
+# A theme colour with transparency, as CSS/plotly "rgba(r,g,b,a)".
+alpha_col <- function(hex, alpha) {
+  v <- grDevices::col2rgb(hex)[, 1]
+  sprintf("rgba(%d,%d,%d,%s)", v[1], v[2], v[3], format(alpha))
 }
 
 # DT::datatable() with the dashboard's table look: no row names, compact

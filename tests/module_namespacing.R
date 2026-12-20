@@ -51,6 +51,9 @@ ID_ARG <- c(
   passwordInput = "inputId", dateInput = "inputId", dateRangeInput = "inputId",
   fileInput = "inputId", actionButton = "inputId", actionLink = "inputId",
   varSelectInput = "inputId",
+  # The dashboard's own wrappers (R/ui_helpers.R); their id is outputId too.
+  plot_out = "outputId", table_out = "outputId", map_out = "outputId",
+  download_btn = "outputId",
   # A tabset's id is an input (the selected tab); without one it is not.
   tabBox = "id", tabsetPanel = "id", navbarPage = "id", navlistPanel = "id"
 )
@@ -246,6 +249,8 @@ writeLines(c(
   '  ns <- NS(id)',
   '  tagList(plotlyOutput("bare_plot"),',
   '          DT::dataTableOutput(outputId = "bare_table"),',
+  '          plot_out("bare_wrapped_plot"),',
+  '          plot_out(ns("ok_wrapped_plot")),',
   '          sliderInput(ns("ok_slider"), "ok", 1, 2, 1),',
   '          conditionalPanel("input.x == 1", p("x")),',
   '          conditionalPanel("input.x == 1", p("x"), ns = ns))',
@@ -260,10 +265,11 @@ writeLines(c(
   '})'), planted)
 pp <- scan_file(planted)
 for (want in c("plotlyOutput() id \"bare_plot\"", "dataTableOutput() id \"bare_table\"",
+               "plot_out() id \"bare_wrapped_plot\"",
                "selectizeInput() id \"bare_select\"", "tabBox() id \"bare_tabs\"",
                "conditionalPanel() without ns = ns", "input 'row_click'"))
   check(any(grepl(want, pp, fixed = TRUE)), sprintf("reports %s", want))
-check(length(pp) == 6, sprintf("reports exactly the 6 planted violations, not the namespaced ids or the root input (%d reported)", length(pp)))
+check(length(pp) == 7, sprintf("reports exactly the 7 planted violations, not the namespaced ids or the root input (%d reported)", length(pp)))
 unlink(planted)
 
 # An id selector for an id the UI does not have, in CSS and in JavaScript; a

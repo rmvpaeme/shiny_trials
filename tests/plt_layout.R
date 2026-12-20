@@ -26,7 +26,7 @@ a <- app$plt_layout_args(t, list(
   barmode = "stack",
   xaxis = list(title = "Trial Phase", dtick = 1, tickfont = list(size = 11)),
   yaxis = list(title = "Number of Trials", range = c(0, 105)),
-  legend = list(orientation = "h", y = -0.2)))
+  legend = list(orientation = "v", y = -0.3)))
 
 check(identical(a$xaxis$title, "Trial Phase") && identical(a$xaxis$dtick, 1),
       "the caller's x-axis title and dtick survive")
@@ -36,8 +36,9 @@ check(identical(a$xaxis$gridcolor, t$chart_grid) && identical(a$yaxis$titlefont$
       "the theme's axis styling is kept")
 check(identical(a$xaxis$tickfont, list(color = t$chart_fg, size = 11)),
       "nested lists merge: theme tick colour plus the caller's tick size")
-check(identical(a$legend$orientation, "h") && identical(a$legend$font$color, t$chart_fg),
-      "legend: caller's position plus theme font colour")
+check(identical(a$legend$orientation, "v") && identical(a$legend$y, -0.3) &&
+        identical(a$legend$font$color, t$chart_fg),
+      "legend: caller's position (not the default) plus theme font colour")
 check(identical(a$barmode, "stack") && identical(a$paper_bgcolor, t$chart_bg),
       "other arguments pass through next to the theme's")
 check(sum(names(a) == "xaxis") == 1 && sum(names(a) == "legend") == 1,
@@ -45,8 +46,11 @@ check(sum(names(a) == "xaxis") == 1 && sum(names(a) == "legend") == 1,
 b <- app$plt_layout_args(t, list(font = list(size = 9), paper_bgcolor = "red"))
 check(identical(b$font, list(color = t$chart_fg, size = 9)) && identical(b$paper_bgcolor, "red"),
       "a caller's font merges and a caller's scalar replaces the theme's")
-check(identical(names(app$plt_layout_args(t, list()))[1:2], c("paper_bgcolor", "plot_bgcolor")),
+none <- app$plt_layout_args(t, list())
+check(identical(names(none)[1:2], c("paper_bgcolor", "plot_bgcolor")),
       "no caller arguments: the theme alone")
+check(identical(none$legend$orientation, "h") && identical(none$legend$y, -0.2),
+      "default legend: horizontal, below the chart (y = -0.2)")
 
 # End to end through plotly: the built figure carries the caller's title.
 p <- do.call(plotly::layout, c(list(plot_ly(x = 1:3, y = 1:3, type = "bar")), a))

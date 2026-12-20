@@ -142,7 +142,7 @@ compare_server <- function(id, filt, selected, spec, th) {
         p("Select ", tags$b(paste0("one or two more ", spec$plural)), " in the sidebar to start the comparison."),
         p(em(paste0("You can compare 2 or 3 ", spec$plural, " at a time.")), style = "color:#888;"))))
 
-      if (n > 3) return(help_box("exclamation-triangle", icon_color = "#e67e22",
+      if (n > 3) return(help_box("exclamation-triangle", warn = TRUE,
         title = paste0("Too many ", spec$plural, " selected"), lines = tagList(
           p(paste0(n, " ", spec$plural, " are currently selected.")),
           p("Narrow it down to ", tags$b("2 or 3"), " to enable the comparison."))))

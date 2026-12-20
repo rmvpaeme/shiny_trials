@@ -283,10 +283,12 @@ active_theme_ui <- function(theme) {
 plt_layout_args <- function(t, args) {
   axis <- list(gridcolor=t$chart_grid,zerolinecolor=t$chart_grid,
                tickfont=list(color=t$chart_fg),titlefont=list(color=t$chart_fg))
+  # Every chart's legend sits below it, horizontally, unless the chart says
+  # otherwise (a caller's legend list is merged over this one).
   theme <- list(paper_bgcolor=t$chart_bg,plot_bgcolor=t$chart_bg,
                 font=list(color=t$chart_fg),
                 xaxis=axis, yaxis=axis,
-                legend=list(font=list(color=t$chart_fg)))
+                legend=list(font=list(color=t$chart_fg), orientation="h", y=-0.2))
   for (nm in intersect(names(theme), names(args)))
     if (is.list(args[[nm]])) args[[nm]] <- utils::modifyList(theme[[nm]], args[[nm]])
   c(theme[setdiff(names(theme), names(args))], args)
@@ -323,7 +325,7 @@ chart_helpers <- function(tc) {
   plt_layout <- function(p, ...) {
     p <- do.call(plotly::layout, c(list(p), plt_layout_args(tc(), list(...))))
     p %>%
-      config(displayModeBar=TRUE, displaylogo=FALSE,
+      config(displayModeBar=TRUE, displaylogo=FALSE, responsive=TRUE,
              modeBarButtonsToRemove=list("lasso2d","select2d","autoScale2d",
                "zoom2d","pan2d","resetScale2d","hoverClosestCartesian",
                "hoverCompareCartesian","toggleSpikelines"))
