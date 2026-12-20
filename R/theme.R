@@ -1,16 +1,14 @@
-# The app's look: the theme palette, the AdminLTE theme and supplement CSS,
-# the stylesheet the active theme adds to the page, the sponsor-type palettes,
-# the map legend, and the chart helpers built from the active theme.
+# The app's look: the theme palette, the AdminLTE theme compiled by fresh, the
+# sponsor-type palettes, the map legend, and the chart helpers built from the
+# theme. The page's stylesheet (APP_CSS) is in R/ui_assets.R and takes its
+# colours from THEMES too.
 #
 # App layer (APP_LAYER_FILES): needs shiny, fresh and plotly attached by app.R
 # when these functions run. Sourced into globalenv like every R/ file, so
 # nothing here may read a name that only app.R assigns (R/load_all.R).
-#
-# Moved verbatim from app.R; only active_theme_ui() and chart_helpers() are new
-# wrappers around code that used to sit inside server().
 
-# R-side colour palette — used by tc() for charts, KPI cards, plot colours.
-# AdminLTE shell theming is handled by the `fresh` package below.
+# The one theme (Nord Light): the colours of the charts, the KPI cards and,
+# through the --nord-* custom properties of APP_CSS, the page.
 THEMES <- list(
   `Nord Light` = list(
     bg0="#ECEFF4",bg1="#E5E9F0",bg2="#D8DEE9",bg3="#C4CEDE",
@@ -43,17 +41,17 @@ sponsor_type_label_cols <- function(t, values = NULL) {
   c(pal, setNames(rep(SPONSOR_TYPE_GREY, length(extra)), extra))
 }
 
-# ── fresh AdminLTE themes ───────────────────────────────────────────────────
-# Written once at startup into www/; served as static linked stylesheets.
-# fresh compiles AdminLTE SASS variables so box headers, sidebar, body colours
-# are canonical — no !important cascade battles.
+# ── fresh AdminLTE theme ─────────────────────────────────────────────────────
+# fresh compiles AdminLTE's SASS variables once at startup, so box headers,
+# buttons, the sidebar and the page background start out in the Nord palette;
+# app.R puts it in <head> before APP_CSS.
 
 .make_fresh_theme <- function(content_bg, box_bg,
                               sidebar_bg = "#2E3440", sidebar_fg = "#D8DEE9",
                               sidebar_hover = "#3B4252") {
   fresh::create_theme(
     fresh::adminlte_color(
-      light_blue = "#5E81AC", aqua     = "#2E5F8A",
+      light_blue = "#5E81AC", aqua     = "#5E81AC",
       green      = "#A3BE8C", yellow   = "#5E81AC",
       red        = "#BF616A", orange   = "#D08770",
       purple     = "#B48EAD", navy     = "#2E3440",
@@ -80,151 +78,6 @@ sponsor_type_label_cols <- function(t, values = NULL) {
 
 .NORD_LIGHT_FRESH <- .make_fresh_theme("#ECEFF4", "#FFFFFF")
 
-# ── Supplement CSS ──────────────────────────────────────────────────────────
-# Covers elements fresh doesn't reach: DataTables, modals, links, sliders,
-# sidebar selectize controls, filter chips, and the header/navbar background.
-generate_supplement_css <- function(t) {
-  sprintf('
-  body{background:%s!important;color:%s}
-  .skin-blue .main-header .logo{background:%s!important;color:%s!important;font-weight:700;font-size:15px}
-  .skin-blue .main-header .logo:hover{background:%s!important}
-  .skin-blue .main-header .navbar{background:%s!important}
-  .skin-blue .main-header .navbar .sidebar-toggle{color:%s!important}
-  .sidebar .form-control,.sidebar .selectize-input{
-    background:%s!important;color:%s!important;border:1px solid %s!important}
-  .sidebar .selectize-dropdown{
-    background:%s!important;color:%s!important;border:1px solid %s!important}
-  .sidebar .selectize-dropdown .active{background:%s!important;color:%s!important}
-  .sidebar label,.sidebar .checkbox label,.sidebar .radio label{color:%s!important}
-  .dataTables_wrapper{color:%s!important}
-  table.dataTable{background:%s!important;color:%s!important}
-  table.dataTable thead th,table.dataTable thead td,
-  .dataTables_scrollHead table thead th,.dataTables_scrollHead table thead td{
-    background:%s!important;color:%s!important;border-bottom:2px solid %s!important}
-  table.dataTable thead tr,.dataTables_scrollHead,.dataTables_scrollHeadInner,
-  .dataTables_scrollHead table thead tr{background:%s!important}
-  table.dataTable thead .sorting,table.dataTable thead .sorting_asc,
-  table.dataTable thead .sorting_desc,table.dataTable thead .sorting_asc_disabled,
-  table.dataTable thead .sorting_desc_disabled,
-  .dataTables_scrollHead table thead .sorting,
-  .dataTables_scrollHead table thead .sorting_asc,
-  .dataTables_scrollHead table thead .sorting_desc{background-color:%s!important;color:%s!important}
-  table.dataTable tbody tr{background:%s!important}
-  table.dataTable tbody tr:hover{background:%s!important}
-  table.dataTable tbody td{border-top:1px solid %s!important}
-  .dataTables_info,.dataTables_length,.dataTables_filter,
-  .dataTables_paginate{color:%s!important}
-  .dataTables_filter input,.dataTables_length select{
-    background:%s!important;color:%s!important;border:1px solid %s!important}
-  .paginate_button{color:%s!important}
-  .paginate_button.current{background:%s!important;color:%s!important;border:1px solid %s!important}
-  .dataTables_wrapper thead input,.dataTables_wrapper thead select{
-    background:%s!important;color:%s!important;border:1px solid %s!important}
-  .btn-warning{background:%s!important;border-color:%s!important;color:#fff!important}
-  .btn-warning:hover{opacity:.85}
-  .btn-info{background:%s!important;border-color:%s!important;color:#fff!important}
-  .btn-info:hover{opacity:.85}
-  a{color:%s}a:hover{color:%s}
-  .modal-content{background:%s!important;color:%s!important;border:1px solid %s}
-  .modal-header{border-bottom:1px solid %s!important}
-  .modal-footer{border-top:1px solid %s!important}
-  .irs--shiny .irs-bar{background:%s;border-color:%s}
-  .irs--shiny .irs-handle{background:%s;border:2px solid %s}
-  .irs--shiny .irs-single{background:%s;color:%s}
-  .irs--shiny .irs-line{background:%s}
-  .irs--shiny .irs-grid-text,.irs--shiny .irs-min,.irs--shiny .irs-max{color:%s;background:%s}
-  .filter-chip-row{background:%s!important;border-top-color:%s!important;border-bottom-color:%s!important}
-  .filter-chip{border-color:%s!important}
-  .filter-chip-key{background:%s!important}
-  .filter-chip-val{background:%s!important}
-  td.ellipsis{max-width:350px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  body.skin-blue .main-sidebar,body.skin-blue .left-side,
-  .skin-blue .main-sidebar,.skin-blue .left-side,
-  .main-sidebar,.left-side{background:%s!important;background-color:%s!important}
-  .skin-blue .sidebar,.sidebar-wrapper{background:%s!important;background-color:%s!important}',
-    t$bg0, t$fg0,
-    t$bg0, t$fg2, t$bg1, t$bg0, t$fg0,
-    t$bg2, t$fg0, t$bg3,
-    t$bg2, t$fg0, t$bg3, t$frost2, t$fg2, t$fg0,
-    t$fg0, t$bg1, t$fg0,
-    t$bg2, t$fg2, t$bg3, t$bg2,
-    t$bg2, t$fg2,
-    t$bg1, t$bg2, t$bg3,
-    t$fg0, t$bg2, t$fg0, t$bg3,
-    t$fg0, t$bg1, t$fg2, t$bg2,
-    t$bg2, t$fg0, t$bg3,
-    t$orange, t$orange, t$frost3, t$frost3,
-    t$frost1, t$frost0,
-    t$bg1, t$fg0, t$bg3, t$bg2, t$bg2,
-    t$frost2, t$frost2, t$frost1, t$frost3, t$frost2, t$fg2, t$bg3, t$fg0, t$bg2,
-    t$bg1, t$frost2, t$bg2, t$frost3, t$frost3, t$frost2,
-    t$bg0, t$bg0, t$bg0, t$bg0
-  )
-}
-
-SIDEBAR_SUBMENU_CSS <- '
-  .skin-blue .sidebar-menu .treeview-menu>li>a{color:#B0BAC9!important;padding-left:38px!important}
-  .skin-blue .sidebar-menu .treeview-menu>li:hover>a{color:#ECEFF4!important;background:#3B4252!important}
-  .skin-blue .sidebar-menu .treeview-menu>li.active>a{color:#ECEFF4!important;background:#3B4252!important;border-left:3px solid #88C0D0!important}
-  .skin-blue .sidebar-menu .treeview>a>.fa-angle-left{color:#B0BAC9!important}
-'
-NORD_LIGHT_SUPPLEMENT <- paste0(
-  generate_supplement_css(THEMES[["Nord Light"]]),
-  SIDEBAR_SUBMENU_CSS,
-  # Sidebar stays dark — override the light-theme colours the supplement generates
-  '.sidebar .form-control,.sidebar .selectize-input{background:#3B4252!important;color:#D8DEE9!important;border:1px solid #4C566A!important}
-   .sidebar .selectize-dropdown{background:#3B4252!important;color:#D8DEE9!important;border:1px solid #4C566A!important}
-   .sidebar .selectize-dropdown .active{background:#434C5E!important;color:#ECEFF4!important}
-   .sidebar label,.sidebar .checkbox label,.sidebar .radio label{color:#D8DEE9!important}
-   .sidebar-tabset .nav-tabs>li>a{color:#D8DEE9!important}
-   .sidebar-tabset .nav-tabs>li.active>a{color:#ECEFF4!important}
-   .filter-badge{background:#88C0D0!important;color:#2E3440!important}
-   .trial-count-n{color:#88C0D0!important}',
-  # Nav cards — use dark overlay on light main panel background
-  '.qs-card{background:rgba(0,0,0,0.04)!important;border:1px solid rgba(0,0,0,0.1)!important;box-shadow:0 1px 3px rgba(0,0,0,0.08)!important}
-   .qs-card:hover{background:rgba(0,0,0,0.08)!important}',
-  # Misc light-theme corrections
-  '.bg-yellow{color:#2E3440!important}.bg-green{color:#2E3440!important}.bg-blue{color:#2E3440!important}
-   .content-wrapper a:not(.btn){color:#5E81AC!important}.content-wrapper a:not(.btn):hover{color:#4C6E96!important}
-   .skin-blue .main-header .navbar .dropdown>a{color:#2E3440!important}
-   #nav_subtitle{color:#2E3440!important}',
-  # Orientation strip divider is white in static CSS — invisible on light bg
-  '.insight-divider{background:rgba(0,0,0,0.15)!important}',
-  # Logo bar background must match the dark sidebar, not the light main panel
-  '.skin-blue .main-header .logo{background:#2E3440!important;color:#D8DEE9!important;font-weight:700;font-size:15px}
-   .skin-blue .main-header .logo:hover{background:#3B4252!important}',
-  # Sidebar p/h4 text inherits body dark colour — force light
-  '.sidebar p,.sidebar h4,.sidebar .tab-content p{color:#D8DEE9!important}',
-  # Filter group summaries: base state inherits dark body text; open state has hardcoded #3c8dbc
-  '.sidebar .filter-groups details>summary{color:#D8DEE9!important}
-   .sidebar .filter-groups details[open]>summary{color:#88C0D0!important}',
-  # Sidebar nav links: global a{color:#5E81AC} bleeds in — restore exact dark-Nord values
-  # Full sidebar copy from dark theme — use body.skin-blue compound selector for maximum specificity
-  'body.skin-blue .main-sidebar,body.skin-blue .left-side,
-   .skin-blue .main-sidebar,.skin-blue .left-side,
-   .main-sidebar,.left-side{background:#2E3440!important;background-color:#2E3440!important}
-   body.skin-blue .sidebar,.skin-blue .sidebar,.sidebar-wrapper{background:#2E3440!important;background-color:#2E3440!important}
-   .skin-blue .sidebar-menu>li>a,.skin-blue .sidebar a{color:#D8DEE9!important}
-   .skin-blue .sidebar-menu>li:hover>a{color:#ECEFF4!important;background:#3B4252!important;background-color:#3B4252!important}
-   .skin-blue .sidebar-menu>li.active>a{color:#ECEFF4!important;background:#3B4252!important;background-color:#3B4252!important;border-left-color:#88C0D0!important}
-   .skin-blue .sidebar-menu>li.header{color:#4C566A!important;background:#2E3440!important;background-color:#2E3440!important}',
-  # DataTable — match white box background; base supplement uses bg1/bg2 (too dark for light theme)
-  'table.dataTable{background:#FFFFFF!important}
-   table.dataTable tbody tr{background:#FFFFFF!important}
-   table.dataTable tbody tr:hover{background:#F0F2F5!important}
-   table.dataTable tbody td{border-top:1px solid #E5E9F0!important}
-   table.dataTable thead th,table.dataTable thead td,
-   .dataTables_scrollHead table thead th,.dataTables_scrollHead table thead td,
-   table.dataTable thead tr,.dataTables_scrollHead,.dataTables_scrollHeadInner,
-   .dataTables_scrollHead table thead tr,
-   table.dataTable thead .sorting,table.dataTable thead .sorting_asc,
-   table.dataTable thead .sorting_desc,table.dataTable thead .sorting_asc_disabled,
-   table.dataTable thead .sorting_desc_disabled,
-   .dataTables_scrollHead table thead .sorting,
-   .dataTables_scrollHead table thead .sorting_asc,
-   .dataTables_scrollHead table thead .sorting_desc{background:#E5E9F0!important;color:#2E3440!important}'
-)
-
 # Map legend as ranges ("0 – 500", "500 – 1,000", ...) with the colour the
 # circle palette gives each range's midpoint. leaflet's continuous legend
 # right-aligns its labels using widths measured in the page font before the
@@ -239,37 +92,6 @@ map_legend_bins <- function(values, pal, n = 5) {
   lo <- head(br, -1); hi <- tail(br, -1)
   mid <- pmin(pmax((lo + hi) / 2, min(v)), max(v))
   list(colors = pal(mid), labels = paste(fmt(lo), "–", fmt(hi)))
-}
-
-# ── The active theme's stylesheet ────────────────────────────────────────────
-# What output$active_theme renders for the theme picked in the sidebar
-# (input$theme_select): the fresh AdminLTE theme, the supplement CSS, and the
-# script that pins the dark sidebar. NULL for an unknown theme.
-active_theme_ui <- function(theme) {
-    switch(theme,
-      "Nord Light" = tagList(
-        fresh::use_theme(.NORD_LIGHT_FRESH),
-        tags$style(NORD_LIGHT_SUPPLEMENT),
-        # JS inline-style: bypasses all CSS cascade — sidebar background is definitive
-        tags$script(HTML("
-          (function fixSidebar() {
-            var els = document.querySelectorAll('.main-sidebar,.left-side,.skin-blue .main-sidebar');
-            if (els.length === 0) { setTimeout(fixSidebar, 100); return; }
-            els.forEach(function(el) {
-              el.style.setProperty('background', '#2E3440', 'important');
-              el.style.setProperty('background-color', '#2E3440', 'important');
-            });
-            window.dispatchEvent(new Event('app-theme-ready'));
-          })();
-        ")),
-        # Button text colour: a{color:#5E81AC} bleeds into .btn text — force white
-        tags$style(HTML("
-          .btn-primary,.btn-success,.btn-info,.btn-warning,.btn-danger,
-          .btn-primary a,.btn-success a,.btn-info a,.btn-warning a{color:#fff!important}
-        "))
-      ),
-      NULL
-    )
 }
 
 # ── Chart helpers ────────────────────────────────────────────────────────────

@@ -54,41 +54,40 @@ SPONSOR_ALIASES      <- APP_STATE$sponsor_aliases
 # 8. UI
 # ══════════════════════════════════════════════════════════════════════════════
 
+# The fresh AdminLTE theme first, then the dashboard's one stylesheet
+# (APP_CSS, R/ui_assets.R), so APP_CSS wins where both set a property. Both are
+# static: the page's first paint is already the Nord Light shell.
 ui <- tagList(
-  tags$head(tags$style(HTML(PRE_THEME_CSS))),
+  fresh::use_theme(.NORD_LIGHT_FRESH),
+  tags$head(tags$style(HTML(APP_CSS))),
   dashboardPage(skin = "blue",
                     title = "EU Paediatric Trial Monitor",
                     dashboardHeader(title = tagList(
                       tags$head(
                         tags$title("EU Paediatric Trial Monitor"),
                         tags$link(rel = "icon", type = "image/svg+xml", href = "favicon.svg"),
-                        tags$style(HTML(KPI_PRESET_CSS)),
                         tags$script(HTML(CLICK_HANDLERS_JS)),
                         tags$script(HTML(PASSWORD_MANAGER_IGNORE_JS))
                       ),
                       icon("child"), " EU Paediatric Trial Monitor"
                     ), titleWidth = 300,
                     tags$li(class = "dropdown", id = "testing_banner_li",
-                      tags$div(
-                        style = "display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:#9A6400;background:#FCEEC6;border:1px solid #EBCB8B;border-radius:4px;padding:6px 10px;margin:9px 0;white-space:nowrap;",
+                      tags$div(class = "testing-banner",
                         icon("flask"),
                         tags$span("Testing phase — verify conclusions independently."),
-                        tags$a(href = "mailto:ruben.vanpaemel@uzgent.be",
-                               style = "color:#9A6400;text-decoration:underline;margin-left:2px;",
-                               "Feedback")
+                        tags$a(href = "mailto:ruben.vanpaemel@uzgent.be", "Feedback")
                       )
                     ),
                     tags$li(class = "dropdown",
-                      tags$a(id = "nav_subtitle", style = "cursor:default;font-size:13px;opacity:0.65;padding:15px 20px;pointer-events:none;",
-                             "Browse and analyse clinical trials in EUCTR and CTIS with a focus on the pediatric population")
+                      tags$a(id = "nav_subtitle",
+                             "Browse and analyse clinical trials in EUCTR and CTIS with a focus on the paediatric population")
                     )),
                     sidebar_ui(),
 
                     dashboardBody(
                       # ── Loading overlay ──────────────────────────────────────
-                      # Shown immediately (pure CSS) before Shiny/theme loads;
-                      # hidden once Shiny is connected or the first render cycle is idle.
-                      tags$head(tags$style(HTML(LOADING_OVERLAY_CSS))),
+                      # Shown immediately (pure CSS, in APP_CSS) before Shiny
+                      # loads; hidden once the first render cycle is idle.
                       tags$div(id = "app-loading-overlay",
                         tags$div(class = "loading-title", "EU Paediatric Trial Monitor"),
                         tags$div(class = "loading-sub",
@@ -97,8 +96,6 @@ ui <- tagList(
                       ),
                       tags$script(HTML(LOADING_OVERLAY_JS)),
                       # ── End loading overlay ──────────────────────────────────
-                      tags$head(tags$style(HTML(FILTER_SIDEBAR_CSS))),
-                      uiOutput("active_theme"),
                       uiOutput("active_filters_row"),
                       tabItems(
                         tabItem(tabName="overview",
@@ -116,16 +113,16 @@ ui <- tagList(
                         tabItem(tabName="analytics_geography",
                                 geography_ui("geography")
                         ),
-	                        tabItem(tabName="analytics_pip",
+                        tabItem(tabName="analytics_pip",
                                 pip_ui("pip")
                         ),
                         tabItem(tabName="analytics_substances",
                                 substances_ui("substances")
                         ),
-	                        tabItem(tabName="migration",
+                        tabItem(tabName="migration",
                                 migration_ui("migration")
-	                        ),
-	                        tabItem(tabName="analytics_sponsors",
+                        ),
+                        tabItem(tabName="analytics_sponsors",
                                 sponsors_ui("sponsors")
                         ),
                         tabItem(tabName="analytics_general_stats",
@@ -162,11 +159,10 @@ server <- function(input, output, session) {
   # The trial table as a reactive, for the R/ server functions.
   data <- reactive(rv$data)
 
-  tc <- reactive(THEMES[[input$theme_select]])
-  output$active_theme <- renderUI({
-    active_theme_ui(input$theme_select)
-  })
-  
+  # The one theme's colours, as the reactive the chart helpers and modules
+  # take (they call tc()).
+  tc <- reactive(THEMES[["Nord Light"]])
+
   # The chart helpers built from the theme (R/theme.R).
   th <- chart_helpers(tc)
 
