@@ -8,139 +8,123 @@
 #
 # The tab menu, the comparison-report button, the trial count, and the
 # Filters / Tools tabset. The filter input ids are NOT namespaced: shared
-# ?f= links and saved filter files are keyed on them (FILTER_KEYS). Moved
-# verbatim from the ui in app.R.
+# ?f= links and saved filter files are keyed on them (FILTER_KEYS). Its look
+# is in APP_CSS (R/ui_assets.R): no inline styles here.
 sidebar_ui <- function() {
+  # A collapsible filter group: a chevron, its title and its count badge.
+  filter_group <- function(title, badge_id, ..., open = FALSE)
+    tags$details(open = if (open) NA,
+      tags$summary(tags$span(class = "filter-group-title", title),
+                   uiOutput(badge_id, inline = TRUE)),
+      ...)
+
   dashboardSidebar(width = 300,
-                   sidebarMenu(id = "tabs",
-                               menuItem("Overview",tabName="overview",icon=icon("dashboard")),
-                               menuItem("Chart Builder",tabName="chartbuilder",icon=icon("chart-line")),
-                               menuItem("Map",tabName="map",icon=icon("map")),
-                               menuItem("Data Explorer",tabName="data",icon=icon("table")),
-                               menuItem("Analysis",icon=icon("chart-bar"),startExpanded=FALSE,
-                                 menuSubItem("General Statistics",tabName="analytics_general_stats",icon=icon("chart-pie")),
-                                 menuSubItem("Active Substances",tabName="analytics_substances",icon=icon("pills")),
-	                                                   menuSubItem("Geography",tabName="analytics_geography",icon=icon("globe")),
-                                 menuSubItem("Phase Analytics",tabName="phase",icon=icon("flask")),
-	                                                   menuSubItem("PIP Analysis",tabName="analytics_pip",icon=icon("file-medical")),
-	                                                   menuSubItem("Register Migration",tabName="migration",icon=icon("route")),
-                                 menuSubItem("Result Reporting",tabName="compliance",icon=icon("file-medical-alt")),
-	                                                   menuSubItem("Sponsors",tabName="analytics_sponsors",icon=icon("building")),
-	                                                   menuSubItem("Therapeutic Areas",tabName="analytics_therapeutic",icon=icon("stethoscope"))
-                               ),
-                               menuItem("Compare Data",icon=icon("balance-scale"),startExpanded=FALSE,
-                                 menuSubItem("Country Comparison",tabName="country_compare",icon=icon("globe")),
-                                 menuSubItem("Sponsor Comparison",tabName="sponsor_compare",icon=icon("exchange-alt"))
-                               ),
-                               menuItem("About",tabName="about",icon=icon("info-circle"))),
-                   tags$div(style="padding:10px 14px 6px;",
-                     downloadButton(
-                       "dl_comparison_report_sidebar",
-                       tagList(icon("exchange"), " Compare Paediatric vs Adult"),
-                       class = "btn btn-info btn-block",
-                       style = "width:100%;font-size:13px;font-weight:600;padding:9px 12px;",
-                       title = "Generate a side-by-side comparison report: Paediatric vs Adult"
-                     ),
-                     tags$p(style="font-size:10px;opacity:0.6;margin:4px 0 0;text-align:center;",
-                            "Generates a PDF comparing paediatric vs adult trials under the current filters")
-                   ),
-                   uiOutput("trial_count_bar"),
-                   tags$div(class="sidebar-tabset",
-                     tabsetPanel(id="sidebar_tabs",
-                       tabPanel("Filters",
-                         tags$div(class="filter-groups",
-                           selectInput("age_group_filter","Age Group:",
-                                       choices=c("< 18 years","≥ 18 years","All"),selected="< 18 years"),
-                           tags$p(class="age-group-hint",
-                             "Trials enrolling all ages appear under both filters."),
-                           tags$details(open=NA,
-                             tags$summary(style="display:flex;justify-content:space-between;align-items:center;",
-                               "Search & Date", uiOutput("badge_search_date", inline=TRUE)),
-                             dateRangeInput("date_range","First Registration Date:",
-                                            start="2004-01-01",end=Sys.Date(),format="yyyy-mm-dd"),
-                             textInput("text_search","Free-text search:",placeholder="e.g. neuroblastoma\u2026"),
-                             # searchField also covers the hidden `alias` column, so a raw
-                             # register string finds the normalised entry — see
-                             # choices_with_aliases().
-                             selectizeInput("product_search","Product / Substance:",
-                                            choices=NULL,multiple=TRUE,
-                                            options=list(placeholder="All products / substances",
-                                                         searchField=c("label","alias")))
-                           ),
-                           tags$details(open=NA,
-                             tags$summary(style="display:flex;justify-content:space-between;align-items:center;",
-                               "Geography & Sponsor", uiOutput("badge_geo_sponsor", inline=TRUE)),
-                             selectizeInput("country_filter","Country / Member State:",
-                                            choices=NULL,multiple=TRUE,options=list(placeholder="All countries")),
-                             uiOutput("mononational_btn_ui"),
-                             selectizeInput("sponsor_filter","Sponsor / Company:",
-                                            choices=NULL,multiple=TRUE,
-                                            options=list(placeholder="All sponsors",
-                                                         searchField=c("label","alias")))
-                           ),
-                           tags$details(
-                             tags$summary(style="display:flex;justify-content:space-between;align-items:center;",
-                               tags$span("Trial", tags$span(" (click to expand)", style="font-size:10px;opacity:0.6;font-weight:normal;")), uiOutput("badge_trial", inline=TRUE)),
-                             selectizeInput("status_filter","Trial Status:",
-                                            choices=STATUS_CHOICES,selected=STATUS_DEFAULT,
-                                            multiple=TRUE,options=list(placeholder="All statuses")),
-                             selectizeInput("register_filter","Source Register:",
-                                            choices=c("EUCTR","CTIS"),selected=c("EUCTR","CTIS"),
-                                            multiple=TRUE,options=list(placeholder="All registers")),
-                             selectizeInput("phase_filter","Trial Phase:",
-                                            choices=NULL,multiple=TRUE,options=list(placeholder="All phases")),
-                             selectInput("pip_filter","Part of PIP:",
-                                         choices=c("All","Yes","No","Unknown"),selected="All"),
-                             selectInput("orphan_filter","Orphan Designation:",
-                                         choices=c("All","Yes","No","Unknown"),selected="All"),
-                             tags$p(style="font-size:10px;opacity:0.65;margin-top:-6px;",
-                               "PIP: CTIS lists PIPs, so a trial with none is “No”; EudraCT can also be “Unknown”. Orphan: any product designated."),
-                             selectInput("covid_filter","COVID-19 trials:",
-                                         choices=c("All","Exclude","Only"),selected="All")
-                           ),
-                           tags$details(
-                             tags$summary(style="display:flex;justify-content:space-between;align-items:center;",
-                               tags$span("Therapeutic Area", tags$span(" (click to expand)", style="font-size:10px;opacity:0.6;font-weight:normal;")), uiOutput("badge_therapeutic", inline=TRUE)),
-                             selectizeInput("organ_class_filter","MedDRA Organ Class:",
-                                            choices=NULL,multiple=TRUE,options=list(placeholder="All organ classes")),
-                             selectizeInput("condition_filter","Condition / MedDRA Term:",
-                                            choices=NULL,multiple=TRUE,options=list(placeholder="Type to search\u2026"))
-                           )
-                         )
-                       ),
-                       tabPanel("Tools",
-                         tags$div(style="padding:10px 12px;",
-                           tags$p(tags$b("Save / restore filters"), style="font-size:11px;margin-bottom:6px;"),
-                           downloadButton("dl_filters", " Save",
-                                          class="btn-sm btn-primary sidebar-tool-btn",
-                                          style="margin-bottom:8px;",
-                                          title="Save filters as JSON"),
-                           tags$button(tagList(icon("upload"), " Load"),
-                             class="btn btn-default btn-sm sidebar-tool-btn",
-                             onclick="document.getElementById('ul_filters').click();",
-                             title="Load filters from JSON"),
-                           div(style="display:none;",
-                             fileInput("ul_filters",NULL,accept=".json")),
-                           tags$hr(style="margin:8px 0;"),
-                           tags$p(tags$b("Report"), style="font-size:11px;margin-bottom:6px;"),
-                           downloadButton("dl_report", " Download PDF",
-                                          class="btn-sm btn-warning",
-                                          style="width:100%;margin-bottom:8px;"),
-                           downloadButton("dl_comparison_report", " Compare Paediatric vs Adult",
-                                          class="btn-sm btn-info",
-                                          style="width:100%;margin-bottom:8px;",
-                                          title="Compare current filters: Paediatric vs Adult, with statistical tests"),
-                           tags$hr(style="margin:8px 0;"),
-                           tags$p(tagList(icon("palette"), tags$b(" Appearance")), style="font-size:11px;margin-bottom:6px;"),
-                           selectInput("theme_select", NULL,
-                                       choices = c("Light" = "Nord Light"),
-                                       selected = "Nord Light"),
-                           tags$hr(style="margin:8px 0;"),
-                           textOutput("data_info")%>%tagAppendAttributes(style="font-size:11px;opacity:0.75;")
-                         )
-                       )
-                     )
-                   )
+    sidebarMenu(id = "tabs",
+      menuItem("Overview", tabName = "overview", icon = icon("dashboard")),
+      menuItem("Chart Builder", tabName = "chartbuilder", icon = icon("chart-line")),
+      menuItem("Map", tabName = "map", icon = icon("map")),
+      menuItem("Data Explorer", tabName = "data", icon = icon("table")),
+      menuItem("Analysis", icon = icon("chart-bar"), startExpanded = FALSE,
+        menuSubItem("General Statistics", tabName = "analytics_general_stats", icon = icon("chart-pie")),
+        menuSubItem("Active Substances", tabName = "analytics_substances", icon = icon("pills")),
+        menuSubItem("Geography", tabName = "analytics_geography", icon = icon("globe")),
+        menuSubItem("Trial Phases", tabName = "phase", icon = icon("layer-group")),
+        menuSubItem("PIP Status", tabName = "analytics_pip", icon = icon("file-medical")),
+        menuSubItem("Register Migration", tabName = "migration", icon = icon("route")),
+        menuSubItem("Result Reporting", tabName = "compliance", icon = icon("file-medical-alt")),
+        menuSubItem("Sponsors", tabName = "analytics_sponsors", icon = icon("building")),
+        menuSubItem("Therapeutic Areas", tabName = "analytics_therapeutic", icon = icon("stethoscope"))
+      ),
+      menuItem("Compare Data", icon = icon("balance-scale"), startExpanded = FALSE,
+        menuSubItem("Country Comparison", tabName = "country_compare", icon = icon("flag")),
+        menuSubItem("Sponsor Comparison", tabName = "sponsor_compare", icon = icon("exchange-alt"))
+      ),
+      menuItem("About", tabName = "about", icon = icon("info-circle"))),
+    tags$div(class = "sidebar-report",
+      downloadButton("dl_comparison_report_sidebar", "Compare paediatric vs adult",
+                     class = "btn-primary btn-block",
+                     title = "Generate a side-by-side comparison report: paediatric vs adult"),
+      tags$p(class = "sidebar-report-caption",
+             "Generates a PDF comparing paediatric vs adult trials under the current filters")
+    ),
+    uiOutput("trial_count_bar"),
+    tags$div(class = "sidebar-tabset",
+      tabsetPanel(id = "sidebar_tabs",
+        tabPanel("Filters",
+          tags$div(class = "filter-groups",
+            filter_group("Age, Search & Date", "badge_search_date", open = TRUE,
+              selectInput("age_group_filter", "Age group",
+                          choices = c("< 18 years", "≥ 18 years", "All"), selected = "< 18 years"),
+              tags$p(class = "filter-hint", "Trials enrolling all ages appear under both age groups."),
+              dateRangeInput("date_range", "First registration date",
+                             start = "2004-01-01", end = Sys.Date(), format = "yyyy-mm-dd"),
+              textInput("text_search", "Free-text search", placeholder = "e.g. neuroblastoma\u2026"),
+              # searchField also covers the hidden `alias` column, so a raw
+              # register string finds the normalised entry — see
+              # choices_with_aliases().
+              selectizeInput("product_search", "Product / substance",
+                             choices = NULL, multiple = TRUE,
+                             options = list(placeholder = "All products / substances",
+                                            searchField = c("label", "alias")))
+            ),
+            filter_group("Geography & Sponsor", "badge_geo_sponsor", open = TRUE,
+              selectizeInput("country_filter", "Country / member state",
+                             choices = NULL, multiple = TRUE, options = list(placeholder = "All countries")),
+              uiOutput("mononational_btn_ui"),
+              selectizeInput("sponsor_filter", "Sponsor / company",
+                             choices = NULL, multiple = TRUE,
+                             options = list(placeholder = "All sponsors",
+                                            searchField = c("label", "alias")))
+            ),
+            filter_group("Trial", "badge_trial",
+              selectizeInput("status_filter", "Trial status",
+                             choices = STATUS_CHOICES, selected = STATUS_DEFAULT,
+                             multiple = TRUE, options = list(placeholder = "All statuses")),
+              selectizeInput("register_filter", "Source register",
+                             choices = c("EUCTR", "CTIS"), selected = c("EUCTR", "CTIS"),
+                             multiple = TRUE, options = list(placeholder = "All registers")),
+              selectizeInput("phase_filter", "Trial phase",
+                             choices = NULL, multiple = TRUE, options = list(placeholder = "All phases")),
+              selectInput("pip_filter", "Part of a PIP",
+                          choices = c("All", "Yes", "No", "Unknown"), selected = "All"),
+              selectInput("orphan_filter", "Orphan designation",
+                          choices = c("All", "Yes", "No", "Unknown"), selected = "All"),
+              tags$p(class = "filter-hint",
+                "PIP: CTIS lists PIPs, so a trial with none is \u201cNo\u201d; EudraCT can also be \u201cUnknown\u201d. Orphan: any product designated."),
+              selectInput("covid_filter", "COVID-19 trials",
+                          choices = c("All", "Exclude", "Only"), selected = "All")
+            ),
+            filter_group("Therapeutic Area", "badge_therapeutic",
+              selectizeInput("organ_class_filter", "MedDRA organ class",
+                             choices = NULL, multiple = TRUE, options = list(placeholder = "All organ classes")),
+              selectizeInput("condition_filter", "Condition / MedDRA term",
+                             choices = NULL, multiple = TRUE, options = list(placeholder = "Type to search\u2026"))
+            )
+          )
+        ),
+        tabPanel("Tools",
+          tags$div(class = "tools-pane",
+            tags$p(class = "tools-heading", "Save / restore filters"),
+            downloadButton("dl_filters", "Save",
+                           class = "btn-sm btn-default sidebar-tool-btn",
+                           title = "Save filters as JSON"),
+            tags$button(tagList(icon("upload"), "Load"),
+              class = "btn btn-default btn-sm sidebar-tool-btn",
+              onclick = "document.getElementById('ul_filters').click();",
+              title = "Load filters from JSON"),
+            div(style = "display:none;",
+              fileInput("ul_filters", NULL, accept = ".json")),
+            tags$hr(),
+            tags$p(class = "tools-heading", "Report"),
+            downloadButton("dl_report", "Download PDF",
+                           class = "btn-sm btn-default sidebar-tool-btn",
+                           title = "A PDF report of the current filters"),
+            tags$hr(),
+            textOutput("data_info") %>% tagAppendAttributes(class = "data-info")
+          )
+        )
+      )
+    )
   )
 }
 
@@ -182,16 +166,9 @@ filters_server <- function(input, output, session, data, sponsor_aliases, substa
   output$mononational_btn_ui <- renderUI({
     active <- mono_active()
     actionButton("mono_btn",
-      tagList(icon("map-marker-alt", style="font-size:11px;margin-right:5px;"),
-              if (active) "Single EEA country only ✓" else "Single EEA country only (click to enable)"),
-      class = paste0("btn-sm sidebar-mono-btn", if (active) " active" else ""),
-      style = paste0(
-        "width:100%;margin:4px 0 6px;text-align:left;font-size:12px;",
-        "border-radius:4px;transition:all 0.15s;",
-        if (active) "background:#3c8dbc;color:#fff;border-color:#3c8dbc;"
-        else "background:rgba(255,255,255,0.06);color:inherit;border-color:rgba(255,255,255,0.18);"
-      )
-    )
+      tagList(icon("map-marker-alt"),
+              if (active) "Single EEA country only \u2713" else "Single EEA country only (click to enable)"),
+      class = paste0("btn-sm mono-btn", if (active) " active" else ""))
   })
 
   observeEvent(input$mono_btn, { mono_active(!mono_active()) })
@@ -375,6 +352,8 @@ filters_server <- function(input, output, session, data, sponsor_aliases, substa
     }
     if (nchar(trimws(if (is.null(input$text_search)) "" else input$text_search)) > 0) n <- n + 1L
     if (length(input$product_search) > 0) n <- n + 1L
+    # The age group is in this group (first in the sidebar).
+    if (!isTRUE(input$age_group_filter == "< 18 years"))                    n <- n + 1L
     mk_filter_badge(n)
   })
 
@@ -391,7 +370,6 @@ filters_server <- function(input, output, session, data, sponsor_aliases, substa
     if (!isTRUE(input$pip_filter == "All"))                                  n <- n + 1L
     if (!isTRUE(input$orphan_filter == "All"))                               n <- n + 1L
     if (!isTRUE(input$covid_filter == "All"))                                n <- n + 1L
-    if (!isTRUE(input$age_group_filter == "< 18 years"))                     n <- n + 1L
     mk_filter_badge(n)
   })
 
@@ -417,7 +395,7 @@ filters_server <- function(input, output, session, data, sponsor_aliases, substa
       # The default itself filters (it excludes Not Authorised), so it gets a
       # chip too — styled apart so it does not read as a user-set filter.
       chips <- c(chips, list(span(class = "status-default-chip",
-        title = "The status filter is at its default: refused applications (Not Authorised) are excluded. Add them under Trial > Trial Status.",
+        title = "The status filter is at its default: refused applications (Not Authorised) are excluded. Add them under Trial > Trial status.",
         tags$b("Status"), "default (excl. Not Authorised)")))
 
     register_default <- c("EUCTR", "CTIS")
@@ -470,10 +448,9 @@ filters_server <- function(input, output, session, data, sponsor_aliases, substa
     if (length(chips) == 0) return(NULL)
 
     div(class = "filter-chip-row",
-        span(style = "font-size:11px;opacity:0.7;margin-right:6px;", "Active filters:"),
+        span(class = "filter-chip-label", "Active filters:"),
         chips,
-        actionButton("reset_filters", "Reset all", class = "btn-xs btn-default",
-                     style = "margin-left:8px;font-size:11px;padding:2px 8px;"))
+        actionButton("reset_filters", "Reset all", class = "btn-xs btn-default reset-filters-btn"))
   })
 
   reset_filters_to_defaults <- function() {

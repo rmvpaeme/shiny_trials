@@ -1,5 +1,5 @@
 # The PDF reports: the filtered-data report (Tools > Download PDF) and the
-# paediatric-vs-adult comparison (Tools and the sidebar button).
+# paediatric-vs-adult comparison (the sidebar's "Compare paediatric vs adult").
 #
 # App layer (APP_LAYER_FILES). Needs shiny attached by app.R; renders
 # rmarkdown/report.Rmd and rmarkdown/comparison_report.Rmd with pdflatex
@@ -12,8 +12,8 @@
 #   explore_data  the Chart Builder's chart data, a reactive
 #   chart_type    the Chart Builder's chart type, a reactive
 #
-# Defines output$dl_report, output$dl_comparison_report and
-# output$dl_comparison_report_sidebar; returns nothing. Everything is read when
+# Defines output$dl_report and output$dl_comparison_report_sidebar; returns
+# nothing. Everything is read when
 # a report is downloaded, not when this is called: server() passes
 # explore_data before it has defined it, which works because an argument is
 # only evaluated when first used. So never force() these arguments here.
@@ -75,7 +75,7 @@ reports_server <- function(output, data, filters, explore_data, chart_type) {
     filename = function() paste0("paediatric_adult_comparison_", Sys.Date(), ".pdf"),
     content  = function(file) {
       notif <- showNotification(
-        "Generating comparison PDF… this may take 30–45 seconds.",
+        "Generating comparison PDF\u2026 this may take 30\u201345 seconds.",
         duration = NULL, type = "message")
       on.exit(removeNotification(notif), add = TRUE)
 
@@ -108,7 +108,7 @@ reports_server <- function(output, data, filters, explore_data, chart_type) {
           quiet       = TRUE
         ),
         error = function(e) {
-          showNotification(paste("Comparison PDF failed:", conditionMessage(e)),
+          showNotification(paste("Comparison PDF generation failed:", conditionMessage(e)),
                            type = "error", duration = 15)
         }
       )
@@ -116,7 +116,6 @@ reports_server <- function(output, data, filters, explore_data, chart_type) {
     )
   }
 
-  output$dl_comparison_report <- make_comparison_report_handler()
   output$dl_comparison_report_sidebar <- make_comparison_report_handler()
   invisible(NULL)
 }

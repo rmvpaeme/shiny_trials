@@ -71,7 +71,7 @@ COMPARE_SPECS <- list(
     data = function(trials, selected)
       sponsor_long(trials) %>%
         filter(sponsor_label %in% selected),
-    noun = "sponsor", plural = "sponsors", title = "Sponsor Comparison", icon = "exchange",
+    noun = "sponsor", plural = "sponsors", title = "Sponsor Comparison", icon = "exchange-alt",
     filter_label = "Sponsor / Company", compare_what = "trial portfolios",
     help_shows = "The comparison will show phase distribution, trial status, and top therapeutic areas.",
     summary = "Phase distribution, trial status, organ classes, country activity, PIP/orphan status, trial scale, active substances, yearly submissions, and result reporting for selected sponsors.",
@@ -94,7 +94,7 @@ COMPARE_SPECS <- list(
         separate_rows(Member_state, sep = " / ") %>%
         mutate(Member_state = str_trim(Member_state)) %>%
         filter(Member_state %in% selected),
-    noun = "country", plural = "countries", title = "Country Comparison", icon = "globe",
+    noun = "country", plural = "countries", title = "Country Comparison", icon = "flag",
     filter_label = "Country / Member State", compare_what = "trial activity",
     help_shows = "The comparison will show phase distribution, trial status, sponsor types, top organ classes, PIP status, and yearly submissions.",
     summary = "Phase distribution, trial status, sponsor types, organ classes, PIP/orphan status, trial scale, active substances, yearly submissions, and result reporting for selected countries.",

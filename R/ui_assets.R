@@ -93,7 +93,9 @@ a:hover,a:focus{color:#4C6E96}
 .sidebar .btn-default:hover,.sidebar .btn-default:focus{background:var(--nord-side-active);color:var(--nord-side-fg-hi)}
 .sidebar .btn-primary,.sidebar .btn-primary:hover{color:#fff}
 .sidebar .btn .fa,.sidebar .btn .fas{margin-right:5px}
-.mono-btn{width:100%;margin:4px 0 6px;text-align:left;font-size:12px;border-radius:4px;transition:all 0.15s}
+/* shinydashboard gives sidebar action buttons margin:6px 5px 6px 15px */
+section.sidebar .shiny-bound-input.action-button.mono-btn{display:block;width:100%;margin:4px 0 6px;
+  text-align:left;font-size:12px;border-radius:4px;transition:all 0.15s}
 .sidebar .mono-btn.active{background:var(--nord-frost3);color:#fff;border-color:var(--nord-frost3)}
 
 /* ── Sidebar: collapsible filter groups ── */
