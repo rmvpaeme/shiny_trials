@@ -180,7 +180,40 @@ prepare_trial_data <- function(db_path = DB_PATH, collection = DB_COLLECTION) {
     message(sprintf("DB cleanup: removed %d UUID(s), %d meta-info, %d -3RD record(s)",
                     n_uuid, n_meta, n_3rd))
 
+  # Lightweight audit counters written to pipeline_build_stats.json at the end
+  # so the preprocessing report shows exact per-pass dedup counts rather than
+  # back-calculating them from raw IDs. Never alters trials_cache.rds.
+  build_stats <- list(
+    build_utc                    = format(Sys.time(), "%Y-%m-%dT%H:%M:%SZ", tz = "UTC"),
+    data_processing_version      = DATA_PROCESSING_VERSION,
+    db_cleanup_uuid              = as.integer(n_uuid),
+    db_cleanup_meta              = as.integer(n_meta),
+    db_cleanup_3rd               = as.integer(n_3rd),
+    raw_rows_loaded              = NA_integer_,
+    raw_euctr_rows               = NA_integer_,
+    raw_ctis_rows                = NA_integer_,
+    raw_euctr_base_trials        = NA_integer_,
+    raw_ctis_base_trials         = NA_integer_,
+    euctr_refused_country_rows   = 0L,
+    ctis_amendment_updated       = 0L,
+    swapped_trans_title          = 0L,
+    swapped_trans_base_id        = 0L,
+    swapped_trans_eudract        = 0L,
+    swapped_any_status_twin      = 0L,
+    euctr_repicked_first_entered = 0L,
+    after_unique_ids_rows        = NA_integer_,
+    dropped_pass0_transition_dup = 0L,
+    dropped_pass1_ct_dup         = 0L,
+    dropped_pass2_title_dup      = 0L,
+    dropped_pass3_residual_dup   = 0L,
+    final_rows                   = NA_integer_,
+    final_euctr_rows             = NA_integer_,
+    final_ctis_rows              = NA_integer_,
+    migrated_euctr_era_ctis      = 0L
+  )
+
   result <- get_fields_into_df(fields = c(EUCTR_fields, CTIS_fields), con = db)
+  build_stats$raw_rows_loaded <- as.integer(nrow(result))
   message(sprintf("Raw: %d x %d", nrow(result), ncol(result)))
   
   # Per-Member-State planned counts must be summed from the RAW list:
@@ -247,6 +280,10 @@ prepare_trial_data <- function(db_path = DB_PATH, collection = DB_COLLECTION) {
   result <- result %>% mutate(register = case_when(
     str_detect(`_id`, "^\\d{4}-\\d{6}-\\d{2}-([A-Z]|3RD)") ~ "EUCTR",
     TRUE ~ "CTIS"))
+  build_stats$raw_euctr_rows <- as.integer(sum(result$register == "EUCTR"))
+  build_stats$raw_ctis_rows  <- as.integer(sum(result$register == "CTIS"))
+  build_stats$raw_euctr_base_trials <- as.integer(n_distinct(euctr_base_id(result$`_id`[result$register == "EUCTR"])))
+  build_stats$raw_ctis_base_trials  <- as.integer(n_distinct(str_replace(result$`_id`[result$register == "CTIS"], "-\\d+$", "")))
   message(sprintf("Registers: %s",
                   paste(names(table(result$register)), table(result$register), sep="=", collapse=", ")))
 
@@ -505,6 +542,7 @@ prepare_trial_data <- function(db_path = DB_PATH, collection = DB_COLLECTION) {
     filter(!(register == "EUCTR" &
                str_detect(coalesce(trial_status_raw, ""),
                           regex("^(Not Authorised|Prohibited by CA)$", ignore_case = TRUE))))
+  build_stats$euctr_refused_country_rows <- as.integer(nrow(result) - nrow(country_rows))
   message(sprintf("Country lists: %d EudraCT country record(s) with a refusal status left out",
                   nrow(result) - nrow(country_rows)))
   clu <- agg_field(country_rows, "Member_state") %>% rename(all_countries = val)
@@ -606,6 +644,7 @@ prepare_trial_data <- function(db_path = DB_PATH, collection = DB_COLLECTION) {
 
     if (nrow(to_update) > 0) {
       unique_ids <- unique(c(setdiff(unique_ids, to_update$`_id`), to_update$latest_id))
+      build_stats$ctis_amendment_updated <- as.integer(nrow(to_update))
       message(sprintf("CTIS: updated %d record(s) to their latest amendment version",
                       nrow(to_update)))
     }
@@ -640,6 +679,7 @@ prepare_trial_data <- function(db_path = DB_PATH, collection = DB_COLLECTION) {
     if (nrow(ctis_matches) > 0) {
       euctr_drop <- trans_euctr %>% filter(title_key %in% ctis_matches$title_key) %>% pull(`_id`)
       unique_ids <- unique(c(setdiff(unique_ids, euctr_drop), ctis_matches$`_id`))
+      build_stats$swapped_trans_title <- as.integer(length(euctr_drop))
       message(sprintf("Swapped %d EUCTR 'transitioned' record(s) for CTIS counterpart(s) via title",
                       length(euctr_drop)))
     }
@@ -664,6 +704,7 @@ prepare_trial_data <- function(db_path = DB_PATH, collection = DB_COLLECTION) {
           filter(euctr_base %in% ctis_id_matches$ctis_base) %>%
           pull(`_id`)
         unique_ids <- unique(c(setdiff(unique_ids, euctr_base_drop), ctis_id_matches$`_id`))
+        build_stats$swapped_trans_base_id <- as.integer(length(euctr_base_drop))
 	        message(sprintf("Swapped %d EUCTR 'transitioned' record(s) for CTIS counterpart(s) via base ID",
 	                        length(euctr_base_drop)))
 	      }
@@ -690,6 +731,7 @@ prepare_trial_data <- function(db_path = DB_PATH, collection = DB_COLLECTION) {
 	          pull(`_id`)
 	        unique_ids <- unique(c(setdiff(unique_ids, euctr_transition_drop),
 	                               ctis_transition_matches$`_id`))
+	        build_stats$swapped_trans_eudract <- as.integer(length(euctr_transition_drop))
 	        message(sprintf("Swapped %d EUCTR 'transitioned' record(s) for CTIS counterpart(s) via transition EudraCT number",
 	                        length(euctr_transition_drop)))
 	      }
@@ -707,6 +749,7 @@ prepare_trial_data <- function(db_path = DB_PATH, collection = DB_COLLECTION) {
     ctis_transition_numbers = ctis_rows_all$transition_eudract_number)
   if (nrow(twins) > 0) {
     unique_ids <- unique(c(setdiff(unique_ids, twins$euctr_id), twins$ctis_id))
+    build_stats$swapped_any_status_twin <- as.integer(n_distinct(twins$euctr_id))
     message(sprintf("Swapped %d EUCTR record(s) for CTIS twin(s) via transition EudraCT number (any status)",
                     n_distinct(twins$euctr_id)))
   }
@@ -724,10 +767,12 @@ prepare_trial_data <- function(db_path = DB_PATH, collection = DB_COLLECTION) {
     mutate(trial_base_id = euctr_rows$trial_base_id[match(`_id`, euctr_rows$`_id`)]) %>%
     left_join(euctr_pick %>% rename(pick = `_id`), by = "trial_base_id")
   n_repick <- sum(kept_euctr$`_id` != kept_euctr$pick, na.rm = TRUE)
+  build_stats$euctr_repicked_first_entered <- as.integer(n_repick)
   unique_ids <- unique(c(setdiff(unique_ids, kept_euctr$`_id`), coalesce(kept_euctr$pick, kept_euctr$`_id`)))
   message(sprintf("EudraCT record choice: %d trial(s) re-pointed to the rule-based record", n_repick))
 
 	  result <- result %>% filter(`_id` %in% unique_ids)
+	  build_stats$after_unique_ids_rows <- as.integer(nrow(result))
 
 	  # ── Final cross-register dedup: prefer CTIS over EUCTR ────────────────────
 	  # Pass 0: CTIS transition applications carry the old EudraCT number in
@@ -747,6 +792,7 @@ prepare_trial_data <- function(db_path = DB_PATH, collection = DB_COLLECTION) {
 	    unique()
 	  if (length(transition_dup_euctr) > 0) {
 	    result <- result %>% filter(!(`_id` %in% transition_dup_euctr))
+	    build_stats$dropped_pass0_transition_dup <- as.integer(length(transition_dup_euctr))
 	    message(sprintf("Dropped %d EUCTR record(s) with CTIS transition EudraCT match",
 	                    length(transition_dup_euctr)))
 	  }
@@ -760,6 +806,7 @@ prepare_trial_data <- function(db_path = DB_PATH, collection = DB_COLLECTION) {
     pull(`_id`)
   if (length(ct_dup_euctr) > 0) {
     result <- result %>% filter(!(`_id` %in% ct_dup_euctr))
+    build_stats$dropped_pass1_ct_dup <- as.integer(length(ct_dup_euctr))
     message(sprintf("Dropped %d EUCTR record(s) with duplicate CT number in CTIS", length(ct_dup_euctr)))
   }
 
@@ -775,6 +822,7 @@ prepare_trial_data <- function(db_path = DB_PATH, collection = DB_COLLECTION) {
     pull(`_id`)
   if (length(title_dup_euctr) > 0) {
     result <- result %>% filter(!(`_id` %in% title_dup_euctr))
+    build_stats$dropped_pass2_title_dup <- as.integer(length(title_dup_euctr))
     message(sprintf("Dropped %d EUCTR record(s) with title match in CTIS", length(title_dup_euctr)))
   }
 
@@ -791,6 +839,7 @@ prepare_trial_data <- function(db_path = DB_PATH, collection = DB_COLLECTION) {
     euctr_end_status = result$p_end_of_trial_status)
   if (nrow(resid) > 0) {
     result <- result %>% filter(!(`_id` %in% resid$euctr_id))
+    build_stats$dropped_pass3_residual_dup <- as.integer(nrow(resid))
     message(sprintf("Dropped %d EUCTR record(s) re-registered in CTIS without a transition link: %s",
                     nrow(resid), paste(head(paste(resid$euctr_id, "->", resid$ctis_id), 10), collapse = ", ")))
   }
@@ -815,6 +864,7 @@ prepare_trial_data <- function(db_path = DB_PATH, collection = DB_COLLECTION) {
   # the definitive signal rather than submission date (CTIS stores its own
   # authorization date, not the original EudraCT registration date).
   n_migrated <- sum(result$register == "CTIS" & !is.na(result$transition_eudract_number))
+  build_stats$migrated_euctr_era_ctis <- as.integer(n_migrated)
   result <- result %>%
     mutate(
       analysis_register = if_else(
@@ -1333,6 +1383,15 @@ prepare_trial_data <- function(db_path = DB_PATH, collection = DB_COLLECTION) {
   result <- attach_trial_overrides(result)
 
   result <- add_pip_analysis_cache(result)
+
+  build_stats$final_rows       <- as.integer(nrow(result))
+  build_stats$final_euctr_rows <- as.integer(sum(result$register == "EUCTR", na.rm = TRUE))
+  build_stats$final_ctis_rows  <- as.integer(sum(result$register == "CTIS", na.rm = TRUE))
+  tryCatch({
+    stats_path <- file.path(dirname(db_path), "pipeline_build_stats.json")
+    jsonlite::write_json(build_stats, stats_path, auto_unbox = TRUE, pretty = TRUE)
+    message("Pipeline build stats written to ", stats_path)
+  }, error = function(e) message("Could not write pipeline_build_stats.json: ", e$message))
 
   message(sprintf("Ready: %d trials, %d cols", nrow(result), ncol(result)))
   return(result)

@@ -220,8 +220,10 @@ tryCatch({
 message("=== Cache rebuild complete ===")
 
 # ── Regenerate preprocessing report ──────────────────────────────────────────
-# Knit rmarkdown/preprocessing.Rmd against the freshly rebuilt cache and write the
-# self-contained HTML to www/ so the Shiny app can serve it from the About tab.
+# Build the self-contained HTML pipeline transparency report from the freshly
+# rebuilt cache, SQLite database (read-only), logs, and v2 registries and write
+# it to www/preprocessing.html so the Shiny app serves it from the About tab.
+# Runs with zero Pandoc / R Markdown dependencies in an isolated environment.
 render_preprocessing <- identical(Sys.getenv("RENDER_PREPROCESSING", unset = "auto"), "true") ||
   (identical(Sys.getenv("RENDER_PREPROCESSING", unset = "auto"), "auto") &&
      identical(Sys.getenv("CACHE_PATH", unset = "trials_cache.rds"), "trials_cache.rds"))
@@ -231,51 +233,16 @@ if (!render_preprocessing) {
 } else {
   message("=== Regenerating preprocessing report ===")
   tryCatch({
-    if (!requireNamespace("rmarkdown", quietly = TRUE))
-      stop("rmarkdown package not available")
-    preprocessing_path <- file.path("rmarkdown", "preprocessing.Rmd")
-    if (!file.exists(preprocessing_path))
-      stop("rmarkdown/preprocessing.Rmd not found")
-
-    # Rscript launched from cron/CLI doesn't inherit RStudio's pandoc.
-    # Search known locations and expose the first one found.
-    if (!rmarkdown::pandoc_available()) {
-      pandoc_search <- c(
-        Sys.getenv("RSTUDIO_PANDOC"),
-        "/Applications/RStudio.app/Contents/Resources/app/quarto/bin/tools",
-        "/Applications/RStudio.app/Contents/MacOS/pandoc",
-        "/usr/local/bin",
-        "/opt/homebrew/bin",
-        "/usr/bin"
-      )
-      pandoc_search <- pandoc_search[nzchar(pandoc_search)]
-      has_pandoc <- function(d) file.exists(file.path(d, "pandoc"))
-      found <- Filter(has_pandoc, pandoc_search)
-      if (length(found) == 0L)
-        stop("pandoc not found; install pandoc or run from RStudio")
-      Sys.setenv(RSTUDIO_PANDOC = found[[1L]])
-      message("Using pandoc from: ", found[[1L]])
-    }
+    build_script <- file.path("preprocessing_report", "build.R")
+    if (!file.exists(build_script))
+      stop("preprocessing_report/build.R not found")
 
     if (!dir.exists("www")) dir.create("www")
-    rmarkdown::render(
-      input       = preprocessing_path,
-      output_file = "preprocessing.html",
-      output_dir  = normalizePath("www", mustWork = TRUE),
-      params      = list(
-        cache_path = "trials_cache.rds",
-        log_dir = "data"
-      ),
-      knit_root_dir = getwd(),
-      # Render in its OWN environment. render() defaults to parent.frame(), which
-      # dumps every object the Rmd creates — ~100 of them, including the helper
-      # `%||%` — into this script's environment. Something walking the globals at
-      # session end then hits parse(text = "%||%"), which is not a parseable
-      # expression, and Rscript exits non-zero AFTER the cache, the labels and the
-      # report have all been written successfully. The nightly reads that exit
-      # code, so a cosmetic leak became a reported deploy failure.
-      envir       = new.env(parent = globalenv()),
-      quiet       = TRUE
+    report_env <- new.env(parent = globalenv())
+    sys.source(build_script, envir = report_env)
+    report_env$build_preprocessing_report(
+      output_path = file.path("www", "preprocessing.html"),
+      script_dir  = normalizePath("preprocessing_report", mustWork = TRUE)
     )
     message("=== Preprocessing report written to www/preprocessing.html ===")
   }, error = function(e) {

@@ -3679,7 +3679,7 @@
       "checksum": "56a3db314fff1202a3dedebebec71142"
     },
     "R/data_prep.R": {
-      "checksum": "5c4c3d7586c4ac477225f32622cdfeba"
+      "checksum": "fac03ebdc789ea4b4e4c2e3245e1b8c5"
     },
     "R/cache.R": {
       "checksum": "ef8e9b53d4f1da4b99685775bc8636c2"
@@ -3697,16 +3697,16 @@
       "checksum": "f5f239886c13d23b8f9f1a107f5f41f6"
     },
     "R/ui_helpers.R": {
-      "checksum": "15643a154b158cb19b5c13453d4d5c9e"
+      "checksum": "e48b169dd5e8864cc30deb49cde4e88a"
     },
     "R/filters.R": {
-      "checksum": "d27bf5010b4bcc668df61e9edd436d61"
+      "checksum": "f405fbc6ba58bb05bc96091a3b36c33c"
     },
     "R/sidebar.R": {
       "checksum": "157d90648fb4e3f001c2c3b469c34f6a"
     },
     "R/reports.R": {
-      "checksum": "aebef7dff4ae5589f377e11c98f0c1e8"
+      "checksum": "e1571d7b824f760318d97fa5ea6e5e88"
     },
     "R/mod_about.R": {
       "checksum": "fc0d70aa7fc8cad6fb963ec174971c26"
@@ -3757,19 +3757,22 @@
       "checksum": "317595a3c480d7a835bee9a5776fa92b"
     },
     "rmarkdown/comparison_report.Rmd": {
-      "checksum": "e5860d3d2dd807401670b07b110b733c"
-    },
-    "rmarkdown/preprocessing.Rmd": {
-      "checksum": "1f480812e2ec5c4f17a0817187bdf15f"
+      "checksum": "5d44b3b0eabbc4f70618d398f9a89145"
     },
     "rmarkdown/report.Rmd": {
-      "checksum": "8c5b550197acb6ddf151925f012782c8"
+      "checksum": "f5d6ed61411992c75f538f7250a5c281"
     },
     "trials_cache.rds": {
       "checksum": "fca2528ec6839e0380764d205f6c633e"
     },
     "www/preprocessing.html": {
       "checksum": "b749e7de3f5608d0c07a5407ff1be0fc"
+    },
+    "rmarkdown/_common.R": {
+      "checksum": "d0983396a03d383dac34a2833871be4e"
+    },
+    "rmarkdown/preamble.tex": {
+      "checksum": "8103f5bd44facc0503cb010344788a6b"
     }
   },
   "users": null

@@ -1,31 +1,18 @@
 ---
-title: "EU Paediatric Clinical Trials"
-subtitle: "Summary Report · Dashboard v0.25.0-beta"
-date: "`r format(Sys.Date(), '%B %d, %Y')`"
+title: "EU Clinical Trials Landscape"
+subtitle: "Filtered Summary Report · Dashboard v0.25.0-beta"
+date: "`r format(Sys.Date(), '%d %B %Y')`"
 output:
   pdf_document:
     latex_engine: xelatex
     toc: true
-    toc_depth: 2
+    toc_depth: 1
     number_sections: true
-    fig_width: 6.5
+    fig_width: 6.7
     fig_height: 3.4
     keep_tex: false
-classoption: a4paper
-header-includes:
-  - \usepackage{fontspec}
-  - \IfFontExistsTF{Helvetica}{\setmainfont{Helvetica}[BoldFont=Helvetica-Bold, ItalicFont=Helvetica-Oblique, BoldItalicFont=Helvetica-BoldOblique]}{\IfFontExistsTF{TeX Gyre Heros}{\setmainfont{TeX Gyre Heros}[BoldFont={TeX Gyre Heros Bold}, ItalicFont={TeX Gyre Heros Italic}, BoldItalicFont={TeX Gyre Heros Bold Italic}]}{}}
-  - \usepackage{booktabs}
-  - \usepackage{longtable}
-  - \usepackage{array}
-  - \usepackage{float}
-  - \usepackage{xcolor}
-  - \usepackage{geometry}
-  - \geometry{top=22mm,bottom=22mm,left=22mm,right=22mm}
-  - \definecolor{nordblue}{HTML}{5E81AC}
-  - \definecolor{nordgray}{HTML}{4C566A}
-  - \setlength{\parskip}{5pt}
-  - \setlength{\parindent}{0pt}
+    includes:
+      in_header: preamble.tex
 params:
   data_path: ""
   filters: !r list()
@@ -35,140 +22,89 @@ params:
 
 ```{r setup, include=FALSE}
 knitr::opts_chunk$set(
-  echo    = FALSE,
-  warning = FALSE,
-  message = FALSE,
-  fig.align = "center"
+  echo      = FALSE,
+  warning   = FALSE,
+  message   = FALSE,
+  fig.align = "center",
+  dpi       = 150
 )
 
-suppressPackageStartupMessages({
-  library(dplyr)
-  library(tidyr)
-  library(ggplot2)
-  library(stringr)
-  library(lubridate)
-  library(scales)
-  library(knitr)
-})
+common_path <- if (file.exists("_common.R")) "_common.R" else file.path("rmarkdown", "_common.R")
+source(common_path, local = TRUE)
 
-# ── Data ───────────────────────────────────────────────────────────────────────
+# ── Load filtered trial selection ──────────────────────────────────────────────
 if (nzchar(params$data_path) && file.exists(params$data_path)) {
   df <- readRDS(params$data_path)
 } else {
-  cache <- if (file.exists("trials_cache.rds")) "trials_cache.rds" else file.path("..", "trials_cache.rds")
+  cache <- if (file.exists("trials_cache.rds")) "trials_cache.rds" else file.path(REPORT_REPO_ROOT, "trials_cache.rds")
   if (!file.exists(cache)) stop("Cache not found. Run rebuild_cache.R first.")
   df <- readRDS(cache)
 }
+
+df <- prepare_report_df(df)
 N  <- nrow(df)
 f  <- params$filters
 
-if (!"trial_duration_days" %in% names(df)) df$trial_duration_days <- NA_real_
-
-# sponsor_type arrives as the sponsor pipeline's lowercase entity type
-# (industry, hospital, academic, cooperative_group, ...). This report compares
-# commercial with non-commercial sponsors, so collapse it to those two;
-# "unknown" and blanks become NA.
-df$sponsor_type <- dplyr::case_when(
-  tolower(df$sponsor_type) == "industry"                     ~ "Industry",
-  is.na(df$sponsor_type) |
-    tolower(df$sponsor_type) %in% c("", "unknown")           ~ NA_character_,
-  TRUE                                                           ~ "Non-commercial")
-
-if (N == 0) {
-  cat("\\textbf{No trials match the current filter criteria.}")
+if (N == 0L) {
+  cat("\\begin{methodnote}[Empty Selection]No trials match the current filter criteria.\\end{methodnote}")
   knitr::knit_exit()
 }
 
-# ── Colour palette ─────────────────────────────────────────────────────────────
-BLUE   <- "#5E81AC"; FROST  <- "#81A1C1"; TEAL   <- "#88C0D0"
-GREEN  <- "#A3BE8C"; YELLOW <- "#EBCB8B"; ORANGE <- "#D08770"
-RED    <- "#BF616A"; PURPLE <- "#B48EAD"; GRAY   <- "#4C566A"
-LIGHT  <- "#ECEFF4"; DARK   <- "#2E3440"
-NORD8  <- c(BLUE, GREEN, YELLOW, RED, PURPLE, ORANGE, TEAL, FROST)
+dpv <- if ("data_processing_version" %in% names(df)) {
+  paste(unique(na.omit(df$data_processing_version)), collapse = ", ")
+} else "unknown"
 
-STATUS_COLS <- c(Ongoing = GREEN, Completed = BLUE, Other = ORANGE)
-REG_COLS    <- c(EUCTR = BLUE, CTIS = TEAL)
-PIP_COLS    <- c(Yes = GREEN, No = RED, Unknown = ORANGE)
-
-# ── ggplot2 theme ──────────────────────────────────────────────────────────────
-theme_rep <- function(base = 9) {
-  theme_minimal(base_size = base, base_family = "sans") %+replace% theme(
-    plot.title       = element_text(size = base + 1, face = "bold", color = DARK, hjust = 0),
-    plot.subtitle    = element_text(size = base - 0.5, color = GRAY, hjust = 0),
-    axis.title       = element_text(size = base - 0.5, color = GRAY),
-    axis.text        = element_text(size = base - 1, color = GRAY),
-    axis.text.y      = element_text(margin = margin(r = 2)),
-    panel.grid.major = element_line(color = LIGHT, linewidth = 0.45),
-    panel.grid.minor = element_blank(),
-    legend.position  = "bottom",
-    legend.title     = element_blank(),
-    legend.key.size  = unit(0.32, "cm"),
-    legend.text      = element_text(size = base - 1.5, color = GRAY),
-    plot.margin      = margin(4, 6, 4, 4),
-    plot.background  = element_rect(fill = "white", color = NA),
-    panel.background = element_rect(fill = "white", color = NA),
-    strip.text       = element_text(size = base - 0.5, face = "bold", color = DARK)
-  )
-}
-
-# ── kable helper ───────────────────────────────────────────────────────────────
-nk <- function(x, cap = NULL, cn = colnames(x), al = NULL, lw = FALSE) {
-  kable(x, booktabs = TRUE, linesep = "", caption = cap,
-        col.names = cn, align = al, longtable = lw, escape = TRUE)
-}
-
-fmt_pct <- function(x) sprintf("%.1f%%", x)
-fmt_n   <- function(x) format(x, big.mark = ",")
-iqr_str <- function(x) {
-  q <- quantile(x, c(0.25, 0.75), na.rm = TRUE)
-  sprintf("%.1f\u2013%.1f", q[1], q[2])
-}
-
-# ── Pre-compute summary tables ─────────────────────────────────────────────────
+# ── Pre-compute shared summaries ───────────────────────────────────────────────
 status_tab <- df %>%
-  mutate(status = coalesce(status, "Unknown")) %>%
-  count(status, name = "n") %>%
+  count(status_f, name = "n") %>%
   mutate(pct = round(n / N * 100, 1)) %>%
-  arrange(desc(n))
+  arrange(match(status_f, STATUS_LEVELS))
 
 reg_tab <- df %>%
   count(register, name = "n") %>%
   mutate(pct = round(n / N * 100, 1)) %>%
-  arrange(desc(n))
+  arrange(match(register, c("EUCTR", "CTIS")))
+
+an_reg_tab <- df %>%
+  count(analysis_register, name = "n") %>%
+  mutate(pct = round(n / N * 100, 1)) %>%
+  arrange(match(analysis_register, c("EUCTR", "CTIS")))
+
+age_tab <- if ("age_group" %in% names(df)) {
+  df %>%
+    mutate(age_group = factor(coalesce(as.character(age_group), "Unknown"), levels = AGE_LEVELS)) %>%
+    count(age_group, name = "n") %>%
+    mutate(pct = round(n / N * 100, 1))
+} else NULL
 
 pip_tab <- df %>%
-  mutate(has_PIP = coalesce(has_PIP, "Unknown")) %>%
+  mutate(has_PIP = factor(coalesce(as.character(has_PIP), "Unknown"), levels = c("Yes", "No", "Unknown"))) %>%
   count(has_PIP, name = "n") %>%
-  mutate(pct = round(n / N * 100, 1)) %>%
-  arrange(match(has_PIP, c("Yes", "No", "Unknown")))
+  mutate(pct = round(n / N * 100, 1))
 
 orphan_tab <- if ("is_orphan" %in% names(df)) {
   df %>%
-    mutate(is_orphan = coalesce(is_orphan, "Unknown")) %>%
+    mutate(is_orphan = factor(coalesce(as.character(is_orphan), "Unknown"), levels = c("Yes", "No", "Unknown"))) %>%
     count(is_orphan, name = "n") %>%
-    mutate(pct = round(n / N * 100, 1)) %>%
-    arrange(match(is_orphan, c("Yes", "No", "Unknown")))
-} else {
-  NULL
-}
+    mutate(pct = round(n / N * 100, 1))
+} else NULL
 
 sponsor_tab <- df %>%
-  filter(!is.na(sponsor_type)) %>%
-  count(sponsor_type, name = "n") %>%
-  mutate(pct = round(n / sum(n) * 100, 1)) %>%
-  arrange(desc(n))
+  count(sponsor_group, name = "n") %>%
+  mutate(pct = round(n / N * 100, 1)) %>%
+  arrange(match(sponsor_group, SPONSOR_TYPE_GROUPS))
 
 phase_tab <- df %>%
-  filter(!is.na(phase), phase != "") %>%
+  filter(!is.na(phase), nzchar(trimws(phase))) %>%
   separate_rows(phase, sep = " / ") %>%
   mutate(phase = str_trim(phase)) %>%
-  filter(phase %in% c("Phase I","Phase II","Phase III","Phase IV")) %>%
+  filter(phase %in% c("Phase I", "Phase II", "Phase III", "Phase IV")) %>%
   count(phase, name = "n") %>%
-  mutate(pct = round(n / sum(n) * 100, 1)) %>%
-  arrange(match(phase, c("Phase I","Phase II","Phase III","Phase IV")))
+  mutate(pct = round(n / N * 100, 1)) %>%
+  arrange(match(phase, c("Phase I", "Phase II", "Phase III", "Phase IV")))
 
 country_tab <- df %>%
-  filter(!is.na(Member_state)) %>%
+  filter(!is.na(Member_state), nzchar(trimws(Member_state))) %>%
   separate_rows(Member_state, sep = " / ") %>%
   mutate(Member_state = str_trim(Member_state)) %>%
   filter(Member_state != "") %>%
@@ -176,7 +112,7 @@ country_tab <- df %>%
   mutate(pct = round(n / N * 100, 1))
 
 organ_tab <- df %>%
-  filter(!is.na(MEDDRA_organ_class)) %>%
+  filter(!is.na(MEDDRA_organ_class), nzchar(trimws(MEDDRA_organ_class))) %>%
   separate_rows(MEDDRA_organ_class, sep = " / ") %>%
   mutate(MEDDRA_organ_class = str_trim(MEDDRA_organ_class)) %>%
   filter(MEDDRA_organ_class != "") %>%
@@ -184,7 +120,7 @@ organ_tab <- df %>%
   mutate(pct = round(n / N * 100, 1))
 
 cond_tab <- df %>%
-  filter(!is.na(MEDDRA_term)) %>%
+  filter(!is.na(MEDDRA_term), nzchar(trimws(MEDDRA_term))) %>%
   separate_rows(MEDDRA_term, sep = " / ") %>%
   mutate(MEDDRA_term = str_trim(MEDDRA_term)) %>%
   filter(MEDDRA_term != "") %>%
@@ -193,105 +129,80 @@ cond_tab <- df %>%
 
 year_reg <- df %>%
   filter(!is.na(analysis_year)) %>%
-  mutate(year = analysis_year) %>%
-  count(year, register, name = "n") %>%
+  count(year = as.integer(analysis_year), analysis_register, name = "n") %>%
   arrange(year)
 
 year_total <- year_reg %>%
-  group_by(year) %>% summarise(n = sum(n), .groups = "drop") %>%
-  arrange(year) %>% mutate(cumulative = cumsum(n))
+  group_by(year) %>%
+  summarise(n = sum(n), .groups = "drop") %>%
+  arrange(year) %>%
+  mutate(cumulative = cumsum(n))
 
-countries_per_trial <- df %>%
-  filter(!is.na(Member_state)) %>%
-  rowwise() %>%
-  mutate(nc = length(str_trim(str_split(Member_state, " / ")[[1]]))) %>%
-  pull(nc)
+countries_per_trial <- if ("n_countries" %in% names(df)) {
+  df$n_countries[!is.na(df$n_countries) & df$n_countries > 0]
+} else {
+  na.omit(split_count(df$Member_state))
+}
+conds_per_trial <- na.omit(split_count(df$MEDDRA_term))
 
-conds_per_trial <- df %>%
-  filter(!is.na(MEDDRA_term)) %>%
-  rowwise() %>%
-  mutate(nc = length(str_trim(str_split(MEDDRA_term, " / ")[[1]]))) %>%
-  pull(nc)
-
-# One row per sponsor: a sponsor whose trials carry more than one type (or
-# no type on some) used to appear once per type, which broke the bar chart's
-# factor levels. Its type is the most common known one.
-top_sponsor_tab <- df %>%
-  filter(!is.na(sponsor_name)) %>%
-  group_by(sponsor_name) %>%
-  summarise(n = n(),
-            sponsor_type = if (all(is.na(sponsor_type))) NA_character_ else
-              names(sort(table(sponsor_type), decreasing = TRUE))[1],
-            .groups = "drop") %>%
-  arrange(desc(n)) %>%
-  slice_head(n = 20) %>%
-  mutate(pct = round(n / N * 100, 1))
-
-sponsor_reg <- df %>%
-  filter(!is.na(sponsor_type)) %>%
-  count(sponsor_type, register) %>%
-  pivot_wider(names_from = register, values_from = n, values_fill = 0) %>%
-  mutate(Total = rowSums(across(where(is.numeric)))) %>%
-  arrange(desc(Total))
-
-phase_reg <- df %>%
-  filter(!is.na(phase), phase != "") %>%
-  separate_rows(phase, sep = " / ") %>%
-  mutate(phase = str_trim(phase)) %>%
-  filter(phase %in% c("Phase I","Phase II","Phase III","Phase IV")) %>%
-  count(phase, register) %>%
-  pivot_wider(names_from = register, values_from = n, values_fill = 0) %>%
-  mutate(Total = rowSums(across(where(is.numeric)))) %>%
-  arrange(match(phase, c("Phase I","Phase II","Phase III","Phase IV")))
+top_sponsor_tab <- compute_top_sponsors(df, top_n = 20L)
 
 decision_df <- df %>%
   filter(!is.na(days_to_decision), is.finite(days_to_decision),
          days_to_decision >= 0, days_to_decision < 3650)
 
-# Results posting (completed trials)
 has_results_col <- "has_results" %in% names(df)
-results_base <- df %>% filter(status == "Completed", !is.na(decision_date))
+results_base    <- df %>% filter(status == "Completed")
+results_dated   <- results_base %>% filter(!is.na(decision_date))
+max_full_yr     <- last_complete_year(df$first_registration_date)
+
+# Population denominator matched to active age filter
+age_sel <- if (!is.null(f$age_group) && length(f$age_group) == 1L) as.character(f$age_group) else "All"
+pop_spec <- if (identical(age_sel, "< 18 years")) {
+  list(col = "child_pop", label = "per million children (0-17)")
+} else if (identical(age_sel, "\u2265 18 years") || identical(age_sel, ">= 18 years")) {
+  list(col = "adult_pop", label = "per million adults (18+)")
+} else {
+  list(col = "total_pop", label = "per million total population")
+}
+country_pop_tab <- compute_country_pop_rates(df, pop_spec$col)
 ```
 
-# Applied Filters {-}
+```{r set-headers, results='asis'}
+cat(sprintf("\\renewcommand{\\reportheaderleft}{EU Clinical Trials — Filtered Summary (n = %s)}\n",
+            latex_esc(fmt_n(N))))
+cat(sprintf("\\renewcommand{\\reportheaderright}{%s}\n",
+            latex_esc(format(Sys.Date(), "%d %b %Y"))))
+```
 
-The following filters were active when this report was generated.
+# Executive Summary & Applied Filters {-}
 
-```{r filter-table}
-fnames <- c(
-  "Trial Status", "Source Register",
-  "Submission Date (from)", "Submission Date (to)",
-  "Sponsor / Company", "Country / Member State",
-  "Product / Substance", "Trial Phase", "Part of PIP", "Orphan Designation",
-  "Trial Scope",
-  "MedDRA Organ Class", "Condition / MedDRA Term",
-  "Free-text search"
-)
-fvals <- c(
-  if (length(f$status)   == 0) "All" else paste(f$status,   collapse = ", "),
-  if (length(f$register) == 0) "All" else paste(f$register, collapse = ", "),
-  if (length(f$date_range) >= 1) f$date_range[1] else "\u2014",
-  if (length(f$date_range) >= 2) f$date_range[2] else "\u2014",
-  if (length(f$sponsor) == 0 || identical(f$sponsor, "All")) "All"
-    else paste(f$sponsor, collapse = "; "),
-  if (length(f$country) == 0 || identical(f$country, "All")) "All"
-    else paste(f$country, collapse = "; "),
-  if (length(f$product) == 0 || identical(f$product, "All")) "All"
-    else paste(f$product, collapse = "; "),
-  if (length(f$phase) == 0 || identical(f$phase, "All")) "All"
-    else paste(f$phase, collapse = ", "),
-  if (is.null(f$pip)    || f$pip    == "All") "All" else f$pip,
-  if (is.null(f$orphan) || f$orphan == "All") "All" else f$orphan,
-  if (is.null(f$mononational) || f$mononational == "All") "All" else f$mononational,
-  if (length(f$organ_class) == 0 || identical(f$organ_class, "All")) "All"
-    else paste(f$organ_class, collapse = "; "),
-  if (length(f$condition) == 0 || identical(f$condition, "All")) "All"
-    else paste(f$condition, collapse = "; "),
-  if (is.null(f$text_search) || f$text_search == "(none)" || !nzchar(f$text_search))
-    "(none)" else f$text_search
-)
-nk(data.frame(Filter = fnames, Value = fvals),
-   cn = c("Filter", "Value"), al = c("l","l"))
+```{r exec-kpi-strip, results='asis'}
+n_euctr_an  <- sum(df$analysis_register == "EUCTR", na.rm = TRUE)
+n_ctis_an   <- sum(df$analysis_register == "CTIS",  na.rm = TRUE)
+n_ongoing   <- sum(df$status == "Ongoing",   na.rm = TRUE)
+n_completed <- sum(df$status == "Completed", na.rm = TRUE)
+n_pip_yes   <- sum(df$has_PIP == "Yes",      na.rm = TRUE)
+med_part    <- median(df$participants_planned, na.rm = TRUE)
+
+render_kpi_strip(list(
+  list(value = fmt_n(N), label = "Selected Trials",
+       sub = sprintf("%s EUCTR-era · %s CTIS-native", fmt_n(n_euctr_an), fmt_n(n_ctis_an))),
+  list(value = fmt_pct(n_ongoing / N * 100), label = "Ongoing",
+       sub = paste(fmt_n(n_ongoing), "trials")),
+  list(value = fmt_pct(n_completed / N * 100), label = "Completed",
+       sub = paste(fmt_n(n_completed), "trials")),
+  list(value = fmt_pct(n_pip_yes / N * 100), label = "Part of a PIP",
+       sub = paste(fmt_n(n_pip_yes), "trials")),
+  list(value = if (is.finite(med_part)) fmt_n(med_part) else "\u2014", label = "Median Planned N",
+       sub = "worldwide")
+))
+```
+
+The table below records the sidebar filter state active when this report was generated (cache version `r dpv`).
+
+```{r filter-table, results='asis'}
+render_filter_table(f, include_age = TRUE)
 ```
 
 \newpage
@@ -299,452 +210,478 @@ nk(data.frame(Filter = fnames, Value = fvals),
 # Overview
 
 ```{r overview-summary}
-date_range_str <- if (!all(is.na(df$submission_date_parsed))) {
-  paste(format(min(df$submission_date_parsed, na.rm = TRUE), "%d %b %Y"), "to",
-        format(max(df$submission_date_parsed, na.rm = TRUE), "%d %b %Y"))
-} else "n/a"
+reg_dates <- df$first_registration_date[!is.na(df$first_registration_date)]
+date_range_str <- if (length(reg_dates) > 0L) {
+  paste(format(min(reg_dates), "%d %b %Y"), "to", format(max(reg_dates), "%d %b %Y"))
+} else if (!all(is.na(df$analysis_year))) {
+  paste(min(df$analysis_year, na.rm = TRUE), "to", max(df$analysis_year, na.rm = TRUE))
+} else "\u2014"
 
-n_pip_yes     <- sum(df$has_PIP == "Yes",  na.rm = TRUE)
-n_ongoing     <- sum(df$status  == "Ongoing",   na.rm = TRUE)
-n_completed   <- sum(df$status  == "Completed", na.rm = TRUE)
+n_paed_elig <- if ("age_group" %in% names(df)) {
+  sum(df$age_group %in% c("Paediatric", "Paediatric & Adult"), na.rm = TRUE)
+} else NA_integer_
+
+n_uniq_spon <- n_distinct(sponsor_long(df)$sponsor_label, na.rm = TRUE)
+n_uniq_sub  <- if ("substance_label" %in% names(df)) {
+  df %>%
+    filter(!is.na(substance_label), nzchar(trimws(substance_label))) %>%
+    separate_rows(substance_label, sep = " / ") %>%
+    summarise(n = n_distinct(str_trim(substance_label))) %>%
+    pull(n)
+} else 0L
 
 overview_df <- tibble(
   Metric = c(
-    "Total trials in selection", "Submission date range",
-    "Ongoing", "Completed",
-    "Part of a PIP",
-    "Unique member states", "Unique MedDRA organ classes",
-    "Unique MedDRA conditions"
+    "Total trials in selection",
+    "First registration date range",
+    "Source register (EUCTR / CTIS)",
+    "Analysis register (EUCTR-era / CTIS-native)",
+    "Paediatric-eligible trials (<18 or mixed)",
+    "Unique EEA/UK member states represented",
+    "Unique MedDRA organ classes / conditions",
+    "Unique normalised sponsors / active substances"
   ),
   Value = c(
-    fmt_n(N), date_range_str,
-    paste0(fmt_n(n_ongoing),   " (", round(n_ongoing   / N * 100, 1), "%)"),
-    paste0(fmt_n(n_completed), " (", round(n_completed / N * 100, 1), "%)"),
-    paste0(fmt_n(n_pip_yes),   " (", round(n_pip_yes   / N * 100, 1), "%)"),
-    as.character(nrow(country_tab)),
-    as.character(nrow(organ_tab)),
-    fmt_n(nrow(cond_tab))
+    fmt_n(N),
+    date_range_str,
+    sprintf("%s (%.1f%%) / %s (%.1f%%)",
+            fmt_n(sum(df$register == "EUCTR", na.rm = TRUE)),
+            mean(df$register == "EUCTR", na.rm = TRUE) * 100,
+            fmt_n(sum(df$register == "CTIS", na.rm = TRUE)),
+            mean(df$register == "CTIS", na.rm = TRUE) * 100),
+    sprintf("%s (%.1f%%) / %s (%.1f%%)",
+            fmt_n(n_euctr_an), n_euctr_an / N * 100,
+            fmt_n(n_ctis_an),  n_ctis_an  / N * 100),
+    if (!is.na(n_paed_elig)) sprintf("%s (%.1f%%)", fmt_n(n_paed_elig), n_paed_elig / N * 100) else "\u2014",
+    fmt_n(nrow(country_tab)),
+    sprintf("%s / %s", fmt_n(nrow(organ_tab)), fmt_n(nrow(cond_tab))),
+    sprintf("%s / %s", fmt_n(n_uniq_spon), fmt_n(n_uniq_sub))
   )
 )
-nk(overview_df, cap = paste("Key metrics for the", fmt_n(N), "selected trials."),
-   cn = c("Metric", "Value"), al = c("l","l"))
+nk(overview_df, cap = paste("Summary profile of the", fmt_n(N), "selected trials."),
+   cn = c("Metric", "Value"), al = c("l", "l"))
 ```
 
-## Trial Status and Register Distribution
+## Trial Status, Register Mix & Age Distribution
 
-```{r status-register, fig.show='hold', out.width='49%', fig.height=3.2, fig.cap="Left: trial status distribution. Right: source register distribution."}
+```{r status-register, fig.show='hold', out.width='49%', fig.width=3.6, fig.height=3.1, fig.cap="Left: six-category derived trial status. Right: source register vs. analysis register (migrated CTIS trials attributed to EUCTR-era)."}
 p1 <- status_tab %>%
-  mutate(status = factor(status, levels = status),
-         label  = paste0(fmt_n(n), "\n(", fmt_pct(pct), ")")) %>%
-  ggplot(aes(x = reorder(status, n), y = n, fill = status)) +
-  geom_col(width = 0.65, show.legend = FALSE) +
-  geom_text(aes(label = label), hjust = -0.1, size = 2.8, color = GRAY) +
-  scale_fill_manual(values = STATUS_COLS) +
-  scale_y_continuous(expand = expansion(mult = c(0, 0.22)), labels = comma) +
+  mutate(status_f = factor(status_f, levels = rev(STATUS_LEVELS)),
+         label    = paste0(fmt_n(n), " (", fmt_pct(pct), ")")) %>%
+  ggplot(aes(x = status_f, y = n, fill = status_f)) +
+  geom_col(width = 0.68, show.legend = FALSE) +
+  geom_text(aes(label = label), hjust = -0.06, size = 2.25, color = GRAY) +
+  scale_fill_manual(values = STATUS_COLS, drop = FALSE) +
+  scale_y_continuous(expand = expansion(mult = c(0, 0.46)), labels = comma) +
   coord_flip() +
-  labs(title = "Trial Status", x = NULL, y = "Number of trials") +
+  labs(title = "Trial Status", x = NULL, y = "Trials") +
   theme_rep()
 print(p1)
 
-p2 <- reg_tab %>%
-  mutate(label = paste0(fmt_n(n), "\n(", fmt_pct(pct), ")")) %>%
-  ggplot(aes(x = reorder(register, n), y = n, fill = register)) +
-  geom_col(width = 0.55, show.legend = FALSE) +
-  geom_text(aes(label = label), hjust = -0.1, size = 2.8, color = GRAY) +
+reg_compare <- bind_rows(
+  reg_tab    %>% transmute(View = "Source register",   Register = register,          n = n),
+  an_reg_tab %>% transmute(View = "Analysis register", Register = analysis_register, n = n)
+) %>%
+  mutate(View = factor(View, levels = c("Source register", "Analysis register")),
+         Register = factor(Register, levels = c("EUCTR", "CTIS")))
+
+p2 <- ggplot(reg_compare, aes(x = View, y = n, fill = Register)) +
+  geom_col(position = position_dodge(0.72), width = 0.62) +
+  geom_text(aes(label = fmt_n(n)), position = position_dodge(0.72), vjust = -0.35, size = 2.6, color = GRAY) +
   scale_fill_manual(values = REG_COLS) +
-  scale_y_continuous(expand = expansion(mult = c(0, 0.22)), labels = comma) +
-  coord_flip() +
-  labs(title = "Source Register", x = NULL, y = "Number of trials") +
+  scale_y_continuous(expand = expansion(mult = c(0, 0.16)), labels = comma) +
+  labs(title = "Source vs. Analysis Register", x = NULL, y = "Trials") +
   theme_rep()
 print(p2)
 ```
 
-```{r status-register-tables, fig.show='hold', out.width='49%'}
-nk(status_tab %>% mutate(n = fmt_n(n), pct = fmt_pct(pct)),
-   cn = c("Status", "n", "%"), al = "lrr")
-nk(reg_tab %>% mutate(n = fmt_n(n), pct = fmt_pct(pct)),
-   cn = c("Register", "n", "%"), al = "lrr")
+```{r age-status-tables}
+if (!is.null(age_tab) && nrow(age_tab) > 0L) {
+  nk(age_tab %>% mutate(n = fmt_n(n), pct = fmt_pct(pct)),
+     cap = "Age-group distribution across selected trials.",
+     cn = c("Age Group", "n", "%"), al = c("l", "r", "r"))
+}
 ```
 
-## Per-trial Descriptive Statistics
+## Per-Trial Descriptive Statistics
 
-```{r continuous-table}
-duration_months_summary <- df %>%
+```{r continuous-table, results='asis'}
+dur_months <- df %>%
   filter(status == "Completed",
          !is.na(trial_duration_days), is.finite(trial_duration_days),
          trial_duration_days >= 0, trial_duration_days < 3650) %>%
-  transmute(duration_months = trial_duration_days / 30.4375) %>%
-  pull(duration_months)
+  transmute(m = trial_duration_days / 30.4375) %>%
+  pull(m)
 
-cont_df <- tibble(
-  Metric  = c("Member states per trial", "Conditions (MedDRA terms) per trial",
-              "Submissions per year"),
-  Mean_SD = c(
-    sprintf("%.1f \u00b1 %.1f", mean(countries_per_trial), sd(countries_per_trial)),
-    sprintf("%.1f \u00b1 %.1f", mean(conds_per_trial),     sd(conds_per_trial)),
-    sprintf("%.1f \u00b1 %.1f", mean(year_total$n),        sd(year_total$n))
-  ),
-  Median  = c(
-    sprintf("%.1f", median(countries_per_trial)),
-    sprintf("%.1f", median(conds_per_trial)),
-    sprintf("%.1f", median(year_total$n))
-  ),
-  IQR     = c(
-    iqr_str(countries_per_trial),
-    iqr_str(conds_per_trial),
-    iqr_str(year_total$n)
-  ),
-  Min_Max = c(
-    sprintf("%d\u2013%d", min(countries_per_trial), max(countries_per_trial)),
-    sprintf("%d\u2013%d", min(conds_per_trial),     max(conds_per_trial)),
-    sprintf("%d\u2013%d", min(year_total$n),         max(year_total$n))
+part_vals <- df$participants_planned[!is.na(df$participants_planned) & is.finite(df$participants_planned) & df$participants_planned > 0]
+
+mk_cont_row <- function(label, x, digits = 1) {
+  x <- x[!is.na(x) & is.finite(x)]
+  if (!length(x)) return(NULL)
+  tibble(
+    Metric  = label,
+    n       = fmt_n(length(x)),
+    Mean_SD = mean_sd_str(x, digits),
+    Median  = fmt_num(median(x), digits),
+    IQR     = iqr_str(x, digits),
+    Min_Max = sprintf("%s\u2013%s", fmt_n(min(x)), fmt_n(max(x)))
   )
+}
+
+cont_df <- bind_rows(
+  mk_cont_row("EEA/UK member states per trial", countries_per_trial, 1),
+  mk_cont_row("MedDRA conditions per trial", conds_per_trial, 1),
+  mk_cont_row("Planned participants (worldwide)", part_vals, 0),
+  mk_cont_row("Registrations per calendar year", year_total$n, 1),
+  mk_cont_row("Completed trial duration (months)", dur_months, 1)
 )
 
-if (length(duration_months_summary) > 0) {
-  cont_df <- bind_rows(cont_df, tibble(
-    Metric  = "Trial duration (months, completed)",
-    Mean_SD = sprintf("%.1f \u00b1 %.1f",
-                      mean(duration_months_summary), sd(duration_months_summary)),
-    Median  = sprintf("%.1f", median(duration_months_summary)),
-    IQR     = iqr_str(duration_months_summary),
-    Min_Max = sprintf("%d\u2013%d",
-                      floor(min(duration_months_summary)),
-                      ceiling(max(duration_months_summary)))
-  ))
-}
-
-nk(cont_df,
-   cap = "Descriptive statistics for continuous per-trial and per-year metrics.",
-   cn  = c("Metric", "Mean \u00b1 SD", "Median", "IQR", "Min\u2013Max"),
-   al  = c("l","r","r","r","r"))
+render_fit_table(
+  cont_df,
+  cap = "Descriptive statistics for continuous per-trial and annual metrics.",
+  cn  = c("Metric", "n", "Mean \u00b1 SD", "Median", "IQR", "Min\u2013Max"),
+  al  = c("X", "r", "r", "r", "r", "r"),
+  font_cmd = "\\footnotesize"
+)
 ```
 
 \newpage
 
-# General Statistics
+# Registration Timeline & Register Migration
 
-```{r participants-distribution, fig.height=3.6, fig.cap="Distribution of planned or enrolled participants per trial. Bins are log-spaced but labelled on the original participant-count scale."}
-part_df <- df %>%
-  filter(!is.na(participants_planned), is.finite(participants_planned), participants_planned > 0) %>%
-  mutate(
-    register = coalesce(analysis_register, register),
-    bin = cut(
-      participants_planned,
-      breaks = c(0, 10, 100, 1000, 10000, Inf),
-      labels = c("1-9", "10-99", "100-999", "1,000-9,999", "10,000+"),
-      right = FALSE
-    )
-  ) %>%
-  count(bin, register, name = "n")
-
-if (nrow(part_df) > 0) {
-  part_df %>%
-    ggplot(aes(x = bin, y = n, fill = register)) +
-    geom_col(width = 0.72) +
+```{r timeline-bar, fig.height=3.4, fig.cap="Annual trial registrations by analysis register (first registration year). Migrated CTIS records carrying a transition EudraCT number are attributed to EUCTR-era."}
+if (nrow(year_reg) > 0L) {
+  year_reg %>%
+    mutate(analysis_register = factor(analysis_register, levels = c("EUCTR", "CTIS"))) %>%
+    ggplot(aes(x = year, y = n, fill = analysis_register)) +
+    geom_col(width = 0.78) +
     scale_fill_manual(values = REG_COLS) +
     scale_y_continuous(expand = expansion(mult = c(0, 0.08)), labels = comma) +
-    labs(title = "Trial Participants per Trial",
-         x = "Participants per trial", y = "Trials") +
+    scale_x_continuous(breaks = pretty_breaks(9)) +
+    labs(title = "Annual Registrations by Analysis Register",
+         x = "First Registration Year", y = "Trials") +
     theme_rep()
 } else {
-  cat("\\textit{No participant-count data available for the current filter selection.}")
+  cat("\\textit{No registration year data available.}")
 }
 ```
 
-```{r trial-duration-distribution, fig.height=3.4, fig.cap="Trial duration among completed trials with both start and end-date information. Duration is measured from recruitment start to the recorded or estimated trial end date."}
-duration_df <- df %>%
-  filter(status == "Completed",
-         !is.na(trial_duration_days), is.finite(trial_duration_days),
-         trial_duration_days >= 0, trial_duration_days < 3650) %>%
-  mutate(
-    register = coalesce(analysis_register, register),
-    duration_months = trial_duration_days / 30.4375
-  )
-
-if (nrow(duration_df) > 0) {
-  bind_rows(duration_df, duration_df %>% mutate(register = "All")) %>%
-    mutate(register = factor(register, levels = c("EUCTR", "CTIS", "All"))) %>%
-    ggplot(aes(x = register, y = duration_months, fill = register)) +
-    geom_boxplot(width = 0.55, outlier.alpha = 0.28) +
-    scale_fill_manual(values = c(REG_COLS, All = PURPLE)) +
-    scale_y_continuous(expand = expansion(mult = c(0.02, 0.08)),
-                       labels = comma) +
-    labs(title = "Trial Duration by Register",
-         x = "Register", y = "Trial duration (months)") +
-    theme_rep() +
-    theme(legend.position = "none")
-} else {
-  cat("\\textit{No trial-duration data available for the current filter selection.}")
-}
-```
-
-```{r completion-by-sponsor-type, fig.height=3.4, fig.cap="Percentage of trials authorised in each calendar year that have subsequently reached completed status, by sponsor type. Cohorts with fewer than five trials are excluded."}
-completion_sponsor_df <- df %>%
-  filter(!is.na(decision_date), !is.na(status), !is.na(sponsor_type)) %>%
-  mutate(auth_year = year(decision_date)) %>%
-  filter(auth_year >= 2004, auth_year < year(Sys.Date())) %>%
-  group_by(auth_year, sponsor_type) %>%
-  summarise(n_total = n(),
-            n_completed = sum(status == "Completed", na.rm = TRUE),
-            .groups = "drop") %>%
-  filter(n_total >= 5) %>%
-  mutate(pct_completed = n_completed / n_total * 100)
-
-if (nrow(completion_sponsor_df) > 0) {
-  completion_sponsor_df %>%
-    ggplot(aes(x = auth_year, y = pct_completed,
-               colour = sponsor_type, group = sponsor_type)) +
-    geom_line(linewidth = 0.8) +
-    geom_point(size = 1.8) +
-    scale_colour_manual(values = c(`Non-commercial` = GREEN, Industry = BLUE, Unknown = GRAY)) +
-    scale_x_continuous(breaks = pretty_breaks(8)) +
-    scale_y_continuous(limits = c(0, 105),
-                       labels = function(x) paste0(x, "%")) +
-    labs(title = "Completion Rate by Sponsor Type",
-         x = "Authorisation Year", y = "% Completed") +
+```{r timeline-cumul, fig.height=2.9, fig.cap="Cumulative trial registrations across all selected years."}
+if (nrow(year_total) > 0L) {
+  year_total %>%
+    ggplot(aes(x = year, y = cumulative)) +
+    geom_area(fill = BLUE, alpha = 0.16) +
+    geom_line(color = BLUE, linewidth = 0.9) +
+    geom_point(color = BLUE, size = 1.6) +
+    scale_y_continuous(expand = expansion(mult = c(0, 0.08)), labels = comma) +
+    scale_x_continuous(breaks = pretty_breaks(9)) +
+    labs(title = "Cumulative Trial Registrations", x = NULL, y = "Cumulative trials") +
     theme_rep()
-} else {
-  cat("\\textit{Insufficient data to render completion by sponsor type.}")
 }
 ```
 
-```{r completion-cohort-general, fig.height=3.4, fig.cap="Percentage of trials authorised in each calendar year that have subsequently reached completed status, by source register. Cohorts with fewer than five trials are excluded. More recent cohorts naturally show lower completion rates owing to shorter observation windows."}
-cohort_df <- df %>%
-  filter(!is.na(decision_date), !is.na(status)) %>%
-  mutate(auth_year = year(decision_date),
-         register = coalesce(analysis_register, register)) %>%
-  filter(auth_year >= 2004, auth_year < year(Sys.Date())) %>%
-  group_by(auth_year, register) %>%
-  summarise(n_total     = n(),
-            n_completed = sum(status == "Completed", na.rm = TRUE),
-            .groups     = "drop") %>%
-  filter(n_total >= 5) %>%
-  mutate(pct_completed = n_completed / n_total * 100)
-
-if (nrow(cohort_df) > 0) {
-  cohort_df %>%
-    ggplot(aes(x = auth_year, y = pct_completed,
-               colour = register, group = register)) +
-    geom_line(linewidth = 0.8) +
-    geom_point(size = 1.8) +
-    scale_colour_manual(values = REG_COLS) +
-    scale_x_continuous(breaks = pretty_breaks(8)) +
-    scale_y_continuous(limits = c(0, 105),
-                       labels = function(x) paste0(x, "%")) +
-    labs(title = "Completion Rate by Authorisation Cohort",
-         x = "Authorisation Year", y = "% Completed") +
-    theme_rep()
-} else {
-  cat("\\textit{Insufficient data to render completion cohort chart.}")
-}
-```
-
-```{r completion-cohort-general-table}
-if (nrow(cohort_df) > 0) {
-  nk(cohort_df %>%
-       mutate(pct_completed = sprintf("%.1f%%", pct_completed)) %>%
-       select(auth_year, register, n_total, n_completed, pct_completed) %>%
-       rename(Year = auth_year, Register = register,
-              Authorised = n_total, Completed = n_completed, `% Completed` = pct_completed),
-     cap = "Completion rates by authorisation year and register (cohorts with \u2265 5 trials).",
-     al  = c("l","l","r","r","r"))
-}
-```
-
-\newpage
-
-# Submission Timeline
-
-```{r timeline-bar, fig.height=3.4, fig.cap="Annual trial submissions by source register. CTIS bars appear from 2023 onward; pre-2023 CTIS records (migrated from EudraCT) are counted as EUCTR."}
-year_reg %>%
-  ggplot(aes(x = year, y = n, fill = register)) +
-  geom_col(width = 0.75) +
-  scale_fill_manual(values = REG_COLS) +
-  scale_y_continuous(expand = expansion(mult = c(0, 0.08)), labels = comma) +
-  scale_x_continuous(breaks = pretty_breaks(8)) +
-  labs(title = "Submissions per Year", x = NULL, y = "Number of trials") +
-  theme_rep()
-```
-
-```{r timeline-cumul, fig.height=3.0, fig.cap="Cumulative trial submissions over time."}
-year_total %>%
-  ggplot(aes(x = year, y = cumulative)) +
-  geom_area(fill = BLUE, alpha = 0.18) +
-  geom_line(color = BLUE, linewidth = 0.9) +
-  geom_point(color = BLUE, size = 1.8) +
-  scale_y_continuous(expand = expansion(mult = c(0, 0.08)), labels = comma) +
-  scale_x_continuous(breaks = pretty_breaks(8)) +
-  labs(title = "Cumulative Submissions", x = NULL, y = "Cumulative trials") +
-  theme_rep()
-```
-
-```{r timeline-table}
-ytbl <- year_total %>%
-  mutate(n = fmt_n(n), cumulative = fmt_n(cumulative)) %>%
-  rename(Year = year, Submissions = n, Cumulative = cumulative)
-nk(ytbl, cap = "Submissions and cumulative total by year.", al = c("l","r","r"))
-```
-
-\newpage
-
-# Register Migration
-
-```{r migration-signal, fig.height=3.4, fig.cap="Trials by analysis year and source provenance. CTIS rows with transition EudraCT numbers are shown in their original EUCTR-era registration year."}
+```{r migration-signal, fig.height=3.3, fig.cap="EUCTR-to-CTIS migration signal by first registration year. Orange bars show EudraCT trials that transitioned into CTIS and now hold CTIS records."}
 migration_df <- df %>%
   filter(!is.na(analysis_year)) %>%
   mutate(
     source_type = case_when(
-      register == "CTIS" & coalesce(analysis_register, register) == "EUCTR" ~
-        "CTIS source, EUCTR-era migrated",
-      register == "CTIS" ~ "CTIS source, native CTIS-era",
-      register == "EUCTR" ~ "EUCTR source",
-      TRUE ~ "Other"
+      register == "CTIS" & analysis_register == "EUCTR" ~ "CTIS record (migrated from EUCTR)",
+      register == "CTIS"                                ~ "CTIS record (CTIS-native)",
+      register == "EUCTR"                               ~ "EUCTR record",
+      TRUE                                              ~ "Other"
     ),
     source_type = factor(source_type, levels = c(
-      "EUCTR source",
-      "CTIS source, EUCTR-era migrated",
-      "CTIS source, native CTIS-era",
-      "Other"
+      "EUCTR record", "CTIS record (migrated from EUCTR)", "CTIS record (CTIS-native)", "Other"
     ))
   ) %>%
-  count(analysis_year, source_type, name = "n")
+  count(analysis_year = as.integer(analysis_year), source_type, name = "n")
 
-if (nrow(migration_df) > 0) {
-  migration_df %>%
-    ggplot(aes(x = analysis_year, y = n, fill = source_type)) +
-    geom_col(width = 0.75) +
+if (nrow(migration_df) > 0L) {
+  ggplot(migration_df, aes(x = analysis_year, y = n, fill = source_type)) +
+    geom_col(width = 0.78) +
     scale_fill_manual(values = c(
-      "EUCTR source" = BLUE,
-      "CTIS source, EUCTR-era migrated" = ORANGE,
-      "CTIS source, native CTIS-era" = TEAL,
-      "Other" = GRAY
+      "EUCTR record"                      = BLUE,
+      "CTIS record (migrated from EUCTR)" = ORANGE,
+      "CTIS record (CTIS-native)"         = TEAL,
+      "Other"                             = MUTED
     )) +
-    scale_x_continuous(breaks = pretty_breaks(8)) +
+    scale_x_continuous(breaks = pretty_breaks(9)) +
     scale_y_continuous(expand = expansion(mult = c(0, 0.08)), labels = comma) +
-    labs(title = "EUCTR to CTIS Migration Signal",
-         x = "Analysis Year", y = "Trials") +
+    labs(title = "EUCTR to CTIS Migration Signal", x = "First Registration Year", y = "Trials") +
     theme_rep()
-} else {
-  cat("\\textit{No migration signal data available for the current selection.}")
 }
 ```
 
-```{r migration-timeline, fig.height=3.2, fig.cap="New migrated CTIS records by CTIS authorization month, with cumulative total."}
-migration_timeline_df <- df %>%
+```{r migration-timeline, fig.height=3.0, fig.cap="Monthly CTIS authorisations of migrated EudraCT trials (bars) with cumulative total (line)."}
+mig_tl <- df %>%
   filter(register == "CTIS", !is.na(transition_eudract_number), !is.na(decision_date)) %>%
   mutate(month = floor_date(as.Date(decision_date), "month")) %>%
   count(month, name = "n") %>%
   arrange(month) %>%
   mutate(cumulative = cumsum(n))
 
-if (nrow(migration_timeline_df) > 0) {
-  migration_timeline_df %>%
-    ggplot(aes(x = month)) +
-    geom_col(aes(y = n), fill = ORANGE, width = 25) +
-    geom_line(aes(y = cumulative / max(cumulative) * max(n)), colour = TEAL, linewidth = 0.9) +
-    geom_point(aes(y = cumulative / max(cumulative) * max(n)), colour = TEAL, size = 1.5) +
+if (nrow(mig_tl) > 0L) {
+  scale_k <- max(mig_tl$cumulative) / max(1, max(mig_tl$n))
+  ggplot(mig_tl, aes(x = month)) +
+    geom_col(aes(y = n), fill = ORANGE, width = 24) +
+    geom_line(aes(y = cumulative / scale_k), colour = BLUE, linewidth = 0.85) +
+    geom_point(aes(y = cumulative / scale_k), colour = BLUE, size = 1.4) +
     scale_y_continuous(
-      name = "New migrations / month",
-      sec.axis = sec_axis(~ . / max(migration_timeline_df$n) * max(migration_timeline_df$cumulative),
-                          name = "Cumulative")
+      name = "Migrations / month", labels = comma,
+      sec.axis = sec_axis(~ . * scale_k, name = "Cumulative", labels = comma)
     ) +
-    labs(title = "Migration Timeline", x = NULL) +
+    labs(title = "Monthly Migration Timeline (CTIS Authorisation Date)", x = NULL) +
     theme_rep()
 } else {
-  cat("\\textit{No CTIS migration timeline data available for the current selection.}")
+  cat("\\textit{No migrated CTIS trials with decision dates in the current selection.}")
+}
+```
+
+```{r timeline-table, results='asis'}
+if (nrow(year_reg) > 0L) {
+  ytbl <- year_reg %>%
+    pivot_wider(names_from = analysis_register, values_from = n, values_fill = 0L) %>%
+    left_join(year_total, by = "year") %>%
+    arrange(year)
+  for (col in c("EUCTR", "CTIS")) if (!col %in% names(ytbl)) ytbl[[col]] <- 0L
+  render_long_table(
+    ytbl %>%
+      transmute(Year = as.character(year), `EUCTR-era` = fmt_n(EUCTR), `CTIS-native` = fmt_n(CTIS),
+                Total = fmt_n(n), Cumulative = fmt_n(cumulative)),
+    cap = "Annual and cumulative trial registrations by analysis register.",
+    al = c("l", "r", "r", "r", "r")
+  )
 }
 ```
 
 \newpage
 
-# Geographic Distribution
+# Trial Scale, Duration & Completion
 
-```{r countries-bar, fig.height=5.5, fig.cap="Top 20 EU member states by number of trial participations. A trial spanning multiple countries is counted once per country."}
-country_tab %>%
-  head(20) %>%
-  mutate(Member_state = factor(Member_state, levels = rev(Member_state))) %>%
-  ggplot(aes(x = n, y = Member_state)) +
-  geom_col(fill = FROST, width = 0.7) +
-  geom_text(aes(label = paste0(fmt_n(n), " (", fmt_pct(pct), ")")),
-            hjust = -0.08, size = 2.6, color = GRAY) +
-  scale_x_continuous(expand = expansion(mult = c(0, 0.2)), labels = comma) +
-  labs(title = "Trials by Member State (top 20)", x = "Number of trials", y = NULL) +
-  theme_rep()
+```{r participants-duration, fig.show='hold', out.width='49%', fig.width=3.6, fig.height=3.1, fig.cap="Left: planned worldwide participants per trial (log-spaced bins). Right: completed trial duration (recruitment start to end date, 0–10 years)."}
+part_df <- df %>%
+  filter(!is.na(participants_planned), is.finite(participants_planned), participants_planned > 0) %>%
+  mutate(
+    bin = cut(participants_planned,
+              breaks = c(0, 10, 100, 1000, 10000, Inf),
+              labels = c("1-9", "10-99", "100-999", "1,000-9,999", "10,000+"),
+              right = FALSE),
+    analysis_register = factor(analysis_register, levels = c("EUCTR", "CTIS"))
+  ) %>%
+  count(bin, analysis_register, name = "n")
+
+if (nrow(part_df) > 0L) {
+  p_part <- ggplot(part_df, aes(x = bin, y = n, fill = analysis_register)) +
+    geom_col(width = 0.72) +
+    scale_fill_manual(values = REG_COLS) +
+    scale_y_continuous(expand = expansion(mult = c(0, 0.1)), labels = comma) +
+    labs(title = "Planned Worldwide Participants", x = "Participants", y = "Trials") +
+    theme_rep() +
+    theme(axis.text.x = element_text(angle = 18, hjust = 1))
+  print(p_part)
+}
+
+duration_df <- df %>%
+  filter(status == "Completed",
+         !is.na(trial_duration_days), is.finite(trial_duration_days),
+         trial_duration_days >= 0, trial_duration_days < 3650) %>%
+  mutate(duration_months = trial_duration_days / 30.4375)
+
+if (nrow(duration_df) > 0L) {
+  p_dur <- bind_rows(duration_df, mutate(duration_df, analysis_register = "All")) %>%
+    mutate(analysis_register = factor(analysis_register, levels = c("EUCTR", "CTIS", "All"))) %>%
+    ggplot(aes(x = analysis_register, y = duration_months, fill = analysis_register)) +
+    geom_boxplot(width = 0.55, outlier.alpha = 0.25, outlier.size = 0.8) +
+    scale_fill_manual(values = c(REG_COLS, All = PURPLE)) +
+    scale_y_continuous(expand = expansion(mult = c(0.02, 0.08)), labels = comma) +
+    labs(title = "Completed Trial Duration", x = NULL, y = "Duration (months)") +
+    theme_rep() +
+    theme(legend.position = "none")
+  print(p_dur)
+}
 ```
 
-```{r countries-table}
-nk(country_tab %>% head(20) %>% mutate(n = fmt_n(n), pct = fmt_pct(pct)),
-   cap = "Top 20 member states: trial participations and percentage of all selected trials.",
-   cn  = c("Member State", "n", "% of trials"), al = c("l","r","r"))
+```{r completion-cohorts, fig.show='hold', out.width='49%', fig.width=3.6, fig.height=3.1, fig.cap="Share of authorised trials reaching Completed status by authorisation year (cohorts with >= 5 trials). Left: by sponsor type. Right: by analysis register."}
+comp_sp <- df %>%
+  filter(!is.na(decision_date), !is.na(status)) %>%
+  mutate(auth_year = year(decision_date)) %>%
+  filter(auth_year >= 2004L, auth_year <= max_full_yr) %>%
+  group_by(auth_year, sponsor_group) %>%
+  summarise(n_total = n(), n_comp = sum(status == "Completed", na.rm = TRUE), .groups = "drop") %>%
+  filter(n_total >= 5L) %>%
+  mutate(pct = n_comp / n_total * 100)
+
+if (nrow(comp_sp) > 0L) {
+  p_csp <- ggplot(comp_sp, aes(x = auth_year, y = pct, colour = sponsor_group, group = sponsor_group)) +
+    geom_line(linewidth = 0.8) +
+    geom_point(size = 1.6) +
+    scale_colour_manual(values = SPONSOR_COLS) +
+    scale_x_continuous(breaks = pretty_breaks(6)) +
+    scale_y_continuous(limits = c(0, 105), labels = function(x) paste0(x, "%")) +
+    labs(title = "Completion by Sponsor Type", x = "Authorisation Year", y = "% Completed") +
+    theme_rep()
+  print(p_csp)
+}
+
+comp_reg <- df %>%
+  filter(!is.na(decision_date), !is.na(status)) %>%
+  mutate(auth_year = year(decision_date)) %>%
+  filter(auth_year >= 2004L, auth_year <= max_full_yr) %>%
+  group_by(auth_year, analysis_register) %>%
+  summarise(n_total = n(), n_comp = sum(status == "Completed", na.rm = TRUE), .groups = "drop") %>%
+  filter(n_total >= 5L) %>%
+  mutate(pct = n_comp / n_total * 100)
+
+if (nrow(comp_reg) > 0L) {
+  p_creg <- ggplot(comp_reg, aes(x = auth_year, y = pct, colour = analysis_register, group = analysis_register)) +
+    geom_line(linewidth = 0.8) +
+    geom_point(size = 1.6) +
+    scale_colour_manual(values = REG_COLS) +
+    scale_x_continuous(breaks = pretty_breaks(6)) +
+    scale_y_continuous(limits = c(0, 105), labels = function(x) paste0(x, "%")) +
+    labs(title = "Completion by Analysis Register", x = "Authorisation Year", y = "% Completed") +
+    theme_rep()
+  print(p_creg)
+}
 ```
 
 \newpage
 
-# Therapeutic Areas
+# Geographic Distribution & Global Footprint
 
-## MedDRA Organ Classes
+```{r countries-bars, fig.show='hold', out.width='49%', fig.width=3.6, fig.height=4.8, fig.cap="Left: Top 20 member states by raw trial participations. Right: Top 20 member states normalised by Eurostat year-matched population."}
+if (nrow(country_tab) > 0L) {
+  p_c1 <- country_tab %>%
+    slice_head(n = 20) %>%
+    mutate(Member_state = factor(Member_state, levels = rev(Member_state))) %>%
+    ggplot(aes(x = n, y = Member_state)) +
+    geom_col(fill = BLUE, width = 0.72) +
+    geom_text(aes(label = paste0(fmt_n(n), " (", fmt_pct(pct), ")")),
+              hjust = -0.05, size = 2.15, color = GRAY) +
+    scale_x_continuous(expand = expansion(mult = c(0, 0.46)), labels = comma) +
+    labs(title = "Top 20 Member States (Count)", x = "Trials", y = NULL) +
+    theme_rep(8.5)
+  print(p_c1)
+}
 
-```{r organ-bar, fig.height=4.8, fig.cap="Trials per MedDRA system organ class (top 15). Trials may belong to more than one class."}
-organ_tab %>%
-  head(15) %>%
-  mutate(lbl = str_wrap(MEDDRA_organ_class, 35),
-         lbl = factor(lbl, levels = rev(lbl))) %>%
-  ggplot(aes(x = n, y = lbl)) +
-  geom_col(fill = PURPLE, width = 0.72) +
-  geom_text(aes(label = paste0(fmt_n(n), " (", fmt_pct(pct), ")")),
-            hjust = -0.08, size = 2.5, color = GRAY) +
-  scale_x_continuous(expand = expansion(mult = c(0, 0.25)), labels = comma) +
-  labs(title = "MedDRA Organ Classes (top 15)", x = "Number of trials", y = NULL) +
-  theme_rep()
+if (nrow(country_pop_tab) > 0L) {
+  p_c2 <- country_pop_tab %>%
+    slice_head(n = 20) %>%
+    mutate(Member_state = factor(Member_state, levels = rev(Member_state))) %>%
+    ggplot(aes(x = rate_per_m, y = Member_state)) +
+    geom_col(fill = TEAL, width = 0.72) +
+    geom_text(aes(label = sprintf("%.1f", rate_per_m)),
+              hjust = -0.1, size = 2.3, color = GRAY) +
+    scale_x_continuous(expand = expansion(mult = c(0, 0.22)), labels = comma) +
+    labs(title = "Population-Normalised Rate",
+         subtitle = paste("Trials", pop_spec$label),
+         x = paste("Trials", pop_spec$label), y = NULL) +
+    theme_rep(8.5)
+  print(p_c2)
+}
 ```
 
-```{r organ-table}
-nk(organ_tab %>% mutate(n = fmt_n(n), pct = fmt_pct(pct)),
-   cap = "All MedDRA system organ classes: number of trials and percentage.",
-   cn  = c("MedDRA Organ Class", "n", "% of trials"),
-   al  = c("l","r","r"), lw = TRUE)
+```{r geo-top-table}
+if (nrow(country_tab) > 0L) {
+  geo_tbl <- country_tab %>%
+    slice_head(n = 20) %>%
+    left_join(country_pop_tab %>% select(Member_state, rate_per_m), by = "Member_state") %>%
+    transmute(
+      `Member State` = Member_state,
+      Trials         = fmt_n(n),
+      `% of Trials`  = fmt_pct(pct),
+      `Rate / M pop` = ifelse(is.na(rate_per_m), "\u2014", sprintf("%.1f", rate_per_m))
+    )
+  nk(geo_tbl,
+     cap = paste0("Top 20 EEA/UK member states: trial participations and Eurostat year-matched rate (",
+                  pop_spec$label, ")."),
+     al = c("l", "r", "r", "r"))
+}
+```
+
+```{r geo-noneea-table}
+non_eea_tab <- df %>%
+  mutate(has_non_eea_sites = factor(coalesce(as.character(has_non_eea_sites), "Unknown"),
+                                    levels = c("Yes", "No", "Unknown"))) %>%
+  count(register, has_non_eea_sites, name = "n") %>%
+  group_by(register) %>%
+  mutate(pct = sprintf("%s (%.1f%%)", fmt_n(n), n / sum(n) * 100)) %>%
+  ungroup() %>%
+  select(Register = register, has_non_eea_sites, pct) %>%
+  pivot_wider(names_from = has_non_eea_sites, values_from = pct, values_fill = "0 (0.0%)")
+
+nk(non_eea_tab,
+   cap = "Trials with sites outside the EEA (EUCTR E.8.6.1/E.8.6.2 union; CTIS rest-of-world planned > 0).",
+   al = c("l", rep("r", ncol(non_eea_tab) - 1L)))
 ```
 
 \newpage
 
-## Conditions (MedDRA Terms)
+# Therapeutic Areas & Active Substances
 
-```{r cond-bar, fig.height=5.2, fig.cap="Top 20 MedDRA conditions. Trials may be classified under more than one condition."}
-cond_tab %>%
-  head(20) %>%
-  mutate(lbl = str_trunc(MEDDRA_term, 45),
-         lbl = factor(lbl, levels = rev(lbl))) %>%
-  ggplot(aes(x = n, y = lbl)) +
-  geom_col(fill = TEAL, width = 0.72) +
-  geom_text(aes(label = paste0(fmt_n(n), " (", fmt_pct(pct), ")")),
-            hjust = -0.08, size = 2.5, color = GRAY) +
-  scale_x_continuous(expand = expansion(mult = c(0, 0.25)), labels = comma) +
-  labs(title = "MedDRA Conditions (top 20)", x = "Number of trials", y = NULL) +
-  theme_rep()
+## MedDRA Organ Classes & Conditions
+
+```{r organ-bar, fig.height=4.8, fig.cap="Top 15 MedDRA System Organ Classes (SOC). Trials may map to multiple classes."}
+if (nrow(organ_tab) > 0L) {
+  organ_tab %>%
+    slice_head(n = 15) %>%
+    mutate(lbl = str_wrap(MEDDRA_organ_class, 38),
+           lbl = factor(lbl, levels = rev(lbl))) %>%
+    ggplot(aes(x = n, y = lbl)) +
+    geom_col(fill = PURPLE, width = 0.72) +
+    geom_text(aes(label = paste0(fmt_n(n), " (", fmt_pct(pct), ")")),
+              hjust = -0.08, size = 2.5, color = GRAY) +
+    scale_x_continuous(expand = expansion(mult = c(0, 0.28)), labels = comma) +
+    labs(title = "Top 15 MedDRA System Organ Classes", x = "Trials", y = NULL) +
+    theme_rep()
+} else {
+  cat("\\textit{No MedDRA organ class data available.}")
+}
 ```
 
-```{r cond-table}
-nk(cond_tab %>% head(30) %>% mutate(n = fmt_n(n), pct = fmt_pct(pct)),
-   cap = "Top 30 MedDRA conditions: number of trials and percentage.",
-   cn  = c("MedDRA Condition", "n", "% of trials"), al = c("l","r","r"))
+```{r cond-bar, fig.height=5.0, fig.cap="Top 20 specific MedDRA conditions."}
+if (nrow(cond_tab) > 0L) {
+  cond_tab %>%
+    slice_head(n = 20) %>%
+    mutate(lbl = str_trunc(MEDDRA_term, 46),
+           lbl = factor(lbl, levels = rev(lbl))) %>%
+    ggplot(aes(x = n, y = lbl)) +
+    geom_col(fill = TEAL, width = 0.72) +
+    geom_text(aes(label = paste0(fmt_n(n), " (", fmt_pct(pct), ")")),
+              hjust = -0.08, size = 2.4, color = GRAY) +
+    scale_x_continuous(expand = expansion(mult = c(0, 0.28)), labels = comma) +
+    labs(title = "Top 20 MedDRA Conditions", x = "Trials", y = NULL) +
+    theme_rep()
+} else {
+  cat("\\textit{No MedDRA condition data available.}")
+}
+```
+
+```{r organ-table, results='asis'}
+if (nrow(organ_tab) > 0L) {
+  render_long_table(
+    organ_tab %>% transmute(`MedDRA Organ Class` = MEDDRA_organ_class, n = fmt_n(n), `%` = fmt_pct(pct)),
+    cap = "All MedDRA System Organ Classes in the current selection.",
+    al = c("l", "r", "r")
+  )
+}
 ```
 
 \newpage
 
-# Active Substances
+## Active Substances (EU INN Normalised)
 
-```{r active-substance-bar, fig.height=5.2, fig.cap="Top 20 normalised active substances by trial count, split by source register."}
+```{r active-substance-bar, fig.height=5.0, fig.cap="Top 20 normalised active substances (EU INN canonicals from substance pipeline v2), split by source register."}
 substance_rows <- if ("substance_label" %in% names(df)) {
   df %>%
-    filter(!is.na(substance_label), nchar(str_trim(substance_label)) > 0) %>%
+    filter(!is.na(substance_label), nzchar(trimws(substance_label))) %>%
     select(`_id`, register, year = analysis_year, substance_label) %>%
     separate_rows(substance_label, sep = " / ") %>%
     mutate(active_substance = str_squish(substance_label)) %>%
-    filter(nchar(active_substance) > 0)
+    filter(nzchar(active_substance)) %>%
+    distinct(`_id`, active_substance, .keep_all = TRUE)
 } else {
-  tibble(`_id` = character(), register = character(), year = integer(),
-         substance_label = character(), active_substance = character())
+  tibble(`_id` = character(), register = character(), year = integer(), active_substance = character())
 }
 
 top_substances <- substance_rows %>%
@@ -752,7 +689,7 @@ top_substances <- substance_rows %>%
   slice_head(n = 20) %>%
   pull(active_substance)
 
-if (length(top_substances) > 0) {
+if (length(top_substances) > 0L) {
   substance_rows %>%
     filter(active_substance %in% top_substances) %>%
     count(active_substance, register) %>%
@@ -760,353 +697,328 @@ if (length(top_substances) > 0) {
     ggplot(aes(x = n, y = active_substance, fill = register)) +
     geom_col(width = 0.72) +
     scale_fill_manual(values = REG_COLS) +
-    scale_x_continuous(expand = expansion(mult = c(0, 0.15)), labels = comma) +
-    labs(title = "Top Active Substances", x = "Trials", y = NULL) +
+    scale_x_continuous(expand = expansion(mult = c(0, 0.14)), labels = comma) +
+    labs(title = "Top 20 Normalised Active Substances", x = "Trials", y = NULL) +
     theme_rep()
 } else {
-  cat("\\textit{No normalised active substance data available for the current selection.}")
+  cat("\\textit{No normalised active substance data available for this selection.}")
 }
 ```
 
-```{r active-substance-timeline, fig.height=3.6, fig.cap="Annual trial counts for the eight most frequent normalised active substances in the current selection."}
-timeline_substances <- head(top_substances, 8)
-
-if (length(timeline_substances) > 0) {
+```{r active-substance-timeline, fig.height=3.5, fig.cap="Annual trial registrations for the eight most frequent active substances (complete calendar years)."}
+tl_subs <- head(top_substances, 8L)
+if (length(tl_subs) > 0L) {
   substance_rows %>%
-    filter(active_substance %in% timeline_substances, !is.na(year)) %>%
+    filter(active_substance %in% tl_subs, !is.na(year)) %>%
+    mutate(year = as.integer(year)) %>%
+    filter(year >= 2004L, year <= max_full_yr) %>%
     count(year, active_substance) %>%
-    mutate(active_substance = factor(active_substance, levels = timeline_substances)) %>%
+    mutate(active_substance = factor(active_substance, levels = tl_subs)) %>%
     ggplot(aes(x = year, y = n, colour = active_substance, group = active_substance)) +
     geom_line(linewidth = 0.8) +
-    geom_point(size = 1.6) +
-    scale_colour_manual(values = setNames(colorRampPalette(NORD8)(length(timeline_substances)),
-                                          timeline_substances)) +
+    geom_point(size = 1.5) +
+    scale_colour_manual(values = setNames(NORD8[seq_along(tl_subs)], tl_subs)) +
     scale_x_continuous(breaks = pretty_breaks(8)) +
     scale_y_continuous(expand = expansion(mult = c(0, 0.12)), labels = comma) +
-    labs(title = "Active Substance Evolution Over Time",
-         x = NULL, y = "Trials") +
+    labs(title = "Top 8 Active Substances Over Time", x = "First Registration Year", y = "Trials") +
     theme_rep()
-} else {
-  cat("\\textit{No active substance timeline data available for the current selection.}")
 }
 ```
 
 \newpage
 
-# Trial Phases
+# Trial Phases & Sponsor Landscape
 
-```{r phase-dist, fig.height=3.0, fig.cap="Phase distribution across all selected trials. Trials with combined phase designations (e.g. Phase I/II) are counted once per constituent phase."}
-phase_tab %>%
-  ggplot(aes(x = phase, y = n, fill = phase)) +
-  geom_col(width = 0.65, show.legend = FALSE) +
-  geom_text(aes(label = paste0(fmt_n(n), "\n(", fmt_pct(pct), ")")),
-            vjust = -0.3, size = 2.6, color = GRAY) +
-  scale_fill_manual(values = setNames(NORD8[seq_along(phase_tab$phase)], phase_tab$phase)) +
-  scale_y_continuous(expand = expansion(mult = c(0, 0.22)), labels = comma) +
-  labs(title = "Phase Distribution", x = NULL, y = "Number of trials") +
-  theme_rep()
+## Phase Distribution
+
+```{r phase-charts, fig.show='hold', out.width='49%', fig.width=3.6, fig.height=3.0, fig.cap="Left: phase distribution (combined phases counted in each constituent phase). Right: phase by sponsor type (Industry, Non-commercial, Unknown)."}
+if (nrow(phase_tab) > 0L) {
+  p_ph1 <- ggplot(phase_tab, aes(x = phase, y = n, fill = phase)) +
+    geom_col(width = 0.62, show.legend = FALSE) +
+    geom_text(aes(label = paste0(fmt_n(n), "\n(", fmt_pct(pct), ")")),
+              vjust = -0.25, size = 2.5, color = GRAY) +
+    scale_fill_manual(values = setNames(NORD8[seq_len(nrow(phase_tab))], phase_tab$phase)) +
+    scale_y_continuous(expand = expansion(mult = c(0, 0.24)), labels = comma) +
+    labs(title = "Trial Phase Distribution", x = NULL, y = "Trials") +
+    theme_rep()
+  print(p_ph1)
+
+  p_ph2 <- df %>%
+    filter(!is.na(phase), nzchar(trimws(phase))) %>%
+    separate_rows(phase, sep = " / ") %>%
+    mutate(phase = str_trim(phase)) %>%
+    filter(phase %in% c("Phase I", "Phase II", "Phase III", "Phase IV")) %>%
+    count(phase, sponsor_group) %>%
+    ggplot(aes(x = phase, y = n, fill = sponsor_group)) +
+    geom_col(position = position_dodge(0.75), width = 0.66) +
+    scale_fill_manual(values = SPONSOR_COLS) +
+    scale_y_continuous(expand = expansion(mult = c(0, 0.12)), labels = comma) +
+    labs(title = "Phase by Sponsor Type", x = NULL, y = "Trials") +
+    theme_rep()
+  print(p_ph2)
+}
 ```
 
-```{r phase-by-register, fig.show='hold', out.width='49%', fig.height=3.2, fig.cap="Left: phase by source register. Right: phase by trial status."}
-df %>%
-  filter(!is.na(phase), phase != "") %>%
-  separate_rows(phase, sep = " / ") %>%
-  mutate(phase = str_trim(phase)) %>%
-  filter(phase %in% c("Phase I","Phase II","Phase III","Phase IV")) %>%
-  count(phase, register) %>%
-  ggplot(aes(x = phase, y = n, fill = register)) +
-  geom_col(position = position_dodge(0.72), width = 0.65) +
-  scale_fill_manual(values = REG_COLS) +
-  scale_y_continuous(expand = expansion(mult = c(0, 0.10)), labels = comma) +
-  labs(title = "Phase by Register", x = NULL, y = "Number of trials") +
-  theme_rep()
+```{r phase-status-reg, fig.show='hold', out.width='49%', fig.width=3.6, fig.height=3.0, fig.cap="Left: phase by source register. Right: phase by six-category trial status."}
+if (nrow(phase_tab) > 0L) {
+  ph_long <- df %>%
+    filter(!is.na(phase), nzchar(trimws(phase))) %>%
+    separate_rows(phase, sep = " / ") %>%
+    mutate(phase = str_trim(phase)) %>%
+    filter(phase %in% c("Phase I", "Phase II", "Phase III", "Phase IV"))
 
-df %>%
-  filter(!is.na(phase), phase != "", !is.na(status)) %>%
-  separate_rows(phase, sep = " / ") %>%
-  mutate(phase = str_trim(phase)) %>%
-  filter(phase %in% c("Phase I","Phase II","Phase III","Phase IV")) %>%
-  count(phase, status) %>%
-  ggplot(aes(x = phase, y = n, fill = status)) +
-  geom_col(position = position_dodge(0.72), width = 0.65) +
-  scale_fill_manual(values = STATUS_COLS) +
-  scale_y_continuous(expand = expansion(mult = c(0, 0.10)), labels = comma) +
-  labs(title = "Phase by Status", x = NULL, y = "Number of trials") +
-  theme_rep()
+  p_pr <- ph_long %>%
+    count(phase, register) %>%
+    ggplot(aes(x = phase, y = n, fill = register)) +
+    geom_col(position = position_dodge(0.72), width = 0.64) +
+    scale_fill_manual(values = REG_COLS) +
+    scale_y_continuous(expand = expansion(mult = c(0, 0.12)), labels = comma) +
+    labs(title = "Phase by Register", x = NULL, y = "Trials") +
+    theme_rep()
+  print(p_pr)
+
+  p_ps <- ph_long %>%
+    count(phase, status_f) %>%
+    ggplot(aes(x = phase, y = n, fill = status_f)) +
+    geom_col(width = 0.64) +
+    scale_fill_manual(values = STATUS_COLS) +
+    scale_y_continuous(expand = expansion(mult = c(0, 0.10)), labels = comma) +
+    labs(title = "Phase by Trial Status", x = NULL, y = "Trials") +
+    theme_rep()
+  print(p_ps)
+}
 ```
 
-```{r phase-by-sponsor, fig.height=3.2, fig.cap="Phase distribution by sponsor type (Non-commercial vs Industry)."}
-df %>%
-  filter(!is.na(phase), phase != "", !is.na(sponsor_type)) %>%
-  separate_rows(phase, sep = " / ") %>%
-  mutate(phase = str_trim(phase)) %>%
-  filter(phase %in% c("Phase I","Phase II","Phase III","Phase IV")) %>%
-  count(phase, sponsor_type) %>%
-  ggplot(aes(x = phase, y = n, fill = sponsor_type)) +
-  geom_col(position = position_dodge(0.72), width = 0.65) +
-  scale_fill_manual(values = c(`Non-commercial` = GREEN, Industry = BLUE)) +
-  scale_y_continuous(expand = expansion(mult = c(0, 0.10)), labels = comma) +
-  labs(title = "Phase by Sponsor Type", x = NULL, y = "Number of trials") +
-  theme_rep()
-```
+## Sponsor Types & Top Normalised Sponsors
 
-```{r phase-tables, fig.show='hold', out.width='49%'}
-nk(phase_tab %>% mutate(n = fmt_n(n), pct = fmt_pct(pct)),
-   cn = c("Phase", "n", "%"), al = "lrr")
-nk(phase_reg %>% mutate(across(where(is.numeric), fmt_n)),
-   cap = "Phase by register.", al = c("l", rep("r", ncol(phase_reg) - 1)))
-```
-
-\newpage
-
-# Sponsor Analysis
-
-```{r sponsor-type, fig.show='hold', out.width='49%', fig.height=3.0, fig.cap="Left: sponsor type distribution. Right: sponsor type by source register."}
-sponsor_tab %>%
-  ggplot(aes(x = reorder(sponsor_type, n), y = n, fill = sponsor_type)) +
-  geom_col(width = 0.55, show.legend = FALSE) +
-  geom_text(aes(label = paste0(fmt_n(n), "\n(", fmt_pct(pct), ")")),
-            hjust = -0.1, size = 2.8, color = GRAY) +
-  scale_fill_manual(values = c(`Non-commercial` = GREEN, Industry = BLUE)) +
-  scale_y_continuous(expand = expansion(mult = c(0, 0.28)), labels = comma) +
+```{r sponsor-type-charts, fig.show='hold', out.width='49%', fig.width=3.6, fig.height=2.9, fig.cap="Left: commercial vs. non-commercial vs. unknown sponsorship. Right: sponsor group by source register."}
+p_st1 <- sponsor_tab %>%
+  mutate(sponsor_group = factor(sponsor_group, levels = rev(SPONSOR_TYPE_GROUPS)),
+         label = paste0(fmt_n(n), " (", fmt_pct(pct), ")")) %>%
+  ggplot(aes(x = sponsor_group, y = n, fill = sponsor_group)) +
+  geom_col(width = 0.58, show.legend = FALSE) +
+  geom_text(aes(label = label), hjust = -0.06, size = 2.25, color = GRAY) +
+  scale_fill_manual(values = SPONSOR_COLS) +
+  scale_y_continuous(expand = expansion(mult = c(0, 0.48)), labels = comma) +
   coord_flip() +
-  labs(title = "Sponsor Type", x = NULL, y = "Trials") +
+  labs(title = "Sponsor Type Groups", x = NULL, y = "Trials") +
   theme_rep()
+print(p_st1)
 
-df %>%
-  filter(!is.na(sponsor_type)) %>%
-  count(sponsor_type, register) %>%
-  ggplot(aes(x = sponsor_type, y = n, fill = register)) +
-  geom_col(position = position_dodge(0.72), width = 0.65) +
+p_st2 <- df %>%
+  count(sponsor_group, register) %>%
+  ggplot(aes(x = sponsor_group, y = n, fill = register)) +
+  geom_col(position = position_dodge(0.72), width = 0.64) +
   scale_fill_manual(values = REG_COLS) +
-  scale_y_continuous(expand = expansion(mult = c(0, 0.10)), labels = comma) +
-  labs(title = "Sponsor Type by Register", x = NULL, y = "Trials") +
+  scale_y_continuous(expand = expansion(mult = c(0, 0.12)), labels = comma) +
+  labs(title = "Sponsor Group by Register", x = NULL, y = "Trials") +
   theme_rep()
+print(p_st2)
 ```
 
-```{r sponsor-reg-table}
-nk(sponsor_reg %>% mutate(across(where(is.numeric), fmt_n)),
-   cap = "Sponsor type by source register.",
-   al  = c("l", rep("r", ncol(sponsor_reg) - 1)))
+```{r sponsor-granular-table}
+gran_tab <- df %>%
+  count(Category = sponsor_type_raw_cat, Group = sponsor_group, name = "n") %>%
+  arrange(desc(n)) %>%
+  mutate(`%` = fmt_pct(n / N * 100), n = fmt_n(n))
+nk(gran_tab, cap = "Granular sponsor-type breakdown (register commercial flag + v2 entity type).",
+   al = c("l", "l", "r", "r"))
 ```
 
-## Top Sponsors
-
-```{r top-sponsor-bar, fig.height=5.5, fig.cap="Top 20 sponsors by trial count. Sponsor names are normalised (legal suffixes stripped, canonical brand names applied). Colour indicates sponsor type."}
-if (nrow(top_sponsor_tab) > 0) {
+```{r top-sponsor-bar, fig.height=5.2, fig.cap="Top 20 normalised sponsors (v2 canonical brands with human curation precedence; multi-sponsor trials counted once per sponsor)."}
+if (nrow(top_sponsor_tab) > 0L) {
   top_sponsor_tab %>%
-    mutate(sponsor_name = factor(sponsor_name, levels = rev(sponsor_name)),
-           sponsor_type = coalesce(sponsor_type, "Unknown")) %>%
-    ggplot(aes(x = n, y = sponsor_name, fill = sponsor_type)) +
-    geom_col(width = 0.65) +
+    mutate(lbl = str_trunc(sponsor_label, 42),
+           lbl = factor(lbl, levels = rev(lbl))) %>%
+    ggplot(aes(x = n, y = lbl, fill = sponsor_group)) +
+    geom_col(width = 0.68) +
     geom_text(aes(label = paste0(fmt_n(n), " (", fmt_pct(pct), ")")),
-              hjust = -0.1, size = 2.6, color = GRAY) +
-    scale_fill_manual(values = c(`Non-commercial` = GREEN, Industry = BLUE, Unknown = GRAY),
-                      name = "Sponsor Type") +
-    scale_x_continuous(expand = expansion(mult = c(0, 0.25)), labels = comma) +
-    labs(title = "Top 20 Sponsors", x = "Trials", y = NULL) +
+              hjust = -0.08, size = 2.4, color = GRAY) +
+    scale_fill_manual(values = SPONSOR_COLS) +
+    scale_x_continuous(expand = expansion(mult = c(0, 0.28)), labels = comma) +
+    labs(title = "Top 20 Normalised Sponsors", x = "Trials", y = NULL) +
     theme_rep()
 } else {
-  cat("\\textit{No sponsor name data available for this filter selection.}")
+  cat("\\textit{No sponsor label data available for this selection.}")
 }
 ```
 
 ```{r top-sponsor-table}
-if (nrow(top_sponsor_tab) > 0) {
+if (nrow(top_sponsor_tab) > 0L) {
   nk(top_sponsor_tab %>%
-       select(sponsor_name, sponsor_type, n, pct) %>%
-       rename(Sponsor = sponsor_name, Type = sponsor_type,
-              Trials = n, `%` = pct) %>%
-       mutate(Trials = fmt_n(Trials), `%` = fmt_pct(`%`)),
-     cap = "Top 20 sponsors by trial count.",
-     al  = c("l","l","r","r"))
+       transmute(Sponsor = sponsor_label, Group = sponsor_group,
+                 Trials = fmt_n(n), `%` = fmt_pct(pct)),
+     cap = "Top 20 normalised sponsors by trial count.",
+     al = c("l", "l", "r", "r"))
 }
 ```
 
 \newpage
 
-# Regulatory Status
+# Regulatory Designations, Result Reporting & Decision Timelines
 
-## Paediatric Investigation Plans (PIP)
+## PIP & Orphan Designation
 
-A Paediatric Investigation Plan (PIP) is a development plan aimed at ensuring that medicines are researched and authorised for use in children. PIP involvement is recorded in the registry at submission.
-
-```{r pip-bar, fig.show='hold', out.width='49%', fig.height=3.0, fig.cap="Left: overall PIP status. Right: PIP status by source register."}
-pip_tab %>%
-  mutate(has_PIP = factor(has_PIP, levels = c("Yes","No","Unknown"))) %>%
-  ggplot(aes(x = has_PIP, y = n, fill = has_PIP)) +
-  geom_col(width = 0.6, show.legend = FALSE) +
-  geom_text(aes(label = paste0(fmt_n(n), "\n(", fmt_pct(pct), ")")),
-            vjust = -0.3, size = 2.6, color = GRAY) +
-  scale_fill_manual(values = PIP_COLS) +
-  scale_y_continuous(expand = expansion(mult = c(0, 0.2)), labels = comma) +
-  labs(title = "PIP Status", x = NULL, y = "Trials") +
-  theme_rep()
-
-df %>%
-  mutate(has_PIP = coalesce(has_PIP, "Unknown")) %>%
+```{r pip-orphan-bars, fig.show='hold', out.width='49%', fig.width=3.6, fig.height=3.0, fig.cap="Left: Paediatric Investigation Plan (PIP) status by register. Right: Orphan designation status by register. Note: empty CTIS lists map to No, whereas EUCTR retains Unknown."}
+p_pip <- df %>%
+  mutate(has_PIP = factor(coalesce(as.character(has_PIP), "Unknown"), levels = c("Yes", "No", "Unknown"))) %>%
   count(has_PIP, register) %>%
   ggplot(aes(x = has_PIP, y = n, fill = register)) +
-  geom_col(position = position_dodge(0.72), width = 0.65) +
+  geom_col(position = position_dodge(0.72), width = 0.64) +
   scale_fill_manual(values = REG_COLS) +
-  scale_y_continuous(expand = expansion(mult = c(0, 0.10)), labels = comma) +
+  scale_y_continuous(expand = expansion(mult = c(0, 0.14)), labels = comma) +
   labs(title = "PIP Status by Register", x = NULL, y = "Trials") +
   theme_rep()
-```
+print(p_pip)
 
-```{r pip-table}
-nk(pip_tab %>% mutate(n = fmt_n(n), pct = fmt_pct(pct)),
-   cn = c("PIP Status", "n", "% of trials"), al = "lrr")
-```
-
-## Orphan Designation
-
-Orphan designation is granted for medicinal products intended for rare diseases (prevalence \(\leq\) 5 per 10,000 in the EU). The designation is derived from EUCTR DIMP field D.2.5 and CTIS orphan designation numbers (EU/3/\ldots format).
-
-```{r orphan-check, include=FALSE}
-has_orphan_col <- !is.null(orphan_tab)
-```
-
-```{r orphan-bar, eval=has_orphan_col, fig.show='hold', out.width='49%', fig.height=3.0, fig.cap="Left: orphan designation status. Right: orphan designation by source register."}
-orphan_tab %>%
-  mutate(is_orphan = factor(is_orphan, levels = c("Yes","No","Unknown"))) %>%
-  ggplot(aes(x = is_orphan, y = n, fill = is_orphan)) +
-  geom_col(width = 0.6, show.legend = FALSE) +
-  geom_text(aes(label = paste0(fmt_n(n), "\n(", fmt_pct(pct), ")")),
-            vjust = -0.3, size = 2.6, color = GRAY) +
-  scale_fill_manual(values = PIP_COLS) +
-  scale_y_continuous(expand = expansion(mult = c(0, 0.2)), labels = comma) +
-  labs(title = "Orphan Designation", x = NULL, y = "Trials") +
-  theme_rep()
-
-df %>%
-  mutate(is_orphan = coalesce(is_orphan, "Unknown")) %>%
-  count(is_orphan, register) %>%
-  ggplot(aes(x = is_orphan, y = n, fill = register)) +
-  geom_col(position = position_dodge(0.72), width = 0.65) +
-  scale_fill_manual(values = REG_COLS) +
-  scale_y_continuous(expand = expansion(mult = c(0, 0.10)), labels = comma) +
-  labs(title = "Orphan Designation by Register", x = NULL, y = "Trials") +
-  theme_rep()
-```
-
-```{r orphan-table, eval=has_orphan_col}
-nk(orphan_tab %>% mutate(n = fmt_n(n), pct = fmt_pct(pct)),
-   cn = c("Orphan Designation", "n", "% of trials"), al = "lrr")
-```
-
-```{r orphan-missing, eval=!has_orphan_col, results='asis'}
-cat("\\textit{Orphan designation data requires a cache rebuild (added in v0.7.0). Run rebuild\\_cache.R to activate.}")
-```
-
-\newpage
-
-# Result Reporting
-
-This section shows which completed trials have posted results to the registry and which have not. Results are sourced directly from EUCTR (`endPoints.endPoint.readyForValues`) and CTIS (`resultsFirstReceived`). Trial end dates are not reliably available across registers; authorization date is shown for reference only and is not used as a compliance deadline.
-
-```{r results-summary}
-n_completed_total <- nrow(results_base)
-
-if (has_results_col) {
-  n_posted    <- sum(results_base$has_results, na.rm = TRUE)
-  n_not_posted <- n_completed_total - n_posted
-  pct_posted  <- if (n_completed_total > 0) round(n_posted / n_completed_total * 100, 1) else 0
-
-  res_summary <- tibble(
-    Metric = c("Completed trials", "Results posted", "No results posted",
-               "Results posting rate"),
-    Value  = c(fmt_n(n_completed_total),
-               paste0(fmt_n(n_posted),     " (", pct_posted, "%)"),
-               paste0(fmt_n(n_not_posted), " (", round(100 - pct_posted, 1), "%)"),
-               paste0(pct_posted, "%"))
-  )
-} else {
-  res_summary <- tibble(
-    Metric = "Results data status",
-    Value  = "Not available — rebuild cache to activate (added in v0.7.0)"
-  )
+if (!is.null(orphan_tab)) {
+  p_orph <- df %>%
+    mutate(is_orphan = factor(coalesce(as.character(is_orphan), "Unknown"), levels = c("Yes", "No", "Unknown"))) %>%
+    count(is_orphan, register) %>%
+    ggplot(aes(x = is_orphan, y = n, fill = register)) +
+    geom_col(position = position_dodge(0.72), width = 0.64) +
+    scale_fill_manual(values = REG_COLS) +
+    scale_y_continuous(expand = expansion(mult = c(0, 0.14)), labels = comma) +
+    labs(title = "Orphan Designation by Register", x = NULL, y = "Trials") +
+    theme_rep()
+  print(p_orph)
 }
-nk(res_summary, cn = c("Metric", "Value"), al = c("l","l"))
 ```
 
-```{r results-by-year, eval=has_results_col, fig.height=3.4, fig.cap="Completed trials by authorization year. Green = results confirmed posted in the registry; red = no results posted."}
-results_base %>%
-  mutate(auth_year     = year(decision_date),
-         results_status = ifelse(has_results, "Results posted", "No results posted"),
-         results_status = factor(results_status,
-           levels = c("Results posted", "No results posted"))) %>%
-  filter(auth_year >= 2004) %>%
-  count(auth_year, results_status) %>%
-  ggplot(aes(x = auth_year, y = n, fill = results_status)) +
-  geom_col(width = 0.75) +
-  scale_fill_manual(values = c("Results posted" = GREEN, "No results posted" = RED)) +
-  scale_y_continuous(expand = expansion(mult = c(0, 0.08)), labels = comma) +
-  scale_x_continuous(breaks = pretty_breaks(8)) +
-  labs(title = "Result Reporting by Authorization Year",
-       x = "Authorization Year", y = "Completed Trials") +
-  theme_rep()
+```{r pip-orphan-tables}
+reg_desig <- tibble(
+  Category = c("Yes", "No", "Unknown")
+) %>%
+  left_join(pip_tab %>% transmute(Category = as.character(has_PIP),
+                                  PIP = sprintf("%s (%s)", fmt_n(n), fmt_pct(pct))), by = "Category")
+if (!is.null(orphan_tab)) {
+  reg_desig <- reg_desig %>%
+    left_join(orphan_tab %>% transmute(Category = as.character(is_orphan),
+                                       Orphan = sprintf("%s (%s)", fmt_n(n), fmt_pct(pct))), by = "Category")
+}
+nk(reg_desig, cap = "PIP and orphan designation counts across selected trials.",
+   al = c("l", rep("r", ncol(reg_desig) - 1L)))
 ```
 
-```{r results-by-sponsor, eval=has_results_col, fig.height=3.0, fig.cap="Results posting status for completed trials by sponsor type."}
-results_base %>%
-  filter(!is.na(sponsor_type)) %>%
-  mutate(results_status = ifelse(has_results, "Results posted", "No results posted"),
-         results_status = factor(results_status,
-           levels = c("Results posted", "No results posted"))) %>%
-  count(sponsor_type, results_status) %>%
-  ggplot(aes(x = sponsor_type, y = n, fill = results_status)) +
-  geom_col(width = 0.65) +
-  scale_fill_manual(values = c("Results posted" = GREEN, "No results posted" = RED)) +
-  scale_y_continuous(expand = expansion(mult = c(0, 0.08)), labels = comma) +
-  labs(title = "Result Reporting by Sponsor Type",
-       x = NULL, y = "Completed Trials") +
-  theme_rep()
+## Result Reporting (Completed Trials)
+
+```{r results-charts, fig.show='hold', out.width='49%', fig.width=3.6, fig.height=3.0, eval=has_results_col, fig.cap="Left: result posting among completed trials by authorisation year. Right: result posting by sponsor type group."}
+if (nrow(results_dated) > 0L) {
+  p_ry <- results_dated %>%
+    mutate(auth_year = year(decision_date),
+           res_lbl   = factor(ifelse(has_results %in% TRUE, "Results posted", "No results posted"),
+                              levels = c("Results posted", "No results posted"))) %>%
+    filter(auth_year >= 2004L, auth_year <= year(Sys.Date())) %>%
+    count(auth_year, res_lbl) %>%
+    ggplot(aes(x = auth_year, y = n, fill = res_lbl)) +
+    geom_col(width = 0.76) +
+    scale_fill_manual(values = RESULTS_COLS) +
+    scale_x_continuous(breaks = pretty_breaks(6)) +
+    scale_y_continuous(expand = expansion(mult = c(0, 0.10)), labels = comma) +
+    labs(title = "Results by Authorisation Year", x = "Authorisation Year", y = "Completed Trials") +
+    theme_rep()
+  print(p_ry)
+}
+
+if (nrow(results_base) > 0L) {
+  p_rs <- results_base %>%
+    mutate(res_lbl = factor(ifelse(has_results %in% TRUE, "Results posted", "No results posted"),
+                            levels = c("Results posted", "No results posted"))) %>%
+    count(sponsor_group, res_lbl) %>%
+    ggplot(aes(x = sponsor_group, y = n, fill = res_lbl)) +
+    geom_col(width = 0.64) +
+    scale_fill_manual(values = RESULTS_COLS) +
+    scale_y_continuous(expand = expansion(mult = c(0, 0.10)), labels = comma) +
+    labs(title = "Results by Sponsor Type", x = NULL, y = "Completed Trials") +
+    theme_rep()
+  print(p_rs)
+}
 ```
 
+```{r results-summary-table, eval=has_results_col}
+n_comp_all   <- nrow(results_base)
+n_posted_all <- sum(results_base$has_results %in% TRUE, na.rm = TRUE)
+pct_post_all <- if (n_comp_all > 0L) n_posted_all / n_comp_all * 100 else NA_real_
 
-\newpage
-
-# Decision Timeline
-
-```{r decision-check, include=FALSE}
-has_decision <- nrow(decision_df) > 0
+nk(tibble(
+  Metric = c("Completed trials in selection", "Results confirmed posted", "No results posted", "Posting rate"),
+  Value  = c(fmt_n(n_comp_all), fmt_n(n_posted_all), fmt_n(n_comp_all - n_posted_all), fmt_pct(pct_post_all))
+), cap = "Result reporting summary for completed trials.", al = c("l", "r"))
 ```
 
-```{r decision-violin, eval=has_decision, fig.height=3.8, fig.cap="Distribution of days from submission date to competent authority decision date, by source register. Box shows IQR and median; whiskers extend to 1.5 x IQR."}
-bind_rows(decision_df, mutate(decision_df, register = "All")) %>%
-  mutate(register = factor(register, levels = c("EUCTR", "CTIS", "All"))) %>%
-  ggplot(aes(x = register, y = days_to_decision, fill = register)) +
-  geom_violin(alpha = 0.55, trim = TRUE, width = 0.8) +
-  geom_boxplot(width = 0.18, outlier.size = 0.8, outlier.alpha = 0.4,
-               colour = DARK, fill = "white") +
+## Regulatory Decision Timelines & CTIS Decision Spread
+
+```{r decision-charts, fig.show='hold', out.width='49%', fig.width=3.6, fig.height=2.85, eval=nrow(decision_df) > 0, fig.cap="Left: days from submission to competent-authority decision by register (log10 scale). Right: days to decision by sponsor group and register."}
+p_d1 <- bind_rows(decision_df, mutate(decision_df, register = "All")) %>%
+  mutate(register = factor(register, levels = c("EUCTR", "CTIS", "All")),
+         days_pos = pmax(days_to_decision, 1)) %>%
+  ggplot(aes(x = register, y = days_pos, fill = register)) +
+  geom_violin(alpha = 0.5, trim = TRUE, width = 0.8) +
+  geom_boxplot(width = 0.18, outlier.size = 0.7, outlier.alpha = 0.35, colour = DARK, fill = "white") +
   scale_fill_manual(values = c(REG_COLS, All = PURPLE)) +
-  scale_y_log10(labels = comma) +
-  labs(title = "Time from Submission to Decision",
-       x = "Register", y = "Days (log10 scale)") +
+  scale_y_log10(breaks = c(1, 10, 30, 100, 365, 1000, 3650), labels = comma) +
+  labs(title = "Submission to Decision by Register", x = NULL, y = "Days (log scale)") +
   theme_rep() +
   theme(legend.position = "none")
+print(p_d1)
+
+p_d2 <- decision_df %>%
+  mutate(days_pos = pmax(days_to_decision, 1)) %>%
+  ggplot(aes(x = sponsor_group, y = days_pos, fill = register)) +
+  geom_boxplot(position = position_dodge(0.78), width = 0.62, outlier.size = 0.6, outlier.alpha = 0.3) +
+  scale_fill_manual(values = REG_COLS) +
+  scale_y_log10(breaks = c(1, 10, 30, 100, 365, 1000, 3650), labels = comma) +
+  labs(title = "Decision Time by Sponsor Type", x = NULL, y = "Days (log scale)") +
+  theme_rep()
+print(p_d2)
 ```
 
-```{r decision-table, eval=has_decision}
-nk(bind_rows(decision_df, mutate(decision_df, register = "All")) %>%
-     mutate(register = factor(register, levels = c("EUCTR", "CTIS", "All"))) %>%
-     group_by(Register = register) %>%
-     summarise(
-       n       = fmt_n(n()),
-       Mean_SD = sprintf("%.1f \u00b1 %.1f", mean(days_to_decision), sd(days_to_decision)),
-       Median  = sprintf("%.0f", median(days_to_decision)),
-       IQR     = iqr_str(days_to_decision),
-       Min_Max = sprintf("%d\u2013%d", as.integer(min(days_to_decision)),
-                                       as.integer(max(days_to_decision))),
-       .groups = "drop"),
-   cap = "Days from submission to decision, by register.",
-   cn  = c("Register", "n", "Mean \u00b1 SD", "Median", "IQR", "Min\u2013Max"),
-   al  = c("l","r","r","r","r","r"))
+```{r ctis-spread-plot, fig.height=2.75, fig.cap="Spread (max minus min days) between first and last Member State decision in CTIS multinational trials."}
+spread_df <- df %>%
+  filter(register == "CTIS", !is.na(n_countries), n_countries > 1L,
+         !is.na(decision_date_spread_days), is.finite(decision_date_spread_days)) %>%
+  mutate(
+    cg = factor(case_when(
+      n_countries == 2L ~ "2",
+      n_countries == 3L ~ "3",
+      n_countries == 4L ~ "4",
+      TRUE              ~ "5+"
+    ), levels = c("2", "3", "4", "5+")),
+    spread_pos = pmax(decision_date_spread_days, 1)
+  )
+
+if (nrow(spread_df) > 0L) {
+  ggplot(spread_df, aes(x = cg, y = spread_pos)) +
+    geom_violin(fill = FROST, alpha = 0.45, trim = TRUE, width = 0.8) +
+    geom_boxplot(width = 0.18, outlier.size = 0.7, outlier.alpha = 0.35, colour = DARK, fill = "white") +
+    scale_y_log10(breaks = c(1, 10, 30, 100, 365), labels = comma) +
+    labs(title = "CTIS Multinational Member-State Decision Spread",
+         x = "Number of EEA Member States", y = "Spread in days (log scale)") +
+    theme_rep()
+} else {
+  cat("\\textit{No CTIS multinational trials with decision-spread data in the current selection.}")
+}
 ```
 
-```{r decision-missing, eval=!has_decision, results='asis'}
-cat("\\textit{No decision date data available for the current filter selection.}")
+```{r decision-table, eval=nrow(decision_df) > 0, results='asis'}
+dec_tbl <- bind_rows(decision_df, mutate(decision_df, register = "All")) %>%
+  mutate(register = factor(register, levels = c("EUCTR", "CTIS", "All"))) %>%
+  group_by(Register = register) %>%
+  summarise(
+    n       = fmt_n(n()),
+    Mean_SD = mean_sd_str(days_to_decision, 1),
+    Median  = fmt_n(median(days_to_decision)),
+    IQR     = iqr_str(days_to_decision, 0),
+    Min_Max = sprintf("%s\u2013%s", fmt_n(min(days_to_decision)), fmt_n(max(days_to_decision))),
+    .groups = "drop"
+  )
+render_fit_table(
+  dec_tbl,
+  cap = "Days from submission to decision by source register (valid lags 0-3,649 days).",
+  cn  = c("Register", "n", "Mean \u00b1 SD", "Median", "IQR", "Min\u2013Max"),
+  al  = c("X", "r", "r", "r", "r", "r"),
+  font_cmd = "\\footnotesize"
+)
 ```
 
 \newpage
@@ -1115,7 +1027,9 @@ cat("\\textit{No decision date data available for the current filter selection.}
 
 ```{r custom-chart-setup, include=FALSE}
 EXPLORE_LABELS <- c(
-  "analysis_year"                 = "Year of Submission",
+  if (exists("CHART_DIMENSION_LABELS", inherits = TRUE)) CHART_DIMENSION_LABELS else c(),
+  if (exists("OPTIONAL_CHART_DIMENSIONS", inherits = TRUE)) OPTIONAL_CHART_DIMENSIONS else c(),
+  "analysis_year"                 = "First Registration Year",
   "status"                        = "Status",
   "register"                      = "Source Register",
   "analysis_register"             = "Analysis Register",
@@ -1127,118 +1041,121 @@ EXPLORE_LABELS <- c(
   "age_group"                     = "Age Group",
   "substance_label"               = "Active Substance",
   "MEDDRA_organ_class"            = "Organ Class (MedDRA SOC)",
-  "MEDDRA_term"                   = "Condition (MedDRA term)",
+  "MEDDRA_term"                   = "Condition (MedDRA Term)",
   "Member_state"                  = "Country / Member State",
   "n_countries_bin"               = "Trial Scope (# Countries)",
+  "participants_planned_bin"      = "Participant Size",
   "participants_n_bin"            = "Participant Size",
   "trial_duration_days_bin"       = "Trial Duration",
-  "decision_date_spread_days_bin" = "CTIS Decision Spread",
-  "has_pip_waiver"                = "PIP Waiver",
-  "has_pip_deferral"              = "PIP Deferral",
-  "pip_waiver_status"             = "PIP Waiver Status"
+  "decision_date_spread_days_bin" = "CTIS Decision Spread"
 )
+EXPLORE_LABELS <- EXPLORE_LABELS[!duplicated(names(EXPLORE_LABELS))]
 
 chart_ed <- if (nzchar(params$chart_data_path) && file.exists(params$chart_data_path)) {
   readRDS(params$chart_data_path)
 } else {
-  list(data = data.frame(), x_var = "submission_year", grp = "None")
+  list(data = data.frame(), x_var = "analysis_year", grp = "None")
 }
-chart_df      <- chart_ed$data
-chart_x_var   <- chart_ed$x_var
-chart_grp     <- chart_ed$grp
-chart_type    <- params$chart_type
-chart_x_lbl   <- unname(EXPLORE_LABELS[chart_x_var])
-chart_grp_lbl <- if (!is.null(chart_grp) && chart_grp != "None")
-                   unname(EXPLORE_LABELS[chart_grp]) else NULL
-has_custom    <- nrow(chart_df) > 0
+chart_df      <- if (!is.null(chart_ed$data)) chart_ed$data else data.frame()
+chart_x_var   <- chart_ed$x_var %||% "analysis_year"
+chart_grp     <- chart_ed$grp   %||% "None"
+chart_type    <- params$chart_type %||% "bar_stacked"
+chart_x_lbl   <- unname(EXPLORE_LABELS[chart_x_var]) %||% chart_x_var
+chart_grp_lbl <- if (!is.null(chart_grp) && !identical(chart_grp, "None")) {
+  unname(EXPLORE_LABELS[chart_grp]) %||% chart_grp
+} else NULL
+has_custom    <- is.data.frame(chart_df) && nrow(chart_df) > 0L
 
-if (chart_x_var %in% c("year", "analysis_year") && has_custom) {
+if (has_custom && chart_x_var %in% c("year", "analysis_year")) {
   chart_df <- chart_df %>% mutate(x_val = as.integer(x_val))
 }
 ```
 
 ```{r custom-chart-note, eval=!has_custom, results='asis'}
-cat("\\textit{No data available for the custom chart selection.}")
+cat("\\textit{No custom Chart Builder configuration was active when this report was generated.}")
 ```
 
 ```{r custom-chart-plot, eval=has_custom, fig.height=3.6}
-y_lbl <- if (chart_type == "bar_pct") "Percentage of Trials (%)" else "Number of Trials"
+y_lbl <- if (identical(chart_type, "bar_pct")) "Share of Trials (%)" else "Trials"
 
-if (is.null(chart_grp) || chart_grp == "None") {
+if (is.null(chart_grp_lbl)) {
   p <- ggplot(chart_df, aes(x = x_val, y = n))
-  if (chart_type == "line") {
-    p <- p + geom_line(colour = BLUE, linewidth = 0.8) +
-             geom_point(colour = BLUE, size = 1.5)
+  p <- if (identical(chart_type, "line")) {
+    p + geom_line(colour = BLUE, linewidth = 0.85) + geom_point(colour = BLUE, size = 1.6)
   } else {
-    p <- p + geom_col(fill = BLUE)
+    p + geom_col(fill = BLUE, width = 0.72)
   }
-  p <- p + labs(x = chart_x_lbl, y = y_lbl)
+  p <- p + labs(title = paste("Custom Chart:", chart_x_lbl), x = chart_x_lbl, y = y_lbl)
 } else {
-  n_grps <- n_distinct(chart_df$grp_val)
-  pal    <- setNames(
-    colorRampPalette(c(BLUE, FROST, ORANGE, GREEN, PURPLE, RED, YELLOW))(n_grps),
-    sort(unique(chart_df$grp_val)))
-
-  if (chart_type == "line") {
+  grp_lvls <- if (all(unique(as.character(chart_df$grp_val)) %in% c("EUCTR", "CTIS"))) {
+    intersect(c("EUCTR", "CTIS"), unique(as.character(chart_df$grp_val)))
+  } else {
+    sort(unique(as.character(chart_df$grp_val)))
+  }
+  chart_df <- chart_df %>% mutate(grp_val = factor(as.character(grp_val), levels = grp_lvls))
+  n_grps <- length(grp_lvls)
+  pal <- if (all(grp_lvls %in% names(REG_COLS))) {
+    REG_COLS[grp_lvls]
+  } else if (n_grps <= length(NORD8)) {
+    setNames(NORD8[seq_len(n_grps)], grp_lvls)
+  } else {
+    setNames(colorRampPalette(NORD8)(n_grps), grp_lvls)
+  }
+  if (identical(chart_type, "line")) {
     p <- ggplot(chart_df, aes(x = x_val, y = n, colour = grp_val, group = grp_val)) +
       geom_line(linewidth = 0.8) + geom_point(size = 1.5) +
       scale_colour_manual(values = pal, name = chart_grp_lbl)
   } else {
-    pos <- switch(chart_type,
-      bar_grouped = position_dodge(width = 0.8),
-      bar_pct     = "fill",
-      "stack")
+    pos <- switch(chart_type, bar_grouped = position_dodge(0.8), bar_pct = "fill", "stack")
     p <- ggplot(chart_df, aes(x = x_val, y = n, fill = grp_val)) +
-      geom_col(position = pos) +
+      geom_col(position = pos, width = 0.72) +
       scale_fill_manual(values = pal, name = chart_grp_lbl)
   }
-  p <- p + labs(x = chart_x_lbl, y = y_lbl)
+  p <- p + labs(title = paste("Custom Chart:", chart_x_lbl, "by", chart_grp_lbl),
+                x = chart_x_lbl, y = y_lbl)
 }
 
-if (!is.null(chart_x_var) && chart_x_var %in% c("year", "analysis_year")) {
-  p <- p + scale_x_continuous(breaks = scales::breaks_width(1))
+if (chart_x_var %in% c("year", "analysis_year")) {
+  p <- p + scale_x_continuous(breaks = pretty_breaks(8))
+} else if (n_distinct(chart_df$x_val) > 7L) {
+  p <- p + theme(axis.text.x = element_text(angle = 25, hjust = 1))
 }
-if (chart_type == "bar_pct") {
-  p <- p + scale_y_continuous(labels = scales::percent)
+if (identical(chart_type, "bar_pct")) {
+  p <- p + scale_y_continuous(labels = percent)
+} else {
+  p <- p + scale_y_continuous(labels = comma)
 }
 p + theme_rep()
 ```
 
 ```{r custom-chart-stats, eval=has_custom}
-grand_total <- sum(chart_df$n)
-
-if (is.null(chart_grp) || chart_grp == "None") {
-  nk(data.frame(
-       Statistic = c("Total", "Mean", "Median", "SD", "Min", "Max"),
-       Value     = c(fmt_n(grand_total),
-                     sprintf("%.1f", mean(chart_df$n)),
-                     sprintf("%.1f", median(chart_df$n)),
-                     sprintf("%.1f", sd(chart_df$n)),
-                     fmt_n(min(chart_df$n)),
-                     fmt_n(max(chart_df$n))),
-       stringsAsFactors = FALSE),
-     cap = paste0("Summary statistics for trial counts by ", chart_x_lbl, "."),
-     al  = c("l","r"))
+grand_total <- sum(chart_df$n, na.rm = TRUE)
+if (is.null(chart_grp_lbl)) {
+  nk(tibble(
+    Statistic = c("Total", "Mean", "Median", "SD", "Min", "Max"),
+    Value = c(fmt_n(grand_total), sprintf("%.1f", mean(chart_df$n)), sprintf("%.1f", median(chart_df$n)),
+              if (nrow(chart_df) > 1L) sprintf("%.1f", sd(chart_df$n)) else "\u2014",
+              fmt_n(min(chart_df$n)), fmt_n(max(chart_df$n)))
+  ), cap = paste0("Summary statistics by ", chart_x_lbl, "."), al = c("l", "r"))
 } else {
   nk(chart_df %>%
-       group_by(!!as.name(chart_grp_lbl) := grp_val) %>%
+       group_by(Group = grp_val) %>%
        summarise(
-         Total    = fmt_n(sum(n)),
-         `% Total` = sprintf("%.1f%%", sum(n) / grand_total * 100),
-         Mean     = sprintf("%.1f", mean(n)),
-         Median   = sprintf("%.1f", median(n)),
-         SD       = sprintf("%.1f", sd(n)),
-         Min      = fmt_n(min(n)),
-         Max      = fmt_n(max(n)),
-         .groups  = "drop") %>%
-       arrange(desc(as.numeric(gsub(",", "", Total)))),
-     cap = paste0("Summary statistics by ", chart_grp_lbl,
-                  " for trial counts grouped by ", chart_x_lbl, "."),
-     al  = c("l", rep("r", 7)))
+         Total_num = sum(n, na.rm = TRUE),
+         Total     = fmt_n(Total_num),
+         `% Total` = fmt_pct(Total_num / grand_total * 100),
+         Mean      = sprintf("%.1f", mean(n)),
+         Median    = sprintf("%.1f", median(n)),
+         Min       = fmt_n(min(n)),
+         Max       = fmt_n(max(n)),
+         .groups   = "drop") %>%
+       arrange(desc(Total_num)) %>%
+       select(-Total_num),
+     cap = paste0("Summary statistics by ", chart_grp_lbl, "."),
+     al = c("l", rep("r", 6)))
 }
 ```
 
----
-*Report generated by the EU Paediatric Clinical Trials dashboard on `r format(Sys.Date(), "%d %B %Y")`.*
-*Data sources: EUCTR (EU Clinical Trials Register) and CTIS (Clinical Trials Information System).*
-*Search query: all trials with at least one subject under 18 in the EU.*
+\begin{methodnote}[Methodology \& Data Provenance]
+Data are drawn from EUCTR (Directive 2001/20/EC) and CTIS (Regulation (EU) No 536/2014) across all age groups (filtered as recorded above; cache version \texttt{`r latex_esc(dpv)`}). Each trial's year is its earliest registration across all EudraCT country records or first CTIS submission. Sponsor names use v2 canonical brands with human curation precedence (\texttt{sponsor\_label}, multi-sponsor trials split on \texttt{; }); active substances use EU INN canonicals (ChEMBL/EPAR/vaccine rules + LLM v2). Per-million rates use Eurostat \texttt{demo\_pjan} year-matched populations. Full pipeline audit and raw-to-normalised mappings are documented in \texttt{preprocessing.html} (About tab).
+\end{methodnote}

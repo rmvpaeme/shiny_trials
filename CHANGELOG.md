@@ -1,5 +1,98 @@
 # Changelog
 
+## Unreleased — 2026-12-20 (preprocessing & PDF report rework)
+
+`www/preprocessing.html` was rebuilt from the ground up as a self-contained
+interactive pipeline transparency and audit report, replacing
+`rmarkdown/preprocessing.Rmd` (moved with `sponsor_normalisation_pipeline.dot`
+and `.png` to `LEGACY/2026-12-20_preprocessing_rmd/`). Generating the HTML
+report no longer depends on R Markdown, Pandoc, or `kableExtra`, and adds no
+new R package dependencies. Both PDF report templates (`rmarkdown/report.Rmd`
+and `rmarkdown/comparison_report.Rmd`) were also reworked in R Markdown
+(XeLaTeX) with shared layout/helper partials (`rmarkdown/preamble.tex`,
+`rmarkdown/_common.R`) and aligned to the v0.25 dashboard data definitions.
+
+### For users
+
+- **Reworked PDF summary and comparison reports (`report.Rmd`, `comparison_report.Rmd`).**
+  - Fixed six-category trial status handling (`Ongoing`, `Completed`, `Withdrawn`,
+    `Not Authorised`, `Administrative`, `Unknown`), preventing `Withdrawn`,
+    `Not Authorised`, and `Administrative` from dropping to `NA` in
+    `comparison_report.Rmd` or rendering uncoloured in `report.Rmd`.
+  - Switched Top Sponsors charts and tables in both reports from raw
+    `sponsor_name` to v2 normalised `sponsor_label` via `sponsor_long()`
+    (multi-sponsor trials counted once per sponsor), retained `Unknown` in
+    three-group sponsor type charts (`Industry`, `Non-commercial`, `Unknown`)
+    matching `R/theme.R`, aligned `report.Rmd`'s annual registration bar chart
+    to `analysis_register`, and aligned `comparison_report.Rmd`'s decision-lag
+    trend to `analysis_year`.
+  - Added executive KPI callout strips, a publication-style **Table 1** in
+    `comparison_report.Rmd` (Paediatric vs. Adult with absolute percentage-point
+    and median/ratio differences plus a `Paediatric & Adult` reference column,
+    no p-values), Eurostat year-matched population-normalised country rates,
+    non-EEA footprint (`has_non_eea_sites`), decision time by sponsor type, and
+    CTIS multinational decision spread (`decision_date_spread_days`).
+  - Added `Age Group` and `COVID-19` to the wrapped Applied Filters table,
+    removed the stale paediatric-only footer claim in `report.Rmd`, fixed
+    double-escaped LaTeX `\&`/`\%` caption artifacts, and added Nord-styled
+    running headers/footers and section headings.
+- **End-to-end pipeline transparency (`preprocessing.html`).** The report now
+  documents and audits every stage from registry ingestion (`update_data.R`)
+  through SQLite cleanup, multi-pass deduplication, deterministic field
+  harmonisation, sponsor v2 and substance v2 + vaccine normalisation, human
+  curation (`curation_app/`), and runtime label attachment, with clickable
+  inline SVG architecture diagrams (overall pipeline, sponsor v2, substance v2).
+- **Field lineage matrix and worked trial traces.** A searchable lineage table
+  driven directly from `curation_app/R/field_spec.R` pairs every dashboard
+  field with its EUCTR/CTIS raw columns, transformation rule, curation route,
+  and per-register completeness. Five representative trials from the live cache
+  can be inspected side-by-side from raw registry values to final dashboard
+  output with direct registry links.
+- **Full searchable mapping explorers in a smaller file.** All five full
+  normalisation logs (`sponsor`, `substance`, `country`, `meddra_term`,
+  `organ_class`) and both review queues (75,823 rows total) are embedded using
+  standard RFC 1952 gzip + base64 and lazily decoded in-browser via
+  `DecompressionStream("gzip")`, with instant search, filtering, sorting, and
+  CSV export. Replacing base64 ggplot PNGs and DataTables bundles with vector
+  SVG charts and vanilla JS reduced `www/preprocessing.html` from 11.0 MB to
+  2.1 MB with zero external CDN requests and a print/PDF stylesheet.
+- **Rebuilt data quality scorecard.** Fixed stale and duplicate checks (removed
+  the duplicate `canonical_trial_id` row and obsolete `status == "Other"` check,
+  coloured all six status categories, separated corroborated residual duplicates
+  via `find_residual_duplicates()` from benign title-only overlaps, and added
+  checks for cache freshness, nightly/HPC failure sentinels, negative decision
+  lags, and sponsor/substance backlogs).
+
+### For maintainers
+
+- **Shared PDF report layer (`rmarkdown/_common.R`, `rmarkdown/preamble.tex`).**
+  Removed ~300 lines of duplicated palette, theme, table, and LaTeX boilerplate
+  across `report.Rmd` and `comparison_report.Rmd`; bridged directly to
+  `R/labels.R`, `R/choices.R`, `R/derive.R`, and `R/countries.R` inside the
+  isolated knit environment; replaced `rowwise()` string counting with
+  vectorised `split_count()`. Updated `R/filters.R` (`age_group` in
+  `report_filter_values()`), `R/ui_helpers.R` and `R/reports.R` (`xelatex`
+  engine check matching the `.Rmd` headers), `Dockerfile` (`texlive-xetex`),
+  `manifest.json`, and added `tests/rmd_reports.R`.
+
+- **New `preprocessing_report/` module:** `collect_data.R` (read-only collector
+  honouring `CACHE_PATH`, `DB_PATH`, `DATA_DIR`, `SPONSOR_V2_DIR`,
+  `SUBSTANCE_V2_DIR`, `TRIAL_OVERRIDES_PATH`, `REVIEW_LEDGER_PATH`,
+  `PIP_DECISIONS_PATH`, `POPULATION_BY_YEAR_PATH`, and `FIELD_SPEC_PATH` —
+  fixing the server-side bug where `preprocessing.Rmd` read `main`'s frozen
+  `config/` instead of live `$SPONSOR_V2_DIR` / `$SUBSTANCE_V2_DIR`),
+  `build.R` (supports `--output=`, `--compact`, `--json-out=`),
+  `template.html`, `styles.css`, `app.js`, and `README.md`.
+- **Exact deduplication build counters.** `prepare_trial_data()` in
+  `R/data_prep.R` now writes a `data/pipeline_build_stats.json` sidecar with
+  per-pass cleanup, swap, and drop counts without changing `trials_cache.rds`.
+  Added `data/pipeline_build_stats.json` to `GENERATED_FILES` in both
+  `nightly_update/nightly_deploy_posit.sh` and
+  `nightly_update/nightly_deploy_posit_local.sh`, wired `preprocessing_report/`
+  into `rebuild_cache.R` and `Dockerfile`, and added `tests/preprocessing_report.R`.
+
+---
+
 ## Unreleased — 2026-12-20 (UI revision, version stays v0.25.0-beta)
 
 A revision of every UI element of the dashboard, to make it consistent and to

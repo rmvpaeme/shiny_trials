@@ -136,6 +136,7 @@ report_filter_values <- function(s) {
     pip         = s$pip_filter,
     orphan      = if (!is.null(s$orphan_filter)) s$orphan_filter else "All",
     covid19     = if (!is.null(s$covid_filter)) s$covid_filter else "All",
+    age_group   = if (!is.null(s$age_group_filter)) s$age_group_filter else "All",
     sponsor     = if (has_filter_values(s$sponsor_filter)) s$sponsor_filter else "All",
     product     = if (has_filter_values(s$product_search)) s$product_search else "All",
     mononational = if (isTRUE(s$mononational_filter)) "Single EEA country only" else "All",

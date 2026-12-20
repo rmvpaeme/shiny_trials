@@ -41,6 +41,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
     # PDF report generation
     pandoc \
+    texlive-xetex \
     texlive-latex-base \
     texlive-latex-recommended \
     texlive-latex-extra \
@@ -104,6 +105,7 @@ COPY curation_app/R/field_spec.R /app/curation_app/R/field_spec.R
 # Without it the per-million rates silently fall back to EU_CHILD_POP.
 COPY config/population_by_year.csv /app/config/population_by_year.csv
 COPY rmarkdown/      /app/rmarkdown/
+COPY preprocessing_report/ /app/preprocessing_report/
 COPY update_data.R   /app/update_data.R
 COPY rebuild_cache.R /app/rebuild_cache.R
 

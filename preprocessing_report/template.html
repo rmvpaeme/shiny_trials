@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>EU Paediatric Clinical Trials — Data Preprocessing &amp; Pipeline Audit</title>
+  <style>
+/*__INLINE_CSS__*/
+  </style>
+</head>
+<body>
+  <header class="topbar" role="banner">
+    <div class="topbar-left">
+      <button id="btn-menu" class="icon-btn mobile-only" aria-label="Toggle navigation" title="Toggle navigation">☰</button>
+      <div class="brand">
+        <span class="brand-title">Pipeline Transparency &amp; Preprocessing Audit</span>
+        <span class="brand-sub" id="top-subtitle">EU Paediatric Clinical Trials (EUCTR + CTIS)</span>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <div id="health-pills" class="pill-strip" aria-label="Audit health summary"></div>
+      <button id="btn-download-json" class="action-btn" title="Download machine-readable audit summary JSON">Download JSON</button>
+      <button id="btn-print" class="action-btn primary" title="Print or save as PDF">Print / PDF</button>
+    </div>
+  </header>
+
+  <div class="shell">
+    <aside id="sidebar" class="sidebar" aria-label="Report navigation">
+      <div class="nav-group-label">Pipeline Audit</div>
+      <nav id="nav-list" class="nav-list">
+        <a href="#sec-overview" class="nav-link active" data-sec="sec-overview">1. Overview &amp; Architecture</a>
+        <a href="#sec-lineage" class="nav-link" data-sec="sec-lineage">2. Field Lineage &amp; Traces</a>
+        <a href="#sec-dedup" class="nav-link" data-sec="sec-dedup">3. Ingestion &amp; Deduplication</a>
+        <a href="#sec-fields" class="nav-link" data-sec="sec-fields">4. Core Field Harmonisation</a>
+        <a href="#sec-sponsors" class="nav-link" data-sec="sec-sponsors">5. Sponsor Normalisation v2</a>
+        <a href="#sec-substances" class="nav-link" data-sec="sec-substances">6. Substance v2 &amp; Vaccines</a>
+        <a href="#sec-curation" class="nav-link" data-sec="sec-curation">7. Human Curation &amp; Overrides</a>
+        <a href="#sec-completeness" class="nav-link" data-sec="sec-completeness">8. Schema &amp; Completeness</a>
+        <a href="#sec-quality" class="nav-link" data-sec="sec-quality">9. Quality Scorecard &amp; Limits</a>
+      </nav>
+      <div class="nav-group-label">Full Mapping Explorers</div>
+      <nav class="nav-list compact">
+        <a href="#explorer-sponsor" class="nav-link sub">Sponsors (full log) <span class="nav-badge" id="nb-sponsor">—</span></a>
+        <a href="#explorer-substance" class="nav-link sub">Substances (full log) <span class="nav-badge" id="nb-substance">—</span></a>
+        <a href="#explorer-country" class="nav-link sub">Countries (full log) <span class="nav-badge" id="nb-country">—</span></a>
+        <a href="#explorer-meddra" class="nav-link sub">MedDRA terms <span class="nav-badge" id="nb-meddra">—</span></a>
+        <a href="#explorer-organ" class="nav-link sub">Organ classes <span class="nav-badge" id="nb-organ">—</span></a>
+      </nav>
+      <div class="sidebar-footer" id="sidebar-meta"></div>
+    </aside>
+
+    <main class="content" id="main-content">
+      <!-- Provenance & Sentinel Strip -->
+      <section class="provenance-bar" id="provenance-bar"></section>
+
+      <!-- Section 1: Overview & End-to-End Architecture -->
+      <section id="sec-overview" class="section">
+        <div class="section-head">
+          <h2>1. Executive Overview &amp; End-to-End Pipeline Architecture</h2>
+          <p class="lead">Every record displayed in the dashboard passes through six sequential stages: registry ingestion, cleanup &amp; flattening, multi-pass deduplication, deterministic field harmonisation, v2 entity normalisation (sponsors &amp; substances), and runtime human-curation attachment. Click any stage in the diagram below to jump to its audit section.</p>
+        </div>
+        <div id="overview-kpis" class="kpi-grid"></div>
+        <div class="card">
+          <div class="card-head">
+            <h3>End-to-End Pipeline Flow</h3>
+            <span class="card-note">Live counts from this build · click a stage to inspect</span>
+          </div>
+          <div id="diagram-overall" class="diagram-wrap"></div>
+        </div>
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-head"><h3>Source vs Analysis Register</h3></div>
+            <div id="chart-register-mix" class="chart-wrap"></div>
+            <p class="footnote">CTIS records carrying a <code>transition_eudract_number</code> were originally filed under Directive 2001/20/EC and are analysed as <strong>EUCTR-era</strong> (<code>analysis_register = "EUCTR"</code>) while keeping their CTIS record as authoritative.</p>
+          </div>
+          <div class="card">
+            <div class="card-head"><h3>Execution Cadence &amp; Precedence</h3></div>
+            <div class="table-scroll">
+              <table class="static-table">
+                <thead><tr><th>Cadence</th><th>Component</th><th>What runs</th></tr></thead>
+                <tbody>
+                  <tr><td><span class="tag blue">Nightly</span></td><td><code>update_data.R</code></td><td>Refreshes CTIS (and EUCTR when enabled) into <code>data/trials.sqlite</code> via <code>ctrdata</code>.</td></tr>
+                  <tr><td><span class="tag blue">Nightly</span></td><td><code>rebuild_cache.R</code></td><td>Rebuilds <code>trials_cache.rds</code>, exports raw sponsors/substances, queues unseen strings, runs <code>curation_app/export.R</code>, runs regression-gated <code>E_emit.R</code>, and regenerates this report.</td></tr>
+                  <tr><td><span class="tag purple">Weekly</span></td><td><code>hpc_cycle.sh</code></td><td>Resolves queued unseen sponsor &amp; substance strings on the UGent HPC (Qwen 5-run vote: assign → mint → adjudicate/native-names) inside snapshot guards.</td></tr>
+                  <tr><td><span class="tag orange">Manual</span></td><td><code>D_consolidate.R</code></td><td>Duplicate-entity consolidation merges (<code>--apply</code>) are never unattended; proposals are reviewed before merging.</td></tr>
+                  <tr><td><span class="tag green">Runtime</span></td><td><code>R/cache.R</code> + <code>R/labels.R</code></td><td>Re-attaches live sponsor/substance labels, human curation, and per-trial overrides (<code>data/trial_overrides.csv</code>) on every app start; default status filter excludes <code>Not Authorised</code>.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Section 2: Field Lineage & Worked Trial Traces -->
+      <section id="sec-lineage" class="section">
+        <div class="section-head">
+          <h2>2. Field Lineage Matrix &amp; Worked Trial Traces</h2>
+          <p class="lead">The Field Lineage Matrix is generated directly from <code>curation_app/R/field_spec.R</code> (shared by the dashboard trial modal and the curation app) paired with live per-register completeness, so documentation cannot drift from code. Below it, inspect real trials end-to-end from raw registry fields to displayed dashboard values.</p>
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <h3>Field Lineage &amp; Curation Routing Matrix</h3>
+            <span class="card-note">Authoritative catalogue from <code>TRIAL_FIELD_SPEC</code></span>
+          </div>
+          <div id="table-field-lineage"></div>
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <h3>Worked Trial Traces — Raw Registry to Dashboard Display</h3>
+            <span class="card-note">Real trials sampled deterministically from <code>trials_cache.rds</code></span>
+          </div>
+          <div id="trace-tabs" class="tab-bar"></div>
+          <div id="trace-body"></div>
+        </div>
+      </section>
+
+      <!-- Section 3: Ingestion & Deduplication -->
+      <section id="sec-dedup" class="section">
+        <div class="section-head">
+          <h2>3. Ingestion, Cleanup &amp; Deduplication Pipeline</h2>
+          <p class="lead">Before deduplication, <code>prepare_trial_data()</code> removes invalid UUID, <code>meta-info</code>, and <code>-3RD</code> records (preserving every <code>-3RD</code> trial ID in <code>data/euctr_third_country_ids.csv</code>). Each EudraCT trial is represented by its deterministic <strong>first-entered</strong> country record (lowest <code>_id</code> on ties), while multi-country fields (countries, statuses, MedDRA terms, age flags, non-EEA sites) are combined across all country records. CTIS keeps the latest amendment version (<code>-VV</code>) and wins over EUCTR copies across four cross-register passes.</p>
+        </div>
+        <div id="dedup-kpis" class="kpi-grid"></div>
+        <div id="dedup-notice"></div>
+        <div class="card">
+          <div class="card-head">
+            <h3>Deduplication Waterfall</h3>
+            <span class="card-note" id="dedup-source-note"></span>
+          </div>
+          <div id="chart-dedup-wf" class="chart-wrap"></div>
+          <div id="table-dedup-stages" style="margin-top:14px;"></div>
+        </div>
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-head"><h3>EUCTR Country Rows per Base Trial</h3></div>
+            <div id="chart-euctr-dist" class="chart-wrap"></div>
+            <details class="fold">
+              <summary>Top 30 EUCTR trials by country-record count</summary>
+              <div id="table-euctr-top"></div>
+            </details>
+          </div>
+          <div class="card">
+            <div class="card-head"><h3>CTIS Amendment Versions per Base Trial</h3></div>
+            <div id="chart-ctis-dist" class="chart-wrap"></div>
+            <details class="fold">
+              <summary>Top 30 CTIS trials with multiple amendment versions</summary>
+              <div id="table-ctis-top"></div>
+            </details>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <h3>Cross-Register Transition Reconciliation</h3>
+            <span class="card-note">EUCTR records marked "transitioned" in SQLite matched against CTIS</span>
+          </div>
+          <div id="dedup-trans-summary"></div>
+          <details class="fold">
+            <summary>Inspect unmatched transitioned EUCTR records (up to 50)</summary>
+            <div id="table-trans-unmatched"></div>
+          </details>
+        </div>
+      </section>
+
+      <!-- Section 4: Core Field Harmonisation Audits -->
+      <section id="sec-fields" class="section">
+        <div class="section-head">
+          <h2>4. Core Field Harmonisation Audits</h2>
+          <p class="lead">Deterministic rules in <code>R/derive.R</code>, <code>R/countries.R</code>, <code>R/meddra.R</code>, and <code>R/pip.R</code> align EUCTR and CTIS schemas onto shared definitions.</p>
+        </div>
+        <div class="tab-bar" id="fields-tabs" role="tablist">
+          <button class="tab-btn active" data-tab="ft-dates" role="tab">Dates &amp; Year</button>
+          <button class="tab-btn" data-tab="ft-status" role="tab">Trial Status</button>
+          <button class="tab-btn" data-tab="ft-agephase" role="tab">Age &amp; Phase</button>
+          <button class="tab-btn" data-tab="ft-geo" role="tab">Countries &amp; Population</button>
+          <button class="tab-btn" data-tab="ft-meddra" role="tab">MedDRA &amp; SOC</button>
+          <button class="tab-btn" data-tab="ft-flags" role="tab">Participants, PIP, Orphan &amp; Flags</button>
+        </div>
+
+        <div class="tab-panel active" id="ft-dates" data-print-title="4.1 Dates, Registration Year &amp; Decision Lag">
+          <div class="rule-box">
+            <strong>Single cross-register year definition (<code>first_registration_date</code> / <code>analysis_year</code>):</strong> EUCTR uses the earliest <code>x6</code> ("date first entered in EudraCT") across <em>all</em> country records prior to deduplication; transitioned CTIS trials inherit that EudraCT first-entry date via <code>transition_eudract_number</code>; CTIS-native trials use first CTIS submission; missing first-entry dates fall back to the year printed in the EudraCT number. <code>submission_date_parsed</code> remains the kept record's own date and pairs with <code>decision_date</code> for <code>days_to_decision</code>. <code>trial_duration_days</code> retains completed trials within 0–3,650 days.
+          </div>
+          <div id="dates-kpis" class="kpi-grid"></div>
+          <div class="card">
+            <div class="card-head"><h3>Trials by Year of First Registration (EUCTR-era vs CTIS-native)</h3></div>
+            <div id="chart-year" class="chart-wrap"></div>
+          </div>
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-head"><h3>Days from Submission to Decision</h3></div>
+              <div id="chart-days-dec" class="chart-wrap"></div>
+            </div>
+            <div class="card">
+              <div class="card-head"><h3>Completed Trial Duration (0–10 years)</h3></div>
+              <div id="chart-duration" class="chart-wrap"></div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-head"><h3>Provenance of <code>analysis_year</code></h3></div>
+            <div id="table-year-source"></div>
+          </div>
+        </div>
+
+        <div class="tab-panel" id="ft-status" data-print-title="4.2 Trial Status Precedence &amp; Mapping">
+          <div class="rule-box">
+            <strong>Six-tier status precedence (<code>derive_euctr_status()</code>):</strong> Evaluated across <em>all</em> country records of an EudraCT trial (plus its CTIS record if transitioned), in strict order: (1) CTIS running status → <strong>Ongoing</strong>; (2) any Completed / Prematurely Ended / Ended / Terminated → <strong>Completed</strong>; (3) EUCTR Ongoing / Restarted / Temporarily halted / Suspended by CA on a trial that never moved to CTIS → <strong>Unknown</strong> (stale after the 30 Jan 2025 mandatory CTIS transition deadline); (4) Not Authorised / Prohibited / Revoked / Expired / Cancelled → <strong>Not Authorised</strong> (excluded by default in the dashboard status filter); (5) Withdrawn → <strong>Withdrawn</strong>; (6) only transitioned or GB-only records → <strong>Administrative</strong>; (7) unrecognised or missing → <strong>Unknown</strong>.
+          </div>
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-head"><h3>Derived Trial Status by Register</h3></div>
+              <div id="chart-status" class="chart-wrap"></div>
+            </div>
+            <div class="card">
+              <div class="card-head"><h3>Status Category Mapping Log</h3></div>
+              <div id="table-status-cat"></div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-head"><h3>Status Display Wording Log</h3></div>
+            <div id="table-status-disp"></div>
+          </div>
+        </div>
+
+        <div class="tab-panel" id="ft-agephase" data-print-title="4.3 Age Group &amp; Phase Harmonisation">
+          <div class="rule-box">
+            <strong>Age Group:</strong> EUCTR takes the union of <code>f11</code> (under 18), <code>f12</code> (18–64), and <code>f13</code> (65+) across all country records, resolving ~300 inter-country disagreements. <strong>Phase:</strong> EUCTR combines four boolean phase flags; CTIS <code>map_ctis_phase()</code> preserves every phase named in integrated strings (e.g. <code>"Phase I and Phase II (Integrated)"</code> → <code>"Phase I / Phase II"</code>).
+          </div>
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-head"><h3>Age Group by Register</h3></div>
+              <div id="chart-age" class="chart-wrap"></div>
+              <div id="table-age" style="margin-top:12px;"></div>
+            </div>
+            <div class="card">
+              <div class="card-head"><h3>Trial Phase by Register</h3></div>
+              <div id="chart-phase" class="chart-wrap"></div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-head"><h3>Phase Normalisation Log</h3></div>
+            <div id="table-phase-log"></div>
+          </div>
+        </div>
+
+        <div class="tab-panel" id="ft-geo" data-print-title="4.4 Countries, Non-EEA Sites &amp; Population Denominators">
+          <div class="rule-box">
+            <strong>Country inclusion:</strong> CTIS Member States with status codes <code>9</code> (Expired), <code>11</code> (Not authorised), or <code>12</code> (Cancelled) in <code>member_state_status_ctis</code> and EUCTR country records with refusal statuses are excluded from <code>Member_state</code> and <code>n_countries</code> (full raw list retained in <code>Member_state_raw</code>). Historical UK records remain on EUCTR trials. <code>n_countries</code> counts EEA + UK only; <code>has_non_eea_sites</code> captures global footprint (EUCTR E.8.6.1/E.8.6.2 union; CTIS <code>rowSubjectCount &gt; 0</code>). Per-million rates use Eurostat <code>demo_pjan</code> year-matched 1 January populations (<code>config/population_by_year.csv</code>) via trial-weighted harmonic means.
+          </div>
+          <div id="geo-kpis" class="kpi-grid"></div>
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-head"><h3>Top 25 Countries in Final Cache</h3></div>
+              <div id="chart-countries" class="chart-wrap"></div>
+            </div>
+            <div class="card">
+              <div class="card-head"><h3>Sites Outside the EEA (<code>has_non_eea_sites</code>)</h3></div>
+              <div id="chart-noneea" class="chart-wrap"></div>
+              <div id="geo-meta-box" style="margin-top:14px;"></div>
+            </div>
+          </div>
+          <div class="card" id="explorer-country">
+            <div class="card-head">
+              <h3>Full Country Normalisation Log</h3>
+              <span class="card-note">All raw → normalised country mappings (<code>data/country_normalisation_log.csv</code>)</span>
+            </div>
+            <div id="slot-explorer-country"></div>
+          </div>
+        </div>
+
+        <div class="tab-panel" id="ft-meddra" data-print-title="4.5 MedDRA Terms &amp; System Organ Classes">
+          <div class="rule-box">
+            <strong>MedDRA harmonisation (<code>R/meddra.R</code>):</strong> EUCTR numeric SOC prefixes are stripped; CTIS numeric EMA vocabulary codes are resolved via <code>ctis_soc_lookup</code>. MedDRA terms undergo US→UK spelling harmonisation, Roman→Arabic numeral conversion, stage/metastatic qualifier stripping, and sentence-casing, with raw copies preserved in <code>MEDDRA_term_raw</code> and <code>MEDDRA_organ_class_raw</code>.
+          </div>
+          <div id="meddra-kpis" class="kpi-grid"></div>
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-head"><h3>Top 20 MedDRA System Organ Classes</h3></div>
+              <div id="chart-organ" class="chart-wrap"></div>
+            </div>
+            <div class="card">
+              <div class="card-head"><h3>Top 20 MedDRA Terms</h3></div>
+              <div id="chart-meddra" class="chart-wrap"></div>
+            </div>
+          </div>
+          <div class="card" id="explorer-organ">
+            <div class="card-head">
+              <h3>Full Organ Class Normalisation Log</h3>
+              <span class="card-note"><code>data/organ_class_normalisation_log.csv</code></span>
+            </div>
+            <div id="slot-explorer-organ"></div>
+          </div>
+          <div class="card" id="explorer-meddra">
+            <div class="card-head">
+              <h3>Full MedDRA Term Normalisation Log</h3>
+              <span class="card-note"><code>data/meddra_term_normalisation_log.csv</code></span>
+            </div>
+            <div id="slot-explorer-meddra"></div>
+          </div>
+        </div>
+
+        <div class="tab-panel" id="ft-flags" data-print-title="4.6 Participants, PIP, Orphan, Results &amp; 2021 Registry Flags">
+          <div class="rule-box">
+            <strong>Cross-register parity:</strong> <code>participants_planned</code> is <strong>worldwide</strong> in both registers (EUCTR <code>f422</code>; CTIS sum of per-Member-State planned + rest-of-world, with EEA stored separately in <code>participants_planned_eea</code>). <code>has_PIP</code> treats CTIS empty lists and the placeholder <code>EMEA-000000-PIP00-00</code> as <code>No</code>; EMA PIP decision enrichment uses <code>config/pip_decisions.csv</code>. <code>is_orphan</code> maps CTIS trials with products but no orphan designation number to <code>No</code>. <code>is_covid19</code> and <code>late_first_eea_record</code> (&ge;3-year gap from EudraCT number year to first EEA entry) quantify drivers of the 2021 EudraCT filing peak.
+          </div>
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-head"><h3>PIP, Results &amp; Orphan Flags by Register</h3></div>
+              <div id="chart-flags" class="chart-wrap"></div>
+            </div>
+            <div class="card">
+              <div class="card-head"><h3>Planned Participants &amp; EMA PIP Enrichment</h3></div>
+              <div id="table-participants"></div>
+              <div id="pip-summary-box" style="margin-top:12px;"></div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-head"><h3>EudraCT-Era Trials (2018–2023): COVID-19 &amp; Late First EEA Record</h3></div>
+            <div id="table-spike-2021"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Section 5: Sponsor Normalisation v2 -->
+      <section id="sec-sponsors" class="section">
+        <div class="section-head">
+          <h2>5. Sponsor Normalisation Pipeline (v2)</h2>
+          <p class="lead">Because no external canonical reference exists for clinical trial sponsors, v2 builds and maintains a model-assisted canonical registry. Joint-sponsor strings are split first (<code>S_split</code>), variants are blocked deterministically (<code>A_block</code>), clusters are named to brand-level canonicals (<code>B_mint</code> + <code>B2_adjudicate</code>), remaining strings pick from retrieved candidates (<code>C_assign</code>), duplicates are merged only after manual review (<code>D_consolidate</code>), native names are restored where attested (<code>D_native_names</code>), and <code>E_emit.R</code> writes app-facing labels behind a zero-regression gate. Both Anthropic API and UGent HPC Qwen 5-run consensus backends write the same schema; the register's <code>is_commercial</code> flag overrides model-inferred <code>sponsor_type</code>.</p>
+        </div>
+        <div id="sponsor-kpis" class="kpi-grid"></div>
+        <div class="card">
+          <div class="card-head">
+            <h3>Sponsor v2 Architecture &amp; Precedence</h3>
+            <span class="card-note">Blue: deterministic · Purple: LLM (API or HPC 5-run vote) · Green: emitted · Red: human priority 1</span>
+          </div>
+          <div id="diagram-sponsor" class="diagram-wrap"></div>
+          <div id="sponsor-precedence-note" style="margin-top:12px;"></div>
+        </div>
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-head"><h3>Top 20 Canonical Sponsors (by Trial Rows)</h3></div>
+            <div id="chart-spon-top" class="chart-wrap"></div>
+          </div>
+          <div class="card">
+            <div class="card-head"><h3>Trial Coverage Concentration (Log Rank)</h3></div>
+            <div id="chart-spon-lorenz" class="chart-wrap"></div>
+            <div id="spon-milestones" class="milestone-strip"></div>
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-head"><h3>Sponsor Type Distribution (Trial-Weighted)</h3></div>
+            <div id="chart-spon-type" class="chart-wrap"></div>
+          </div>
+          <div class="card">
+            <div class="card-head"><h3>Assignment Confidence Bands (Trial-Weighted)</h3></div>
+            <div id="chart-spon-conf" class="chart-wrap"></div>
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-head"><h3>Decision Provenance (Model, Channel &amp; Votes)</h3></div>
+            <div id="spon-prov-wrap"></div>
+          </div>
+          <div class="card">
+            <div class="card-head"><h3>Nightly Runs &amp; API Spend Log</h3></div>
+            <div id="spon-ops-wrap"></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <h3>Sponsor Review Queue (<code>E_review_queue.csv</code>)</h3>
+            <span class="card-note">Low-confidence or high-impact proposals awaiting human confirmation in <code>curation_app</code></span>
+          </div>
+          <div id="slot-explorer-spon-queue"></div>
+        </div>
+        <div class="card" id="explorer-sponsor">
+          <div class="card-head">
+            <h3>Full Sponsor Mapping Explorer (<code>sponsor_normalisation_log_v2.csv</code>)</h3>
+            <span class="card-note">Search every raw sponsor string, canonical brand, parent, type, confidence, and source</span>
+          </div>
+          <div id="slot-explorer-sponsor"></div>
+        </div>
+      </section>
+
+      <!-- Section 6: Substance Normalisation v2 & Vaccines -->
+      <section id="sec-substances" class="section">
+        <div class="section-head">
+          <h2>6. Substance Normalisation Pipeline (v2) &amp; Vaccine Layer</h2>
+          <p class="lead">Unlike sponsors, substances have authoritative vocabularies. v2 inverts the order: <code>A_resolve.R</code> resolves deterministically against ChEMBL (with EU INN preference over USAN via <code>chembl_inn_cache.csv</code> &amp; <code>inn_names.csv</code>), the EMA EPAR medicines table, a placebo rule, a junk filter, <code>manual_overrides.csv</code>, and a dedicated deterministic <strong>vaccine rule engine</strong> (<code>vaccine.R</code>: <code>vaccine_products.csv</code>, <code>vaccine_rules.csv</code>, DTP combinations, pneumococcal/HPV serotype lists). Only unresolved residue reaches model passes (<code>B_assign</code>, <code>C_mint</code> with separate general and <code>--vaccines</code> prompts, <code>C2_adjudicate</code>, <code>snap_to_registry()</code>, and guarded <code>D_consolidate</code>). Precedence is strictly enforced: <strong>Human &gt; Deterministic Registry &gt; Model</strong> (verified by <code>check_priority.R</code>).</p>
+        </div>
+        <div id="sub-kpis" class="kpi-grid"></div>
+        <div class="card">
+          <div class="card-head">
+            <h3>Substance v2 &amp; Vaccine Architecture</h3>
+            <span class="card-note">Reference-first deterministic resolution before any LLM pass</span>
+          </div>
+          <div id="diagram-substance" class="diagram-wrap"></div>
+        </div>
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-head"><h3>Substance Resolution Outcomes (Trial-Weighted)</h3></div>
+            <div id="chart-sub-status" class="chart-wrap"></div>
+          </div>
+          <div class="card">
+            <div class="card-head"><h3>Who Decided Each Substance (Accepted Occurrences)</h3></div>
+            <div id="chart-sub-decided" class="chart-wrap"></div>
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-head"><h3>Top 30 Active Substances (by Register)</h3></div>
+            <div id="chart-sub-top" class="chart-wrap"></div>
+          </div>
+          <div class="card">
+            <div class="card-head"><h3>Substance Types &amp; Age-Group Mix (Top 15)</h3></div>
+            <div id="chart-sub-type" class="chart-wrap"></div>
+            <div id="chart-sub-age" class="chart-wrap" style="margin-top:16px;"></div>
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-head"><h3>Decision Provenance (Channels, Models &amp; Votes)</h3></div>
+            <div id="sub-prov-wrap"></div>
+          </div>
+          <div class="card">
+            <div class="card-head"><h3>Nightly Runs &amp; API Spend Log</h3></div>
+            <div id="sub-ops-wrap"></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <h3>Deterministic Vaccine Rules, EU INN Renames &amp; Manual Overrides</h3>
+            <span class="card-note">Auditable hand-maintained rule tables in <code>helper_scripts/substance_norm_pipeline_v2/</code></span>
+          </div>
+          <div id="sub-rules-kpis" class="kpi-grid"></div>
+          <div class="tab-bar" id="sub-rules-tabs">
+            <button class="tab-btn active" data-tab="sr-vax-prod">Vaccine Products</button>
+            <button class="tab-btn" data-tab="sr-vax-rules">Vaccine Rules</button>
+            <button class="tab-btn" data-tab="sr-inn">EU INN Renames</button>
+            <button class="tab-btn" data-tab="sr-manual">Manual Overrides</button>
+            <button class="tab-btn" data-tab="sr-rejected">Rejected Strings</button>
+          </div>
+          <div class="tab-panel active" id="sr-vax-prod"></div>
+          <div class="tab-panel" id="sr-vax-rules"></div>
+          <div class="tab-panel" id="sr-inn"></div>
+          <div class="tab-panel" id="sr-manual"></div>
+          <div class="tab-panel" id="sr-rejected"></div>
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <h3>Substance Review Queue (<code>E_review_queue.csv</code>)</h3>
+            <span class="card-note">Queued for human review in <code>curation_app</code></span>
+          </div>
+          <div id="slot-explorer-sub-queue"></div>
+        </div>
+        <div class="card" id="explorer-substance">
+          <div class="card-head">
+            <h3>Full Substance Mapping Explorer (<code>substance_normalisation_log_v2.csv</code>)</h3>
+            <span class="card-note">Search every raw substance string, canonical EU INN, salt, type, status, confidence, and source</span>
+          </div>
+          <div id="slot-explorer-substance"></div>
+        </div>
+      </section>
+
+      <!-- Section 7: Human Curation & Per-Trial Overrides -->
+      <section id="sec-curation" class="section">
+        <div class="section-head">
+          <h2>7. Human Curation Loop &amp; Per-Trial Overrides</h2>
+          <p class="lead">Human review runs in a dedicated multi-user Shiny app (<code>curation_app/</code>) backed by Postgres, reading immutable GitHub <code>deploy</code> SHA snapshots and writing attributed, timestamped decisions. Each night, <code>curation_app/export.R</code> acts as the sole writer: sponsor and substance decisions land in the v2 registries as <code>decided_by = "human"</code> (fixing every trial carrying that raw string), while trial-specific fields land in <code>data/trial_overrides.csv</code> and are applied on every dashboard load.</p>
+        </div>
+        <div id="curation-kpis" class="kpi-grid"></div>
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-head"><h3>Routing Split &amp; Structural Safeguards</h3></div>
+            <ul class="clean-list">
+              <li><strong>Registry-routed fields (<code>sponsor</code>, <code>substance</code>):</strong> Keyed on the raw string in <code>assignments.csv</code> with <code>decided_by = "human"</code>. Protected from overwrite by model passes (<code>assignments_protect()</code>), protected from merge deletion, and excluded from <code>E_review_queue.csv</code>.</li>
+              <li><strong>Per-trial overrides (<code>data/trial_overrides.csv</code>):</strong> Covers phase, status, MedDRA, country, age group, dates, participants, orphan, and results. Typed casting prevents string-into-numeric corruption. Recomputes dependent <code>n_countries</code> and <code>trial_duration_days</code> automatically.</li>
+              <li><strong>Enforced deny list (<code>trial_override_deny()</code>):</strong> Refuses overrides targeting <code>_id</code>, <code>register</code>, <code>data_processing_version</code>, <code>sponsor_*</code>, <code>human_*</code>, <code>substance_label</code>, or any <code>*_raw</code> column, preventing dual sources of truth.</li>
+              <li><strong>Sampling &amp; inter-rater reliability:</strong> Stratified by register &times; era with ~10% double-assignment across reviewers to measure agreement.</li>
+            </ul>
+          </div>
+          <div class="card">
+            <div class="card-head"><h3>Active Human Decisions in This Build</h3></div>
+            <div id="curation-details"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Section 8: Schema & Completeness -->
+      <section id="sec-completeness" class="section">
+        <div class="section-head">
+          <h2>8. Cache Schema &amp; Missingness Profile</h2>
+          <p class="lead">Per-register missingness across core analytical columns and the complete column schema of <code>trials_cache.rds</code>.</p>
+        </div>
+        <div class="card">
+          <div class="card-head"><h3>Missingness by Source Register (Core Columns)</h3></div>
+          <div id="chart-heatmap" class="chart-wrap"></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h3>Full Cache Schema &amp; Completeness</h3></div>
+          <div id="table-schema"></div>
+        </div>
+      </section>
+
+      <!-- Section 9: Automated Data Quality Scorecard & Known Limitations -->
+      <section id="sec-quality" class="section">
+        <div class="section-head">
+          <h2>9. Automated Data Quality Scorecard &amp; Known Limitations</h2>
+          <p class="lead">Automated checks run against the live cache, SQLite database, normalisation logs, and nightly sentinels. Expand any flagged check to inspect affected records.</p>
+        </div>
+        <div id="quality-scorecard"></div>
+        <div class="card" style="margin-top:18px;">
+          <div class="card-head"><h3>Methodological Notes &amp; Known Structural Limitations</h3></div>
+          <ul class="clean-list">
+            <li><strong>Register asymmetry for <code>Unknown</code> values:</strong> In EUCTR, missing PIP or orphan fields yield <code>Unknown</code>; in CTIS, an empty PIP list is <code>No</code> (so CTIS cannot produce <code>Unknown</code> for PIP). Comparisons should account for this structural register difference.</li>
+            <li><strong>Post-transition EudraCT staleness:</strong> EudraCT closed to new applications in January 2023 and running trials were legally required to transition to CTIS by 30 January 2025. EudraCT records still listed as <code>Ongoing</code> with no CTIS counterpart are mapped to <code>Unknown</code> rather than assumed active.</li>
+            <li><strong>Default dashboard status filter:</strong> Refused applications (<code>Not Authorised</code>) never enrolled participants and are excluded by default in the Shiny status filter; they remain in the cache and can be included in one click.</li>
+            <li><strong>Multi-sponsor per-trial fields:</strong> Trials with multiple sponsors (<code>; </code>-separated in <code>sponsor_label</code>) are counted once per sponsor in sponsor-level charts, whereas per-trial <code>sponsor_type</code> and <code>sponsor_parent</code> reflect the first listed sponsor and the register's commercial flag.</li>
+            <li><strong>United Kingdom &amp; non-EEA sites:</strong> Historical UK records remain on EudraCT trials (when the UK was an EU/EEA Member State). <code>n_countries</code> counts EEA + UK countries only; non-EEA participation is tracked separately in <code>has_non_eea_sites</code>.</li>
+            <li><strong>Audit validation scope:</strong> Automated checks and structured review catch mapping anomalies, regressions, and schema drift, but formal sensitivity/specificity estimates require completed multi-reviewer validation rounds in <code>curation_app</code>.</li>
+          </ul>
+        </div>
+      </section>
+
+      <footer class="report-footer" id="report-footer"></footer>
+    </main>
+  </div>
+
+  <div id="tooltip" class="tooltip" role="tooltip" hidden></div>
+
+  <script id="report-data" type="application/json">/*__REPORT_JSON__*/</script>
+  <script>
+/*__INLINE_JS__*/
+  </script>
+</body>
+</html>

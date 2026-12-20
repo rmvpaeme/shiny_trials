@@ -48,6 +48,7 @@ GENERATED_FILES=(
     "config/substance_norm_v2/E_review_queue.csv"
     "config/substance_norm_v2/registry.csv"
     "data/trial_overrides.csv"
+    "data/pipeline_build_stats.json"
     "data/country_normalisation_log.csv"
     "data/meddra_term_normalisation_log.csv"
     "data/organ_class_normalisation_log.csv"

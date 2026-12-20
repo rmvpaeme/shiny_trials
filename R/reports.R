@@ -42,12 +42,12 @@ reports_server <- function(output, data, filters, explore_data, chart_type) {
 
       filters <- report_filter_values(isolate(filter_state_raw()))
 
-      # Ensure pdflatex is on PATH (find_pdflatex(), R/ui_helpers.R).
+      # Ensure xelatex is on PATH (find_pdflatex(), R/ui_helpers.R).
       orig_path <- find_pdflatex()
       if (!is.null(orig_path)) on.exit(Sys.setenv(PATH = orig_path), add = TRUE)
 
-      if (!nzchar(Sys.which("pdflatex"))) {
-        showNotification("pdflatex not found. Install TinyTeX or a system LaTeX distribution.",
+      if (!nzchar(Sys.which("xelatex"))) {
+        showNotification("xelatex not found. Install TinyTeX or a system LaTeX distribution with XeTeX.",
                          type = "error", duration = 10)
         return()
       }
@@ -89,13 +89,13 @@ reports_server <- function(output, data, filters, explore_data, chart_type) {
 
       filters <- report_filter_values(fs)
 
-      # Ensure pdflatex is on PATH (find_pdflatex(), R/ui_helpers.R).
+      # Ensure xelatex is on PATH (find_pdflatex(), R/ui_helpers.R).
       orig_path <- find_pdflatex()
       if (!is.null(orig_path)) on.exit(Sys.setenv(PATH = orig_path), add = TRUE)
 
-      if(!nzchar(Sys.which("pdflatex"))){
-        showNotification("pdflatex not found. Install TinyTeX or a system LaTeX distribution.",
-                         type="error", duration=10)
+      if (!nzchar(Sys.which("xelatex"))) {
+        showNotification("xelatex not found. Install TinyTeX or a system LaTeX distribution with XeTeX.",
+                         type = "error", duration = 10)
         return()
       }
 

@@ -30,6 +30,7 @@ INFRA.md
 
 # R Markdown / LaTeX render artifacts
 *.tex
+!rmarkdown/preamble.tex
 *.knit.md
 *_files/
 *_cache/

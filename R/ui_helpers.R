@@ -125,15 +125,22 @@ dt_compact <- function(data, ...) {
 #   orig_path <- find_pdflatex()
 #   if (!is.null(orig_path)) on.exit(Sys.setenv(PATH = orig_path), add = TRUE)
 find_pdflatex <- function() {
-  if (nzchar(Sys.which("pdflatex"))) return(NULL)
+  if (nzchar(Sys.which("xelatex")) && nzchar(Sys.which("pdflatex"))) return(NULL)
   tl_candidates <- c(
     path.expand("~/Library/TinyTeX/bin"),
     path.expand("~/.TinyTeX/bin"),
-    "/opt/TinyTeX/bin"
+    "/opt/TinyTeX/bin",
+    "/Library/TeX/texbin"
   )
   for (d in tl_candidates) {
+    if (file.exists(file.path(d, "xelatex")) || file.exists(file.path(d, "pdflatex"))) {
+      orig_path <- Sys.getenv("PATH")
+      Sys.setenv(PATH = paste(c(d, orig_path), collapse = ":"))
+      return(orig_path)
+    }
     subs <- list.files(d, full.names = TRUE)
-    if (length(subs) > 0 && file.exists(file.path(subs[[1]], "pdflatex"))) {
+    if (length(subs) > 0 && (file.exists(file.path(subs[[1]], "xelatex")) ||
+                             file.exists(file.path(subs[[1]], "pdflatex")))) {
       orig_path <- Sys.getenv("PATH")
       Sys.setenv(PATH = paste(c(subs[[1]], orig_path), collapse = ":"))
       return(orig_path)
