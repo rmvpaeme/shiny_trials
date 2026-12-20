@@ -77,7 +77,10 @@ run_capture <- function(tree, mode, set, extra_args = character(), key = NULL,
     cache_dir <- file.path(dirname(Sys.getenv("APP_SCRATCH_ROOT")), "app_equivalence_baselines")
     dir.create(cache_dir, showWarnings = FALSE)
     inputs <- c(capture, file.path(repo_root(), Sys.getenv("APP_SCRATCH_CACHE", "trials_cache.rds")),
-                list.files(file.path(Sys.getenv("APP_SCRATCH_ROOT"), c("data", "config")), full.names = TRUE))
+                list.files(file.path(Sys.getenv("APP_SCRATCH_ROOT"), c("data", "config")), full.names = TRUE),
+                # A file passed to the capture (the namespace map) is hashed by
+                # its contents, so editing it invalidates a cached baseline.
+                extra_args[file.exists(extra_args)])
     # The date is part of the key: several outputs measure against Sys.Date()
     # (ongoing trials in the sponsor swimlane, overdue results), so a baseline
     # captured yesterday is not comparable with a working tree captured today.

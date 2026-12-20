@@ -235,7 +235,7 @@ organs    <- organs[!grepl("[][(){}.*+?^$|\\\\]", organs)]
 status_default <- get0("STATUS_DEFAULT", ifnotfound = c("Ongoing", "Completed", "Withdrawn", "Administrative", "Unknown"))
 
 base_inputs <- list(
-  tabs = "overview", theme_select = "Nord Light", sidebar_tabs = "Filters",
+  tabs = "overview", sidebar_tabs = "Filters",
   age_group_filter = "< 18 years", date_range = as.Date(c("2004-01-01", "2026-12-01")),
   text_search = "", product_search = NULL, country_filter = NULL, sponsor_filter = NULL,
   status_filter = status_default, register_filter = c("EUCTR", "CTIS"), phase_filter = NULL,

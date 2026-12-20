@@ -46,7 +46,10 @@ cat(sprintf("Baseline %s (in %s) vs working tree (%s)\n\n", substr(ref, 1, 7), b
 
 capture <- "tests/helpers/app_update_capture.R"
 cat("Capturing the baseline\n")
-base <- run_capture(base_tree, "updates", "quick", key = ref, capture = capture)
+# A baseline that already has the modules (R/mod_*.R) takes the namespaced
+# input ids too, and its renderUI ids are mapped back the same way.
+base_args <- if (length(list.files(file.path(base_tree, "R"), "^mod_.*[.]R$"))) ns_csv else character()
+base <- run_capture(base_tree, "updates", "quick", extra_args = base_args, key = ref, capture = capture)
 cat("Capturing the working tree\n")
 work <- run_capture(repo_root(), "updates", "quick", extra_args = ns_csv, capture = capture)
 

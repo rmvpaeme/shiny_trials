@@ -49,7 +49,10 @@ cat(sprintf("Baseline %s (in %s) vs working tree (%s), set %s, %d allowlisted ou
 
 t0 <- Sys.time()
 cat("Capturing the baseline\n")
-base <- run_capture(base_tree, "outputs", set, key = ref)
+# A baseline that already has the modules (R/mod_*.R) takes the namespaced
+# input ids too, and its renderUI ids are mapped back the same way.
+base_args <- if (length(list.files(file.path(base_tree, "R"), "^mod_.*[.]R$"))) ns_csv else character()
+base <- run_capture(base_tree, "outputs", set, extra_args = base_args, key = ref)
 cat("Capturing the working tree\n")
 work <- run_capture(repo_root(), "outputs", set, extra_args = ns_csv)
 cat(sprintf("        (captures took %.0f s)\n\n", as.numeric(difftime(Sys.time(), t0, units = "secs"))))
