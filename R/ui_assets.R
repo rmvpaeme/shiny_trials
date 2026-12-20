@@ -258,6 +258,35 @@ CLICK_HANDLERS_JS <- "
                           });
                         "
 
+# Password managers (Bitwarden, 1Password, LastPass) offer to fill the
+# dashboard's search and filter boxes as if they were login fields. Each input
+# is marked with the attributes those tools honour. selectize builds its text
+# boxes after the page loads, and modules render more inputs later, so a
+# MutationObserver marks those as they appear.
+PASSWORD_MANAGER_IGNORE_JS <- "
+  (function() {
+    function mark(root) {
+      if (!root.querySelectorAll) return;
+      var els = root.matches && root.matches('input, textarea, select, form') ? [root] : [];
+      els = els.concat(Array.prototype.slice.call(root.querySelectorAll('input, textarea, select, form')));
+      els.forEach(function(el) {
+        if (el.hasAttribute('data-bwignore')) return;
+        el.setAttribute('data-bwignore', 'true');
+        el.setAttribute('data-1p-ignore', 'true');
+        el.setAttribute('data-lpignore', 'true');
+        el.setAttribute('data-form-type', 'other');
+        if (el.tagName !== 'FORM') el.setAttribute('autocomplete', 'off');
+      });
+    }
+    document.addEventListener('DOMContentLoaded', function() {
+      mark(document);
+      new MutationObserver(function(muts) {
+        muts.forEach(function(m) { m.addedNodes.forEach(function(n) { if (n.nodeType === 1) mark(n); }); });
+      }).observe(document.body, { childList: true, subtree: true });
+    });
+  })();
+"
+
 # The loading overlay, shown in pure CSS before Shiny and the theme load.
 LOADING_OVERLAY_CSS <- "
                         #app-loading-overlay {

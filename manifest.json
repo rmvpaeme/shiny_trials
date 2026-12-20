@@ -3646,7 +3646,7 @@
   },
   "files": {
     "app.R": {
-      "checksum": "fb046617ed28dca4181d2f963fec0945"
+      "checksum": "ed4c7915634987df2ca2b0154e58009c"
     },
     "curation_app/R/field_spec.R": {
       "checksum": "ec11c3abda9889cf64f467a381466619"
@@ -3694,7 +3694,7 @@
       "checksum": "e54a7ef9c05007a8f8cb6acfeab5a5cb"
     },
     "R/ui_assets.R": {
-      "checksum": "0ff23acb554ade5ac1be381e6c5e900f"
+      "checksum": "8e9439f8d07a6f8ceca88d3872255254"
     },
     "R/ui_helpers.R": {
       "checksum": "985a4fcf2c9b30155733a04e4a292ddf"

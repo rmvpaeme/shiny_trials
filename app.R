@@ -63,7 +63,8 @@ ui <- tagList(
                         tags$title("EU Paediatric Trial Monitor"),
                         tags$link(rel = "icon", type = "image/svg+xml", href = "favicon.svg"),
                         tags$style(HTML(KPI_PRESET_CSS)),
-                        tags$script(HTML(CLICK_HANDLERS_JS))
+                        tags$script(HTML(CLICK_HANDLERS_JS)),
+                        tags$script(HTML(PASSWORD_MANAGER_IGNORE_JS))
                       ),
                       icon("child"), " EU Paediatric Trial Monitor"
                     ), titleWidth = 300,
