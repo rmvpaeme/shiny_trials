@@ -24,18 +24,19 @@ sponsors_ui <- function(id) {
   ns <- NS(id)
   tagList(
     fluidRow(
-      box(title="Top Sponsors / Companies",status="primary",solidHeader=TRUE,width=12,
-          sliderInput(ns("top_n_sponsor"),"Top N:",min=5,max=30,value=20),
-          uiOutput(ns("plot_top_sponsors_ui")))),
+      dash_box("Top Sponsors / Companies",
+        sliderInput(ns("top_n_sponsor"), "Number shown", min = 5, max = 50, value = 20, step = 1),
+        uiOutput(ns("plot_top_sponsors_ui")))),
     uiOutput(ns("sponsor_portfolio_ui")),
     fluidRow(
-      box(title="Time from Submission to Decision (days)",status="info",solidHeader=TRUE,width=12,height=460,
-          withSpinner(plotlyOutput(ns("plot_decision_time"),height="400px"),type=6))),
-    fluidRow(
-      box(title="Days to Decision by Sponsor Type",status="warning",solidHeader=TRUE,width=6,height=460,
-          withSpinner(plotlyOutput(ns("plot_decision_time_sponsor"),height="400px"),type=6)),
-      box(title="Days Between First and Last Member State Decision in CTIS Multinational Trials",status="info",solidHeader=TRUE,width=6,
-          withSpinner(plotlyOutput(ns("plot_ctis_date_spread"),height="400px"),type=6)))
+      dash_box("Time from Submission to Decision",
+        plot_out(ns("plot_decision_time")))),
+    fluidRow(class = "box-row-equal",
+      dash_box("Days to Decision by Sponsor Type", width = 6,
+        plot_out(ns("plot_decision_time_sponsor"), 360)),
+      dash_box("Spread of Member State Decisions in CTIS Multinational Trials", width = 6,
+        intro = "Days between the first and the last member state decision of a CTIS trial, by the number of member states.",
+        plot_out(ns("plot_ctis_date_spread"), 360)))
   )
 }
 
@@ -51,7 +52,7 @@ sponsors_server <- function(id, filt, sponsor_sel, active_tab, th) {
         base <- filt() %>%
           filter(!is.na(days_to_decision), is.finite(days_to_decision),
                  days_to_decision >= 0, days_to_decision < 3650)
-        if (nrow(base) == 0) return(empty_plotly())
+        if (nrow(base) == 0) return(empty_plotly("No decision dates for the current filters."))
         df <- bind_rows(base, mutate(base, register = "All")) %>%
           mutate(register = factor(register, levels = c("EUCTR", "CTIS", "All")),
                  log_days = log10(pmax(days_to_decision, 1)))
@@ -66,13 +67,9 @@ sponsors_server <- function(id, filt, sponsor_sel, active_tab, th) {
                 hoveron = "violins+boxes+points") %>%
           plt_layout(
             xaxis = list(title = "Register"),
-            legend = list(orientation = "h", y = -0.2),
-            showlegend = FALSE) %>%
-          layout(yaxis = list(
-            title = "Days (log10 scale)",
-            tickvals = log10(tick_vals),
-            ticktext = as.character(tick_vals)
-          ))
+            yaxis = list(title = "Days (log scale)",
+                         tickvals = log10(tick_vals), ticktext = as.character(tick_vals)),
+            showlegend = FALSE)
       })
 
       output$plot_decision_time_sponsor <- renderPlotly({
@@ -81,22 +78,17 @@ sponsors_server <- function(id, filt, sponsor_sel, active_tab, th) {
                  days_to_decision >= 0, days_to_decision < 3650) %>%
           mutate(log_days = log10(pmax(days_to_decision, 1)),
                  sponsor_type = factor(sponsor_type_group(sponsor_type), levels = SPONSOR_TYPE_GROUPS))
-        if (nrow(base) == 0) return(empty_plotly())
+        if (nrow(base) == 0) return(empty_plotly("No decision dates for the current filters."))
         tick_vals <- c(1, 10, 30, 100, 365, 1000, 3650)
         plot_ly(base, x = ~sponsor_type, y = ~log_days,
                 color = ~register, colors = register_cols(),
                 type = "box",
                 boxpoints = "outliers") %>%
           plt_layout(
-            xaxis = list(title = "Sponsor Type"),
-            legend = list(orientation = "h", y = -0.2)) %>%
-          layout(
             boxmode = "group",
-            yaxis = list(
-              title = "Days (log10 scale)",
-              tickvals = log10(tick_vals),
-              ticktext = as.character(tick_vals)
-            ))
+            xaxis = list(title = "Sponsor type"),
+            yaxis = list(title = "Days (log scale)",
+                         tickvals = log10(tick_vals), ticktext = as.character(tick_vals)))
       })
 
       output$plot_ctis_date_spread <- renderPlotly({
@@ -110,32 +102,30 @@ sponsors_server <- function(id, filt, sponsor_sel, active_tab, th) {
               n_countries == 4 ~ "4",
               n_countries >= 5 ~ "5+"),
             levels = c("2", "3", "4", "5+")))
-        if (nrow(df) == 0) return(empty_plotly("No multinational CTIS data for current filters", "Adjust the sidebar filters or check that CTIS multinational trials are included."))
+        if (nrow(df) == 0) return(empty_plotly("No multinational CTIS trials for the current filters.",
+                                               "Check that CTIS is among the selected registers."))
         tick_vals <- c(1, 10, 100, 1000)
         df <- df %>% mutate(log_days = log10(pmax(decision_date_spread_days, 1)))
         plot_ly(df, x = ~country_group, y = ~log_days,
-                type = "violin",
+                type = "violin", color = I(tc()$frost3),
                 box = list(visible = TRUE),
                 meanline = list(visible = TRUE),
                 points = "outliers",
                 hoveron = "violins+boxes+points") %>%
-          plt_layout(showlegend = FALSE) %>%
-          layout(
-            xaxis = list(title = "Number of Member States (countries participating in trial)"),
-            yaxis = list(
-              title = "Days (log10 scale)",
-              tickvals = log10(tick_vals),
-              ticktext = as.character(tick_vals)))
+          plt_layout(
+            showlegend = FALSE,
+            xaxis = list(title = "Number of member states in the trial"),
+            yaxis = list(title = "Days (log scale)",
+                         tickvals = log10(tick_vals), ticktext = as.character(tick_vals)))
       })
 
       output$plot_top_sponsors_ui <- renderUI({
-        h <- max(300, input$top_n_sponsor * 22 + 60)
-        withSpinner(plotlyOutput(session$ns("plot_top_sponsors"), height = paste0(h, "px")), type = 6)
+        plot_out(session$ns("plot_top_sponsors"), bar_height(input$top_n_sponsor))
       })
 
       output$plot_top_sponsors <- renderPlotly({
         df <- sponsor_long(filt()) %>% filter(!is.na(sponsor_label))
-        if(nrow(df)==0) return(empty_plotly())
+        if (nrow(df) == 0) return(empty_plotly("No sponsor data for the current filters."))
         t <- tc()
         sp <- df %>%
           group_by(sponsor_label) %>%
@@ -151,50 +141,45 @@ sponsors_server <- function(id, filt, sponsor_sel, active_tab, th) {
             .groups = "drop"
           ) %>%
           arrange(desc(n)) %>%
-          slice_head(n = input$top_n_sponsor) %>%
+          slice_head(n = input$top_n_sponsor %||% 20L) %>%
           mutate(sponsor_label = factor(sponsor_label, levels = rev(sponsor_label)))
         sp$sponsor_type <- factor(sp$sponsor_type, levels = intersect(SPONSOR_TYPE_GROUPS, sp$sponsor_type))
         pal <- sponsor_group_cols(t)
         plot_ly(sp, x = ~n, y = ~sponsor_label, color = ~sponsor_type, colors = pal,
                 type = "bar", orientation = "h",
-                customdata = ~paste0(sponsor_label, "<br>", n, " trial(s) — ", sponsor_type),
-                hovertemplate = "%{customdata}<extra></extra>") %>%
+                hovertemplate = "<b>%{y}</b><br>%{x} trials<extra>%{fullData.name}</extra>") %>%
           plt_layout(
-            xaxis = list(title = "Number of Trials"),
-            yaxis = list(title = "", tickfont = list(size = 11)),
-            legend = list(orientation = "h", y = -0.15),
-            margin = list(l = 180))
+            xaxis = list(title = "Number of trials"),
+            yaxis = list(title = "", automargin = TRUE, tickfont = list(size = 11)))
       })
 
       output$sponsor_portfolio_ui <- renderUI({
         n <- length(sponsor_sel())
-        # help_box() (R/ui_helpers.R), a little smaller than on the compare tabs.
+        # help_box() (R/ui_helpers.R), the compact size: the tab has other content.
         portfolio_help <- function(...) help_box(..., size = "compact")
 
         if (n == 0) return(portfolio_help("building", title = "Sponsor Portfolio Over Time", lines = tagList(
           p("Select one sponsor in the sidebar to inspect its trial-level portfolio over time."),
-          p(em("The portfolio view shows trial swimlanes and therapeutic-area bubbles."),
-            style = "color:#888;"))))
+          p(class = "help-box-aside", "The portfolio view shows trial swimlanes and therapeutic-area bubbles."))))
 
         if (n > 1) return(portfolio_help("building", warn = TRUE,
-          title = "Single Sponsor Portfolio", lines = tagList(
+          title = "Sponsor Portfolio Over Time", lines = tagList(
             p(paste0(n, " sponsors are currently selected.")),
-            p("Narrow the Sponsor / Company filter to one sponsor to show trial-level portfolio views."))))
+            p("Narrow the ", tags$b("Sponsor / company"), " filter to one sponsor to show its trial-level portfolio."))))
 
         tagList(
           fluidRow(column(12,
-            div(
-              h3(style = "margin:0;", icon("stream"), " Sponsor Portfolio Over Time — ", sponsor_sel()[[1]]),
-              p(em("Each view keeps the current sidebar filters and shows individual trials for the selected sponsor."),
-                style = "font-size:12px;opacity:0.7;margin:4px 0 8px;")
-            )
+            div(class = "tab-header",
+              h3(icon("stream"), " Sponsor Portfolio Over Time \u2014 ", sponsor_sel()[[1]])),
+            p(class = "tab-summary",
+              "Each view keeps the current sidebar filters and shows individual trials for the selected sponsor.")
           )),
           fluidRow(
             tabBox(id = session$ns("sponsor_portfolio_tabs"), width = 12,
               tabPanel("Swimlane",
-                withSpinner(plotlyOutput(session$ns("plot_sponsor_swimlane"), height = "480px"), type = 6)),
+                plot_out(session$ns("plot_sponsor_swimlane"), 480)),
               tabPanel("Therapeutic Bubbles",
-                withSpinner(plotlyOutput(session$ns("plot_sponsor_bubble_area"), height = "420px"), type = 6))
+                plot_out(session$ns("plot_sponsor_bubble_area")))
             )
           )
         )
@@ -293,7 +278,7 @@ sponsors_server <- function(id, filt, sponsor_sel, active_tab, th) {
           ) %>%
           filter(!is.na(span_start), !is.na(span_end)) %>%
           arrange(desc(span_start))
-        validate(need(nrow(df) > 0, "No start/end date data available for this sponsor."))
+        validate(need(nrow(df) > 0, "No start and end dates for this sponsor under the current filters."))
 
         pal <- plot_status_cols(df$status)
         df$trial_axis <- factor(df$trial_axis, levels = rev(unique(df$trial_axis)))
@@ -309,10 +294,8 @@ sponsors_server <- function(id, filt, sponsor_sel, active_tab, th) {
                       text = ~swim_hover, hoverinfo = "text",
                       showlegend = FALSE) %>%
           plt_layout(
-            xaxis = list(title = "Trial Timeline"),
-            yaxis = list(title = "", automargin = TRUE, tickfont = list(size = 9)),
-            legend = list(orientation = "h", y = -0.22),
-            margin = list(l = 150))
+            xaxis = list(title = "Trial timeline"),
+            yaxis = list(title = "", automargin = TRUE, tickfont = list(size = 9)))
       })
 
       output$plot_sponsor_bubble_area <- renderPlotly({
@@ -330,7 +313,7 @@ sponsors_server <- function(id, filt, sponsor_sel, active_tab, th) {
             phase = str_squish(phase)
           ) %>%
           filter(!is.na(therapeutic_area), nzchar(therapeutic_area))
-        validate(need(nrow(df) > 0, "No therapeutic-area date data available for this sponsor."))
+        validate(need(nrow(df) > 0, "No therapeutic areas with dates for this sponsor under the current filters."))
 
         phase_pal <- plot_phase_cols(df$phase)
         plot_ly(df,
@@ -338,14 +321,13 @@ sponsors_server <- function(id, filt, sponsor_sel, active_tab, th) {
                 color = ~phase, colors = phase_pal,
                 size = ~country_count, sizes = c(14, 44),
                 type = "scatter", mode = "markers",
-                marker = list(opacity = 0.78, line = list(width = 0.7, color = "white")),
+                marker = list(opacity = 0.78, line = list(width = 0.7, color = tc()$chart_bg)),
                 text = ~paste0(hover, "<br>Member States: ", country_count),
                 hoverinfo = "text") %>%
           plt_layout(
-            xaxis = list(title = "Submission Date"),
-            yaxis = list(title = "Therapeutic Area", automargin = TRUE),
-            legend = list(orientation = "h", y = -0.25),
-            margin = list(l = 230))
+            xaxis = list(title = "Submission date"),
+            yaxis = list(title = "", automargin = TRUE),
+            legend = list(y = -0.25))
       })
   })
 }

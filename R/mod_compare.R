@@ -43,25 +43,25 @@
 #   extra        the one plot only this tab has: "country" (trials by country,
 #                sponsor tab) or "sponsor_type" (sponsor-type groups, country tab)
 #   rows         the boxes, row by row (compare_box()); the two tabs place the
-#                extra plot and size the PIP box differently, and colour the
-#                Submissions per Year box differently
+#                extra plot and size the PIP box differently
 # Neither tab has a download or a report of its own, so there is no report
 # hook to carry.
-compare_box <- function(plot, title, status, width, height, plot_height, note = NULL)
-  list(plot = plot, title = title, status = status, width = width, height = height,
-       plot_height = plot_height, note = note)
+# One box: its plot, title, width and an optional intro line. The plot is
+# 360px high in a half-width (or narrower) box, 420px in a full-width one.
+compare_box <- function(plot, title, width, intro = NULL)
+  list(plot = plot, title = title, width = width, intro = intro,
+       plot_height = if (width < 12) 360 else 420)
 
 COMPARE_BOXES <- list(
-  phase        = compare_box("phase", "Phase Distribution", "primary", 6, 400, "320px"),
-  status       = compare_box("status", "Trial Status", "info", 6, 400, "320px"),
-  organ        = compare_box("organ", "Top Organ Classes", "warning", 12, 420, "340px"),
-  participants = compare_box("participants", "Participant Size", "primary", 6, 420, "340px"),
-  duration     = compare_box("duration", "Trial Duration", "success", 6, 420, "340px"),
-  orphan       = compare_box("orphan", "Orphan Designation", "warning", 6, 420, "340px"),
-  scope        = compare_box("scope", "Trial Scope", "info", 6, 445, "320px",
-                   note = p(em("Trial scope = number of EEA countries in which a trial is registered. 1 = national only; 2 = two countries; 3–5, 6–9, 10+ = progressively multinational."),
-                            style = "font-size:11px;opacity:0.6;margin:6px 0 0;")),
-  results      = compare_box("results", "Result Reporting (Completed Trials)", "success", 12, 420, "340px")
+  phase        = compare_box("phase", "Phase Distribution", 6),
+  status       = compare_box("status", "Trial Status", 6),
+  organ        = compare_box("organ", "Top Organ Classes", 12),
+  participants = compare_box("participants", "Participant Size", 6),
+  duration     = compare_box("duration", "Trial Duration", 6),
+  orphan       = compare_box("orphan", "Orphan Designation", 6),
+  scope        = compare_box("scope", "Trial Scope", 6,
+                   intro = "Number of EEA countries a trial is registered in: 1 = national only, then 2, 3\u20135, 6\u20139 and 10+."),
+  results      = compare_box("results", "Result Reporting (Completed Trials)", 12)
 )
 
 COMPARE_SPECS <- list(
@@ -72,18 +72,18 @@ COMPARE_SPECS <- list(
       sponsor_long(trials) %>%
         filter(sponsor_label %in% selected),
     noun = "sponsor", plural = "sponsors", title = "Sponsor Comparison", icon = "exchange-alt",
-    filter_label = "Sponsor / Company", compare_what = "trial portfolios",
+    filter_label = "Sponsor / company", compare_what = "trial portfolios",
     help_shows = "The comparison will show phase distribution, trial status, and top therapeutic areas.",
     summary = "Phase distribution, trial status, organ classes, country activity, PIP/orphan status, trial scale, active substances, yearly submissions, and result reporting for selected sponsors.",
     extra = "country",
     rows = list(
       list(COMPARE_BOXES$phase, COMPARE_BOXES$status),
       list(COMPARE_BOXES$organ),
-      list(compare_box("country", "Trials by Country", "primary", 8, 460, "380px"),
-           compare_box("pip", "PIP Status", "info", 4, 460, "380px")),
+      list(compare_box("country", "Trials by Country", 8),
+           compare_box("pip", "PIP Status", 4)),
       list(COMPARE_BOXES$participants, COMPARE_BOXES$duration),
       list(COMPARE_BOXES$orphan, COMPARE_BOXES$scope),
-      list(compare_box("year", "Submissions per Year", "warning", 12, 420, "340px")),
+      list(compare_box("year", "Submissions per Year", 12)),
       list(COMPARE_BOXES$results))),
   country = list(
     ui_output = "country_compare_tab_ui", pct_input = "country_compare_pct", plot_prefix = "plot_cc_",
@@ -95,18 +95,18 @@ COMPARE_SPECS <- list(
         mutate(Member_state = str_trim(Member_state)) %>%
         filter(Member_state %in% selected),
     noun = "country", plural = "countries", title = "Country Comparison", icon = "flag",
-    filter_label = "Country / Member State", compare_what = "trial activity",
+    filter_label = "Country / member state", compare_what = "trial activity",
     help_shows = "The comparison will show phase distribution, trial status, sponsor types, top organ classes, PIP status, and yearly submissions.",
     summary = "Phase distribution, trial status, sponsor types, organ classes, PIP/orphan status, trial scale, active substances, yearly submissions, and result reporting for selected countries.",
     extra = "sponsor_type",
     rows = list(
       list(COMPARE_BOXES$phase, COMPARE_BOXES$status),
-      list(compare_box("sponsor_type", "Sponsor Type", "warning", 6, 400, "320px"),
-           compare_box("pip", "PIP Status", "info", 6, 400, "320px")),
+      list(compare_box("sponsor_type", "Sponsor Type", 6),
+           compare_box("pip", "PIP Status", 6)),
       list(COMPARE_BOXES$organ),
       list(COMPARE_BOXES$participants, COMPARE_BOXES$duration),
       list(COMPARE_BOXES$orphan, COMPARE_BOXES$scope),
-      list(compare_box("year", "Submissions per Year", "primary", 12, 420, "340px")),
+      list(compare_box("year", "Submissions per Year", 12)),
       list(COMPARE_BOXES$results)))
 )
 
@@ -125,7 +125,7 @@ compare_server <- function(id, filt, selected, spec, th) {
     grp  <- rlang::sym(spec$group)          # count(!!grp, ...), group_by(!!grp)
     by   <- rlang::new_formula(NULL, grp)   # ~sponsor_label / ~Member_state
     pid  <- function(plot) paste0(spec$plot_prefix, plot)
-    no_data <- function(what) sprintf("No %s data for selected %s.", what, spec$plural)
+    no_data <- function(what) sprintf("No %s data for the selected %s.", what, spec$plural)
 
     output[[spec$ui_output]] <- renderUI({
       n <- length(selected())
@@ -134,45 +134,37 @@ compare_server <- function(id, filt, selected, spec, th) {
       if (n == 0) return(help_box(spec$icon, title = spec$title, lines = tagList(
         p("Use the ", tags$b(spec$filter_label), " filter in the sidebar to select ",
           tags$b(paste0("2 or 3 ", spec$plural)), paste0(" and compare their ", spec$compare_what, " side-by-side.")),
-        p(em(spec$help_shows),
-          style = "color:#888;"))))
+        p(class = "help-box-aside", spec$help_shows))))
 
       if (n == 1) return(help_box(spec$icon, title = spec$title, lines = tagList(
         p(tags$b(selected()[[1]]), " is selected."),
         p("Select ", tags$b(paste0("one or two more ", spec$plural)), " in the sidebar to start the comparison."),
-        p(em(paste0("You can compare 2 or 3 ", spec$plural, " at a time.")), style = "color:#888;"))))
+        p(class = "help-box-aside", paste0("You can compare 2 or 3 ", spec$plural, " at a time.")))))
 
       if (n > 3) return(help_box("exclamation-triangle", warn = TRUE,
-        title = paste0("Too many ", spec$plural, " selected"), lines = tagList(
+        title = paste0("Too Many ", tools::toTitleCase(spec$plural), " Selected"), lines = tagList(
           p(paste0(n, " ", spec$plural, " are currently selected.")),
           p("Narrow it down to ", tags$b("2 or 3"), " to enable the comparison."))))
 
       plot_box <- function(b)
-        box(title = b$title, status = b$status, solidHeader = TRUE,
-            width = b$width, height = b$height,
-            withSpinner(plotlyOutput(session$ns(pid(b$plot)), height = b$plot_height), type = 6),
-            b$note)
+        dash_box(b$title, width = b$width, intro = b$intro,
+                 plot_out(session$ns(pid(b$plot)), b$plot_height))
 
       ttl <- paste(selected(), collapse = " vs. ")
       do.call(tagList, c(list(
         fluidRow(column(12,
-          div(
-            div(style = "display:flex; align-items:center; justify-content:space-between; flex-wrap:nowrap; gap:12px;",
-              h3(style = "margin:0;", icon(spec$icon), " ", ttl),
-              div(style = "flex-shrink:0;",
-                radioButtons(session$ns(spec$pct_input), NULL,
-                  choices = c("Count" = "n", "Percentage" = "pct"),
-                  selected = isolate(if (!is.null(input[[spec$pct_input]])) input[[spec$pct_input]] else "n"),
-                  inline = TRUE)
-              )
-            ),
-            p(em(spec$summary),
-              style = "font-size:12px;opacity:0.7;margin:4px 0 4px;"),
-            p(em(paste0("Note: percentages are calculated within each ", spec$noun, "'s own trial portfolio.")),
-              style = "font-size:11px;opacity:0.6;margin:0 0 8px;font-style:italic;")
-          )
+          div(class = "tab-header",
+            h3(icon(spec$icon), " ", ttl),
+            div(class = "tab-header-control",
+              radioButtons(session$ns(spec$pct_input), NULL,
+                choices = c("Count" = "n", "Percentage" = "pct"),
+                selected = isolate(if (!is.null(input[[spec$pct_input]])) input[[spec$pct_input]] else "n"),
+                inline = TRUE))),
+          p(class = "tab-summary", spec$summary, " Percentages are calculated within each ",
+            spec$noun, "'s own trial portfolio.")
         ))),
-        lapply(spec$rows, function(row) do.call(fluidRow, lapply(row, plot_box)))))
+        lapply(spec$rows, function(row)
+          do.call(fluidRow, c(if (length(row) > 1) list(class = "box-row-equal"), lapply(row, plot_box))))))
     })
 
     compare_pal <- reactive({
@@ -208,15 +200,13 @@ compare_server <- function(id, filt, selected, spec, th) {
                 type = "bar", hoverinfo = "x+y+name") %>%
           plt_layout(barmode = "stack",
                      xaxis = list(title = ""),
-                     yaxis = list(title = "% of Trials", range = list(0, 110)),
-                     legend = list(orientation = "h", y = -0.25))
+                     yaxis = list(title = "% of trials", range = list(0, 110)))
       } else {
         plot_ly(df, x = ~phase, y = ~n, color = by, colors = compare_pal(),
                 type = "bar", hoverinfo = "x+y+name") %>%
           plt_layout(barmode = "group",
                      xaxis = list(title = ""),
-                     yaxis = list(title = "Trials"),
-                     legend = list(orientation = "h", y = -0.25))
+                     yaxis = list(title = "Number of trials"))
       }
     })
 
@@ -236,15 +226,13 @@ compare_server <- function(id, filt, selected, spec, th) {
                 type = "bar", hoverinfo = "x+y+name") %>%
           plt_layout(barmode = "stack",
                      xaxis = list(title = ""),
-                     yaxis = list(title = "% of Trials", range = list(0, 110)),
-                     legend = list(orientation = "h", y = -0.25))
+                     yaxis = list(title = "% of trials", range = list(0, 110)))
       } else {
         plot_ly(df, x = ~status, y = ~n, color = by, colors = compare_pal(),
                 type = "bar", hoverinfo = "x+y+name") %>%
           plt_layout(barmode = "group",
                      xaxis = list(title = ""),
-                     yaxis = list(title = "Trials"),
-                     legend = list(orientation = "h", y = -0.25))
+                     yaxis = list(title = "Number of trials"))
       }
     })
 
@@ -261,15 +249,13 @@ compare_server <- function(id, filt, selected, spec, th) {
           ungroup()
         validate(need(nrow(df) > 0, no_data("sponsor type")))
         y_col <- if (use_pct) ~pct else ~n
-        y_lbl <- if (use_pct) "% of Trials" else "Trials"
-        txt   <- if (use_pct) ~paste0(pct, "%") else ~as.character(n)
+        y_lbl <- if (use_pct) "% of trials" else "Number of trials"
         stype_pal <- sponsor_group_cols(tc())
         plot_ly(df, x = ~Member_state, y = y_col, color = ~sponsor_type, colors = stype_pal,
                 type = "bar", hoverinfo = "x+y+name") %>%
           plt_layout(barmode = if (use_pct) "stack" else "group",
                      xaxis = list(title = ""),
-                     yaxis = list(title = y_lbl, range = if (use_pct) list(0, 110) else NULL),
-                     legend = list(orientation = "h", y = -0.25))
+                     yaxis = list(title = y_lbl, range = if (use_pct) list(0, 110) else NULL))
       })
     }
 
@@ -295,16 +281,14 @@ compare_server <- function(id, filt, selected, spec, th) {
         mutate(sort_val = if (use_pct) pct else n)
       validate(need(nrow(df) > 0, no_data("organ class")))
       x_col <- if (use_pct) ~pct else ~n
-      x_lbl <- if (use_pct) "% of Trials" else "Trials"
+      x_lbl <- if (use_pct) "% of trials" else "Number of trials"
       plot_ly(df,
               y = ~reorder(MEDDRA_organ_class, sort_val), x = x_col,
               color = by, colors = compare_pal(),
               type = "bar", orientation = "h", hoverinfo = "x+y+name") %>%
         plt_layout(barmode = "group",
                    xaxis = list(title = x_lbl),
-                   yaxis = list(title = ""),
-                   legend = list(orientation = "h", y = -0.2),
-                   margin = list(l = 240))
+                   yaxis = list(title = "", automargin = TRUE))
     })
 
     # The plot only the sponsor tab has: the top 10 countries per sponsor.
@@ -331,16 +315,14 @@ compare_server <- function(id, filt, selected, spec, th) {
           mutate(sort_val = if (use_pct) pct else n)
         validate(need(nrow(df) > 0, no_data("country")))
         x_col <- if (use_pct) ~pct else ~n
-        x_lbl <- if (use_pct) "% of Trials" else "Trials"
+        x_lbl <- if (use_pct) "% of trials" else "Number of trials"
         plot_ly(df,
                 y = ~reorder(Member_state, sort_val), x = x_col,
                 color = ~sponsor_label, colors = compare_pal(),
                 type = "bar", orientation = "h", hoverinfo = "x+y+name") %>%
           plt_layout(barmode = "group",
                      xaxis = list(title = x_lbl),
-                     yaxis = list(title = ""),
-                     legend = list(orientation = "h", y = -0.2),
-                     margin = list(l = 140))
+                     yaxis = list(title = "", automargin = TRUE))
       })
     }
 
@@ -357,16 +339,14 @@ compare_server <- function(id, filt, selected, spec, th) {
       t <- tc()
       pip_pal <- c("Yes" = t$green, "No" = t$red, "Unknown" = t$yellow)
       y_col <- if (use_pct) ~pct else ~n
-      y_lbl <- if (use_pct) "% of Trials" else "Trials"
-      txt   <- if (use_pct) ~paste0(pct, "%") else ~as.character(n)
+      y_lbl <- if (use_pct) "% of trials" else "Number of trials"
       plot_ly(df, x = by, y = y_col,
               color = ~has_PIP, colors = pip_pal,
               type = "bar", hoverinfo = "x+y+name") %>%
         plt_layout(barmode = "stack",
                    xaxis = list(title = ""),
                    yaxis = list(title = y_lbl,
-                                range = if (use_pct) list(0, 110) else NULL),
-                   legend = list(orientation = "h", y = -0.2))
+                                range = if (use_pct) list(0, 110) else NULL))
     })
 
     output[[pid("participants")]] <- renderPlotly({
@@ -391,13 +371,12 @@ compare_server <- function(id, filt, selected, spec, th) {
       t <- tc()
       pal <- setNames(colorRampPalette(c(t$frost0, t$frost3, t$orange))(length(levels_part)), levels_part)
       y_col <- if (use_pct) ~pct else ~n
-      y_lbl <- if (use_pct) "% of Trials with Participant Counts" else "Trials"
+      y_lbl <- if (use_pct) "% of trials with participant counts" else "Number of trials"
       plot_ly(df, x = by, y = y_col, color = ~participant_size, colors = pal,
               type = "bar", hoverinfo = "x+y+name") %>%
         plt_layout(barmode = "stack",
                    xaxis = list(title = ""),
-                   yaxis = list(title = y_lbl, range = if (use_pct) list(0, 110) else NULL),
-                   legend = list(orientation = "h", y = -0.25))
+                   yaxis = list(title = y_lbl, range = if (use_pct) list(0, 110) else NULL))
     })
 
     output[[pid("duration")]] <- renderPlotly({
@@ -415,8 +394,7 @@ compare_server <- function(id, filt, selected, spec, th) {
               hovertemplate = "%{customdata}<br>%{y:.1f} months<extra>%{x}</extra>") %>%
         plt_layout(xaxis = list(title = ""),
                    yaxis = list(title = "Trial duration (months)"),
-                   showlegend = FALSE) %>%
-        config(responsive = TRUE)
+                   showlegend = FALSE)
     })
 
     output[[pid("orphan")]] <- renderPlotly({
@@ -432,13 +410,12 @@ compare_server <- function(id, filt, selected, spec, th) {
       t <- tc()
       pal <- c("Yes" = t$green, "No" = t$red, "Unknown" = t$yellow)
       y_col <- if (use_pct) ~pct else ~n
-      y_lbl <- if (use_pct) "% of Trials" else "Trials"
+      y_lbl <- if (use_pct) "% of trials" else "Number of trials"
       plot_ly(df, x = by, y = y_col, color = ~orphan_status, colors = pal,
               type = "bar", hoverinfo = "x+y+name") %>%
         plt_layout(barmode = "stack",
                    xaxis = list(title = ""),
-                   yaxis = list(title = y_lbl, range = if (use_pct) list(0, 110) else NULL),
-                   legend = list(orientation = "h", y = -0.25))
+                   yaxis = list(title = y_lbl, range = if (use_pct) list(0, 110) else NULL))
     })
 
     output[[pid("scope")]] <- renderPlotly({
@@ -465,13 +442,13 @@ compare_server <- function(id, filt, selected, spec, th) {
       t <- tc()
       pal <- setNames(colorRampPalette(c(t$frost0, t$frost3, t$purple))(length(levels_scope)), levels_scope)
       y_col <- if (use_pct) ~pct else ~n
-      y_lbl <- if (use_pct) "% of Trials" else "Trials"
+      y_lbl <- if (use_pct) "% of trials" else "Number of trials"
       plot_ly(df, x = by, y = y_col, color = ~trial_scope, colors = pal,
               type = "bar", hoverinfo = "x+y+name") %>%
         plt_layout(barmode = "stack",
                    xaxis = list(title = ""),
                    yaxis = list(title = y_lbl, range = if (use_pct) list(0, 110) else NULL),
-                   legend = list(orientation = "h", y = -0.25, title = list(text = "# countries")))
+                   legend = list(title = list(text = "Countries")))
     })
 
     output[[pid("year")]] <- renderPlotly({
@@ -489,8 +466,7 @@ compare_server <- function(id, filt, selected, spec, th) {
               hoverinfo = "text") %>%
         plt_layout(
           xaxis = list(title = "Year of first registration", dtick = 1, tickformat = "d"),
-          yaxis = list(title = "Trials", rangemode = "tozero"),
-          legend = list(orientation = "h", y = -0.2))
+          yaxis = list(title = "Number of trials", rangemode = "tozero"))
     })
 
     output[[pid("results")]] <- renderPlotly({
@@ -512,15 +488,13 @@ compare_server <- function(id, filt, selected, spec, th) {
                "No results reported"      = t$s_other,
                "Unknown (rebuild cache)"  = t$yellow)
       y_col <- if (use_pct) ~pct else ~n
-      y_lbl <- if (use_pct) "% of Completed Trials" else "Completed Trials"
-      txt   <- if (use_pct) ~paste0(pct, "%") else ~as.character(n)
+      y_lbl <- if (use_pct) "% of completed trials" else "Completed trials"
       plot_ly(df, x = by, y = y_col, color = ~results_status, colors = pal,
               type = "bar", hoverinfo = "x+y+name") %>%
         plt_layout(barmode = "stack",
                    xaxis = list(title = ""),
                    yaxis = list(title = y_lbl,
-                                range = if (use_pct) list(0, 110) else NULL),
-                   legend = list(orientation = "h", y = -0.2))
+                                range = if (use_pct) list(0, 110) else NULL))
     })
   })
 }

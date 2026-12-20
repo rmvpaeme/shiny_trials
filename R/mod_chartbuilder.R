@@ -35,20 +35,19 @@ chartbuilder_ui <- function(id, trials) {
   trials_data <- trials
   tagList(
     fluidRow(
-      box(title="Chart Builder", status="primary", solidHeader=TRUE, width=12,
-          p(em("Build a custom chart. Select an X axis, chart type, and optional grouping variable."),
-            style="font-size:12px;opacity:0.75;margin-bottom:10px;"),
+      dash_box("Chart Builder",
+          intro = "Build a custom chart: pick an X axis, a chart type and, optionally, a grouping variable.",
           fluidRow(
             column(3,
-                   selectInput(ns("explore_x"),"X axis:",
+                   selectInput(ns("explore_x"),"X axis",
                                choices=chart_dimension_choices(trials_data),
                                selected="analysis_year")),
             column(3,
-                   selectInput(ns("explore_group"),"Group by (optional):",
+                   selectInput(ns("explore_group"),"Group by (optional)",
                                choices=chart_dimension_choices(trials_data, include_none=TRUE),
                                selected="None")),
             column(3,
-                   selectInput(ns("explore_chart_type"),"Chart type:",
+                   selectInput(ns("explore_chart_type"),"Chart type",
                                choices=c(
                                  "Bar (stacked)"="bar_stacked",
                                  "Bar (grouped)"="bar_grouped",
@@ -58,18 +57,18 @@ chartbuilder_ui <- function(id, trials) {
             column(3,
                    conditionalPanel(
                      condition="input.explore_group !== 'None' || input.explore_x === 'substance_label'", ns = ns,
-                     sliderInput(ns("explore_top_n"),"Max categories shown:",
+                     sliderInput(ns("explore_top_n"),"Max categories shown",
                                  min=3, max=20, value=8, step=1)))
           ),
           uiOutput(ns("explore_note")),
           uiOutput(ns("explore_per_million_ui")),
-          withSpinner(plotlyOutput(ns("plot_explore"), height="450px"), type=6))
+          plot_out(ns("plot_explore")))
     ),
     fluidRow(
-      box(title="Summary Table", status="info", solidHeader=TRUE, width=8,
-          withSpinner(DT::dataTableOutput(ns("table_explore")), type=6)),
-      box(title="Statistics", status="warning", solidHeader=TRUE, width=4,
-          withSpinner(DT::dataTableOutput(ns("stats_explore")), type=6))
+      dash_box("Summary Table", width = 8,
+               table_out(ns("table_explore"))),
+      dash_box("Statistics", width = 4,
+               table_out(ns("stats_explore")))
     )
   )
 }
@@ -233,8 +232,7 @@ chartbuilder_server <- function(id, data, filt, age_group, th) {
         if (isTruthy(x_var) && x_var %in% EXPLORE_TOP_N_X_COLS)
           notes <- c(notes, paste0(unname(EXPLORE_LABELS[x_var]), " (X axis): only the top selected categories are shown."))
         if (length(notes) == 0) return(NULL)
-        div(style="font-size:11px;opacity:0.7;margin-bottom:8px;",
-            lapply(notes, function(n) p(style="margin:2px 0;", icon("info-circle"), " ", n)))
+        div(lapply(notes, function(n) p(class = "box-intro", icon("info-circle"), " ", n)))
       })
 
       output$explore_per_million_ui <- renderUI({
@@ -243,12 +241,11 @@ chartbuilder_server <- function(id, data, filt, age_group, th) {
         if (!isTruthy(x_var)) return(NULL)
         if (x_var == "Member_state" || (isTruthy(grp) && grp == "Member_state")) {
           pop <- explore_population_metric()
-          div(style="margin-bottom:8px;",
-            # Re-rendered whenever the axes or age group change: keep the
-            # current tick instead of resetting it.
-            checkboxInput(session$ns("explore_per_million"),
-              pop$checkbox_label,
-              value = isTRUE(isolate(input$explore_per_million))))
+          # Re-rendered whenever the axes or age group change: keep the
+          # current tick instead of resetting it.
+          checkboxInput(session$ns("explore_per_million"),
+            pop$checkbox_label,
+            value = isTRUE(isolate(input$explore_per_million)))
         }
       })
 
@@ -305,11 +302,11 @@ chartbuilder_server <- function(id, data, filt, age_group, th) {
         d          <- ed$data
         x_var      <- ed$x_var
         grp        <- ed$grp
-        validate(need(nrow(d) > 0, "No data available for this selection."))
+        if (nrow(d) == 0) return(empty_plotly("No data for this selection under the current filters."))
 
         x_lbl  <- unname(EXPLORE_LABELS[x_var])
         x_tick  <- if (x_var == "analysis_year") list(dtick = 1, tickformat = "d") else list()
-        y_lbl  <- if (chart_type == "bar_pct") "Percentage of Trials (%)" else "Number of Trials"
+        y_lbl  <- if (chart_type == "bar_pct") "% of trials" else "Number of trials"
 
         if (isTRUE(input$explore_per_million) && chart_type != "bar_pct") {
           pop <- explore_population_metric()
@@ -328,11 +325,11 @@ chartbuilder_server <- function(id, data, filt, age_group, th) {
             plot_ly(d, x = ~x_val, y = ~n, type = "scatter", mode = "lines+markers",
                     line   = list(color = t$frost1, width = 2),
                     marker = list(color = t$frost1, size = 7),
-                    hovertemplate = "%{x}<br>%{y} trials<extra></extra>")
+                    hovertemplate = "<b>%{x}</b><br>%{y} trials<extra></extra>")
           } else {
             plot_ly(d, x = ~x_val, y = ~n, type = "bar",
                     marker = list(color = t$frost1),
-                    hovertemplate = "%{x}<br>%{y} trials<extra></extra>")
+                    hovertemplate = "<b>%{x}</b><br>%{y} trials<extra></extra>")
           }
           return(p %>% plt_layout(
             xaxis = c(list(title = x_lbl), x_tick),
@@ -351,21 +348,20 @@ chartbuilder_server <- function(id, data, filt, age_group, th) {
             p   <- p %>% add_lines(
               data = sub, x = ~x_val, y = ~n, name = g,
               line = list(color = pal[[g]], width = 2),
-              hovertemplate = paste0(g, " | %{x}<br>%{y} trials<extra></extra>"))
+              hovertemplate = "<b>%{x}</b><br>%{y} trials<extra>%{fullData.name}</extra>")
           }
         } else {
-          barmode <- if (chart_type == "bar_grouped") "group" else "stack"
-          barnorm  <- if (chart_type == "bar_pct")    "percent" else ""
           p <- plot_ly(d, x = ~x_val, y = ~n, color = ~grp_val,
                        colors = pal, type = "bar",
-                       hovertemplate = "%{fullData.name} | %{x}<br>%{y:.1f}<extra></extra>") %>%
-            layout(barmode = barmode, barnorm = barnorm)
+                       hovertemplate = "<b>%{x}</b><br>%{y:.1f}<extra>%{fullData.name}</extra>")
         }
 
         p %>% plt_layout(
+          barmode = if (chart_type == "bar_grouped") "group" else if (chart_type != "line") "stack",
+          barnorm = if (chart_type == "bar_pct") "percent",
           xaxis  = c(list(title = x_lbl), x_tick),
           yaxis  = list(title = y_lbl, rangemode = "tozero"),
-          legend = list(orientation = "h", y = -0.25))
+          legend = list(y = -0.25))
       })
 
       output$table_explore <- DT::renderDataTable({
@@ -373,10 +369,10 @@ chartbuilder_server <- function(id, data, filt, age_group, th) {
         d     <- ed$data
         x_var <- ed$x_var
         grp   <- ed$grp
-        validate(need(nrow(d) > 0, "No data available."))
+        validate(need(nrow(d) > 0, "No data for this selection under the current filters."))
 
         x_lbl     <- unname(EXPLORE_LABELS[x_var])
-        count_lbl <- "Trial Count"
+        count_lbl <- "Trials"
 
         if (isTRUE(input$explore_per_million)) {
           pop <- explore_population_metric()
@@ -412,7 +408,7 @@ chartbuilder_server <- function(id, data, filt, age_group, th) {
         ed    <- explore_data()
         d     <- ed$data
         grp   <- ed$grp
-        validate(need(nrow(d) > 0, "No data available."))
+        validate(need(nrow(d) > 0, "No data for this selection under the current filters."))
 
         if (grp == "None") {
           stats <- data.frame(

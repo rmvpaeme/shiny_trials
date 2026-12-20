@@ -14,28 +14,23 @@ general_stats_ui <- function(id) {
   ns <- NS(id)
   tagList(
     fluidRow(
-      box(title="Number of Trials by Year",status="primary",solidHeader=TRUE,width=12,height=430,
-          p(em("Filtered trials by year of first registration: the earliest EudraCT entry over all country records, or the first CTIS submission for trials that started in CTIS. Trials transitioned to CTIS keep their EudraCT first-entry year."),
-            style="font-size:11px;opacity:0.7;margin-bottom:6px;"),
-          withSpinner(plotlyOutput(ns("plot_general_trials_year"),height="340px"),type=6))),
-    fluidRow(class = "general-stat-split-row",
-      box(title="Completion Rate by Sponsor Type",status="warning",solidHeader=TRUE,width=6,height=460,
-          p(em("% completed per authorization year, split by Industry, Non-commercial and Unknown sponsor type."),
-            style="font-size:11px;opacity:0.7;margin-bottom:6px;"),
-          withSpinner(plotlyOutput(ns("plot_completion_sponsor"),height="370px"),type=6)),
-      box(title="Completion Rate by Authorization Cohort",status="info",solidHeader=TRUE,width=6,height=460,
-          p(em("% of trials authorized in each year that have completed. More recent cohorts naturally show lower rates."),
-            style="font-size:11px;opacity:0.7;margin-bottom:6px;"),
-          withSpinner(plotlyOutput(ns("plot_completion_cohort"),height="370px"),type=6))),
-    fluidRow(class = "general-stat-split-row",
-      box(title="Trial Participants per Trial",status="primary",solidHeader=TRUE,width=6,height=500,
-          p(em("Planned/enrolled participant counts from EUCTR and CTIS. The axis uses linear participant labels on a log-spaced scale because trial sizes are highly skewed."),
-            style="font-size:11px;opacity:0.7;margin-bottom:6px;"),
-          withSpinner(plotlyOutput(ns("plot_participants_hist"),height="410px"),type=6)),
-      box(title="Trial Duration by Register",status="success",solidHeader=TRUE,width=6,height=500,
-          p(em("Completed trials with both start and end-date information. Duration is measured from recruitment start to the recorded or estimated trial end date."),
-            style="font-size:11px;opacity:0.7;margin-bottom:6px;"),
-          withSpinner(plotlyOutput(ns("plot_trial_duration"),height="410px"),type=6)))
+      dash_box("Number of Trials by Year",
+        intro = "Filtered trials by year of first registration: the earliest EudraCT entry over all country records, or the first CTIS submission for trials that started in CTIS. Trials transitioned to CTIS keep their EudraCT first-entry year.",
+        plot_out(ns("plot_general_trials_year")))),
+    fluidRow(class = "box-row-equal",
+      dash_box("Completion Rate by Sponsor Type", width = 6,
+        intro = "% completed per authorization year, split by Industry, Non-commercial and Unknown sponsor type.",
+        plot_out(ns("plot_completion_sponsor"), 360)),
+      dash_box("Completion Rate by Authorization Cohort", width = 6,
+        intro = "% of trials authorized in each year that have completed. More recent cohorts naturally show lower rates.",
+        plot_out(ns("plot_completion_cohort"), 360))),
+    fluidRow(class = "box-row-equal",
+      dash_box("Participants per Trial", width = 6,
+        intro = "Planned/enrolled participant counts from EUCTR and CTIS. The axis uses linear participant labels on a log-spaced scale because trial sizes are highly skewed.",
+        plot_out(ns("plot_participants_hist"), 360)),
+      dash_box("Trial Duration by Register", width = 6,
+        intro = "Completed trials with both start and end-date information. Duration is measured from recruitment start to the recorded or estimated trial end date.",
+        plot_out(ns("plot_trial_duration"), 360)))
   )
 }
 
@@ -52,13 +47,13 @@ general_stats_server <- function(id, filt, th) {
         filter(!is.na(analysis_year)) %>%
         count(analysis_year, name = "n") %>%
         arrange(analysis_year)
-      validate(need(nrow(df) > 0, "No year data for current filters."))
+      if (nrow(df) == 0) return(empty_plotly("No year data for the current filters."))
       plot_ly(df, x = ~analysis_year, y = ~n, type = "bar",
               marker = list(color = tc()$frost3),
-              hovertemplate = "%{x}<br>%{y} trials<extra></extra>") %>%
+              hovertemplate = "<b>%{x}</b><br>%{y} trials<extra></extra>") %>%
         plt_layout(
           xaxis = list(title = "Year of first registration", dtick = 2, tickformat = "d"),
-          yaxis = list(title = "Number of Trials", rangemode = "tozero"),
+          yaxis = list(title = "Number of trials", rangemode = "tozero"),
           showlegend = FALSE,
           shapes = list(provisional_shape()), annotations = list(provisional_note()))
     })
@@ -85,10 +80,8 @@ general_stats_server <- function(id, filt, th) {
                              n_completed, "/", n_total, " completed (", pct_completed, "%)"),
               hoverinfo = "text") %>%
         plt_layout(
-          xaxis = list(title = "Authorization Year", dtick = 1, tickformat = "d"),
-          yaxis = list(title = "% Completed", range = c(0, 105)),
-          legend = list(orientation = "h", y = -0.2)) %>%
-        config(responsive = TRUE)
+          xaxis = list(title = "Authorization year", dtick = 1, tickformat = "d"),
+          yaxis = list(title = "% completed", range = c(0, 105)))
     })
 
     output$plot_completion_sponsor <- renderPlotly({
@@ -113,10 +106,8 @@ general_stats_server <- function(id, filt, th) {
                              n_completed, "/", n_total, " completed (", pct_completed, "%)"),
               hoverinfo = "text") %>%
         plt_layout(
-          xaxis = list(title = "Authorization Year", dtick = 1, tickformat = "d"),
-          yaxis = list(title = "% Completed", range = c(0, 105)),
-          legend = list(orientation = "h", y = -0.2)) %>%
-        config(responsive = TRUE)
+          xaxis = list(title = "Authorization year", dtick = 1, tickformat = "d"),
+          yaxis = list(title = "% completed", range = c(0, 105)))
     })
 
     output$plot_trial_duration <- renderPlotly({
@@ -128,7 +119,7 @@ general_stats_server <- function(id, filt, th) {
           duration_months = trial_duration_days / 30.4375,
           register = coalesce(analysis_register, register)
         )
-      if (nrow(df) == 0) return(empty_plotly("No duration data for current filters", "Completed trials need both start and end-date information."))
+      if (nrow(df) == 0) return(empty_plotly("No duration data for the current filters.", "Completed trials need both start and end-date information."))
       df <- bind_rows(df, mutate(df, register = "All")) %>%
         mutate(register = factor(register, levels = c("EUCTR", "CTIS", "All")))
       t <- tc()
@@ -141,8 +132,7 @@ general_stats_server <- function(id, filt, th) {
         plt_layout(
           xaxis = list(title = "Register"),
           yaxis = list(title = "Trial duration (months)"),
-          showlegend = FALSE) %>%
-        config(responsive = TRUE)
+          showlegend = FALSE)
     })
 
     output$plot_participants_hist <- renderPlotly({
@@ -167,13 +157,13 @@ general_stats_server <- function(id, filt, th) {
             " participants"
           )
         )
-      if (nrow(df) == 0) return(empty_plotly("No participant count data for current filters", "Participant counts are available only where the source registry reports them."))
+      if (nrow(df) == 0) return(empty_plotly("No participant counts for the current filters.", "Participant counts are available only where the source registry reports them."))
       tick_vals <- c(10, 100, 1000, 10000, 100000)
       plot_ly(df, x = ~bin_mid, y = ~n,
               color = ~register, colors = register_cols(),
               type = "bar", width = bin_width,
               customdata = ~bin_label,
-              hovertemplate = "%{customdata}<br>Trials: %{y}<extra>%{fullData.name}</extra>") %>%
+              hovertemplate = "<b>%{customdata}</b><br>%{y} trials<extra>%{fullData.name}</extra>") %>%
         plt_layout(
           barmode = "stack",
           bargap = 0.05,
@@ -184,9 +174,7 @@ general_stats_server <- function(id, filt, th) {
             tickvals = log10(tick_vals),
             ticktext = format(tick_vals, big.mark = ",", scientific = FALSE)
           ),
-          yaxis = list(title = "Number of Trials"),
-          legend = list(orientation = "h", y = -0.18)) %>%
-        config(responsive = TRUE)
+          yaxis = list(title = "Number of trials"))
     })
   })
 }

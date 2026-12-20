@@ -12,17 +12,13 @@ migration_ui <- function(id) {
   ns <- NS(id)
   tagList(
     fluidRow(
-      box(title="EUCTR to CTIS Migration Signal", status="primary",
-          solidHeader=TRUE, width=12, height=420,
-          p(em("CTIS records carrying a transition EudraCT number are shown at their EudraCT first-entry year. Trials without a transition number are native CTIS-era registrations."),
-            style="font-size:11px;opacity:0.7;margin-bottom:8px;"),
-          withSpinner(plotlyOutput(ns("plot_migration_signal"), height="340px"), type=6))),
+      dash_box("EUCTR to CTIS Migration Signal",
+        intro = "CTIS records carrying a transition EudraCT number are shown at their EudraCT first-entry year. Trials without a transition number are native CTIS-era registrations.",
+        plot_out(ns("plot_migration_signal")))),
     fluidRow(
-      box(title="Migration Timeline", status="primary",
-          solidHeader=TRUE, width=12, height=380,
-          p(em("CTIS authorization date of migrated trials — bars show new migrations per month; line shows cumulative total."),
-            style="font-size:11px;opacity:0.7;margin-bottom:8px;"),
-          withSpinner(plotlyOutput(ns("plot_migration_timeline"), height="290px"), type=6)))
+      dash_box("Migration Timeline",
+        intro = "CTIS authorization date of migrated trials: bars show new migrations per month, the line the cumulative total.",
+        plot_out(ns("plot_migration_timeline"))))
   )
 }
 
@@ -52,7 +48,7 @@ migration_server <- function(id, filt, th) {
           ))
         ) %>%
         count(analysis_year, source_type, name = "n")
-      validate(need(nrow(df) > 0, "No submission-year data for the current filters."))
+      if (nrow(df) == 0) return(empty_plotly("No registration-year data for the current filters."))
       t <- tc()
       pal <- c(
         "EUCTR source" = t$r_euctr,
@@ -64,17 +60,13 @@ migration_server <- function(id, filt, th) {
       plot_ly(
         df, x = ~analysis_year, y = ~n, color = ~source_type, colors = pal,
         type = "bar",
-        hovertemplate = paste(
-          "%{fullData.name}",
-          "<br>Year of first registration: %{x}",
-          "<br>Trials: %{y}<extra></extra>"
-        )
+        hovertemplate = "<b>%{x}</b><br>%{y} trials<extra>%{fullData.name}</extra>"
       ) %>%
         plt_layout(
           barmode = "stack",
           xaxis = list(title = "Year of first registration", dtick = 2, tickformat = "d"),
-          yaxis = list(title = "Trials"),
-          legend = list(orientation = "h", y = -0.25),
+          yaxis = list(title = "Number of trials"),
+          legend = list(y = -0.25),
           shapes = list(provisional_shape(), list(
             type = "line", x0 = 2023, x1 = 2023, y0 = 0, y1 = max_y,
             line = list(color = t$fg0, dash = "dot", width = 1)
@@ -95,18 +87,18 @@ migration_server <- function(id, filt, th) {
         count(month, name = "n") %>%
         arrange(month) %>%
         mutate(cumulative = cumsum(n))
-      validate(need(nrow(df) > 0, "No migration timeline data for current filters."))
+      if (nrow(df) == 0) return(empty_plotly("No migrated trials for the current filters."))
       t <- tc()
       plot_ly(df) %>%
         add_bars(x = ~month, y = ~n, name = "New per month",
                  marker = list(color = t$orange),
-                 hovertemplate = "%{x|%b %Y}: %{y} trials<extra></extra>") %>%
+                 hovertemplate = "<b>%{x|%b %Y}</b><br>%{y} trials<extra></extra>") %>%
         add_lines(x = ~month, y = ~cumulative, name = "Cumulative",
                   yaxis = "y2", line = list(color = t$r_ctis, width = 2),
-                  hovertemplate = "%{x|%b %Y}: %{y} total<extra></extra>") %>%
+                  hovertemplate = "<b>%{x|%b %Y}</b><br>%{y} in total<extra></extra>") %>%
         plt_layout(
-          xaxis = list(title = "CTIS Authorization Month"),
-          yaxis = list(title = "New migrations / month"),
+          xaxis = list(title = "CTIS authorization month"),
+          yaxis = list(title = "New migrations per month"),
           yaxis2 = list(
             title = "Cumulative",
             overlaying = "y", side = "right",
@@ -115,8 +107,7 @@ migration_server <- function(id, filt, th) {
             titlefont = list(color = t$chart_fg)
           ),
           # Room for the right-hand axis now that the legend sits below.
-          margin = list(r = 60),
-          legend = list(orientation = "h", y = -0.25)
+          margin = list(r = 60)
         )
     })
   })

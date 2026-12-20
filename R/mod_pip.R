@@ -1,4 +1,4 @@
-# The PIP Analysis tab: PIP status overall and by year, the compounds with
+# The PIP Status tab: PIP status overall and by year, the compounds with
 # two or more EMA PIP decisions under the current filters, and the decisions
 # linked to one selected compound.
 #
@@ -18,22 +18,20 @@
 pip_ui <- function(id) {
   ns <- NS(id)
   tagList(
+    fluidRow(class = "box-row-equal",
+      dash_box("PIP Status", width = 6,
+        plot_out(ns("plot_pip"), 360)),
+      dash_box("PIP Status by Year", width = 6,
+        plot_out(ns("plot_pip_year"), 360))),
     fluidRow(
-      box(title="PIP Status",status="info",solidHeader=TRUE,width=6,height=420,
-          withSpinner(plotlyOutput(ns("plot_pip"),height="360px"),type=6)),
-      box(title="PIP Status by Year",status="warning",solidHeader=TRUE,width=6,height=420,
-          withSpinner(plotlyOutput(ns("plot_pip_year"),height="360px"),type=6))),
+      dash_box("Compounds with Multiple EMA Decisions",
+        intro = "Substances with two or more EMA PIP decisions in the local EMA lookup. A trial cannot reliably be coupled to a single decision for these substances. Counts follow the sidebar filters.",
+        table_out(ns("table_pip_compound_complexity")))),
     fluidRow(
-      box(title="Compounds with Multiple EMA Decisions",status="info",solidHeader=TRUE,width=12,
-          p(em("Substances with two or more EMA PIP decisions from the local EMA lookup. A trial cannot reliably be coupled to a single decision for these substances. Counts update with current sidebar filters."),
-            style="font-size:11px;opacity:0.7;margin-bottom:8px;"),
-          withSpinner(DT::dataTableOutput(ns("table_pip_compound_complexity")),type=6))),
-    fluidRow(
-      box(title="Linked EMA Decisions for Selected Compound",status="primary",solidHeader=TRUE,width=12,
-          uiOutput(ns("pip_compound_decision_picker")),
-          p(em("Use this to inspect why a compound-level waiver label can be unsafe. A compound such as dexamethasone can have several EMA PIP decisions covering different indications, combinations, decision types, and years."),
-            style="font-size:11px;opacity:0.7;margin-bottom:8px;"),
-          withSpinner(DT::dataTableOutput(ns("table_pip_compound_decisions")),type=6)))
+      dash_box("Linked EMA Decisions for Selected Compound",
+        intro = "Why a compound-level waiver label can be unsafe: a compound such as dexamethasone can have several EMA PIP decisions covering different indications, combinations, decision types and years.",
+        uiOutput(ns("pip_compound_decision_picker")),
+        table_out(ns("table_pip_compound_decisions"))))
   )
 }
 
@@ -108,14 +106,14 @@ pip_server <- function(id, data, filt, th) {
           has_PIP == "Unknown" ~ "PIP status not recorded in register",
           TRUE ~ has_PIP
         ))
-      if (nrow(df) == 0) return(empty_plotly())
+      if (nrow(df) == 0) return(empty_plotly("No PIP data for the current filters."))
       plot_ly(df, x = ~has_PIP, y = ~n, color = ~register, colors = register_cols(),
               type = "bar",
               customdata = ~pip_desc,
-              hovertemplate = "<b>%{x}</b><br>%{customdata}<br>Trials: %{y}<extra>%{fullData.name}</extra>") %>%
-        plt_layout(barmode = "group", legend = list(orientation = "h", y = -0.2),
+              hovertemplate = "<b>%{x}</b><br>%{customdata}<br>%{y} trials<extra>%{fullData.name}</extra>") %>%
+        plt_layout(barmode = "group",
                    xaxis = list(title = "PIP status"),
-                   yaxis = list(title = "Trials"))
+                   yaxis = list(title = "Number of trials"))
     })
 
 
@@ -127,6 +125,7 @@ pip_server <- function(id, data, filt, th) {
         select(-substance_token) %>%
         slice_head(n = 25) %>%
         rename(`Active substance / product label` = active_substance)
+      validate(need(nrow(df) > 0, "No compounds with multiple EMA decisions for the current filters."))
       dt_compact(df,
                 options = list(pageLength = 10, dom = "tip", scrollX = TRUE))
     })
@@ -137,8 +136,8 @@ pip_server <- function(id, data, filt, th) {
         arrange(desc(Trials), desc(`EMA decisions for substance`), active_substance) %>%
         transmute(label = paste0(active_substance, " (", `EMA decisions for substance`, " EMA decisions)"),
                   value = substance_token)
-      if (nrow(choices) == 0) return(tags$p("No ambiguous compound matches for current filters."))
-      selectizeInput(session$ns("pip_compound_decision_token"), "Compound:",
+      if (nrow(choices) == 0) return(tags$p(class = "box-intro", "No compounds with multiple EMA decisions for the current filters."))
+      selectizeInput(session$ns("pip_compound_decision_token"), "Compound",
                      choices = setNames(choices$value, choices$label),
                      selected = choices$value[[1]],
                      multiple = FALSE,
@@ -146,7 +145,8 @@ pip_server <- function(id, data, filt, th) {
     })
 
     output$table_pip_compound_decisions <- DT::renderDataTable({
-      req(input$pip_compound_decision_token)
+      validate(need(isTruthy(input$pip_compound_decision_token),
+                    "Pick a compound above to see its EMA decisions."))
       df <- pip_decision_substance_index() %>%
         filter(substance_token == input$pip_compound_decision_token) %>%
         transmute(
@@ -183,15 +183,14 @@ pip_server <- function(id, data, filt, th) {
           ),
           hover_txt = paste0(pip_desc, " — ", pct, "% of that year's trials")
         )
-      validate(need(nrow(df) > 0, "No data."))
+      if (nrow(df) == 0) return(empty_plotly("No PIP data for the current filters."))
       pal <- c("Yes" = tc()$frost1, "No" = tc()$orange, "Unknown" = tc()$bg3)
       plot_ly(df, x = ~year, y = ~n, color = ~has_PIP, colors = pal, type = "bar",
               customdata = ~hover_txt,
-              hovertemplate = "<b>%{x} — %{fullData.name}</b><br>%{customdata}<br>Trials: %{y}<extra></extra>") %>%
+              hovertemplate = "<b>%{x}</b><br>%{customdata}<br>%{y} trials<extra>%{fullData.name}</extra>") %>%
         plt_layout(barmode = "stack",
                    xaxis = list(title = "Year of first registration"),
-                   yaxis = list(title = "Number of Trials"),
-                   legend = list(orientation = "h", y = -0.2),
+                   yaxis = list(title = "Number of trials"),
                    shapes = list(provisional_shape()), annotations = list(provisional_note()))
     })
   })

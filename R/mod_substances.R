@@ -9,24 +9,25 @@
 # substances_server(id, filt, th)
 #   filt  the filtered trial table, a reactive (filters_server()$filt)
 #   th    the chart helpers, chart_helpers(tc) (R/theme.R)
-# Defines output$plot_top_substances, plot_substance_timeline and
-# plot_substance_debut; input sub_top_n.
+# Defines output$plot_top_substances(_ui), plot_substance_timeline and
+# plot_substance_debut(_ui); input sub_top_n. The two charts with one bar or
+# point per substance are as tall as that needs (bar_height()), so their
+# plotlyOutputs are created in a renderUI.
 substances_ui <- function(id) {
   ns <- NS(id)
   tagList(
     fluidRow(
-      box(title="Active Substance Selection",status="primary",solidHeader=TRUE,width=12,
-          sliderInput(ns("sub_top_n"), "Number of top substances to show:",
-                      min=5, max=50, value=20, step=5, width="100%"))),
+      dash_box("Top Active Substances by Trial Count",
+        sliderInput(ns("sub_top_n"), "Number shown", min = 5, max = 50, value = 20, step = 1),
+        uiOutput(ns("plot_top_substances_ui")))),
     fluidRow(
-      box(title="Top N Active Substances by Trial Count",status="primary",solidHeader=TRUE,width=12,height=480,
-          withSpinner(plotlyOutput(ns("plot_top_substances"),height="420px"),type=6))),
+      dash_box("Active Substance Evolution Over Time",
+        intro = "The eight most frequent substances of the list above, by year of first registration.",
+        plot_out(ns("plot_substance_timeline")))),
     fluidRow(
-      box(title="Active Substance Evolution Over Time",status="info",solidHeader=TRUE,width=12,height=480,
-          withSpinner(plotlyOutput(ns("plot_substance_timeline"),height="420px"),type=6))),
-    fluidRow(
-      box(title="First Year Active Substances Appeared",status="warning",solidHeader=TRUE,width=12,height=480,
-          withSpinner(plotlyOutput(ns("plot_substance_debut"),height="420px"),type=6)))
+      dash_box("First Year Each Active Substance Appeared",
+        intro = "The substances shown in the first chart (set by its \u201cNumber shown\u201d slider), by the first year a filtered trial used them.",
+        uiOutput(ns("plot_substance_debut_ui"))))
   )
 }
 
@@ -53,6 +54,9 @@ substances_server <- function(id, filt, th) {
         pull(active_substance)
     })
 
+    output$plot_top_substances_ui  <- renderUI(plot_out(session$ns("plot_top_substances"),  bar_height(input$sub_top_n)))
+    output$plot_substance_debut_ui <- renderUI(plot_out(session$ns("plot_substance_debut"), bar_height(input$sub_top_n)))
+
     output$plot_top_substances <- renderPlotly({
       topN <- top_active_substances()
       df <- active_substance_rows() %>%
@@ -62,15 +66,13 @@ substances_server <- function(id, filt, th) {
         mutate(total = sum(n)) %>%
         ungroup() %>%
         mutate(active_substance = factor(active_substance, levels = rev(topN)))
-      validate(need(nrow(df) > 0, "No active substance data for current filters."))
+      if (nrow(df) == 0) return(empty_plotly("No active substance data for the current filters."))
       plot_ly(df, x = ~n, y = ~active_substance, color = ~register,
               colors = register_cols(), type = "bar", orientation = "h",
-              hovertemplate = "<b>%{y}</b><br>Register: %{fullData.name}<br>Trials: %{x}<extra></extra>") %>%
+              hovertemplate = "<b>%{y}</b><br>%{x} trials<extra>%{fullData.name}</extra>") %>%
         plt_layout(barmode = "stack",
-                   xaxis = list(title = "Trials"),
-                   yaxis = list(title = ""),
-                   legend = list(orientation = "h", y = -0.15, title = list(text = "Register")),
-                   margin = list(l = 200))
+                   xaxis = list(title = "Number of trials"),
+                   yaxis = list(title = "", automargin = TRUE))
     })
 
     output$plot_substance_timeline <- renderPlotly({
@@ -80,14 +82,14 @@ substances_server <- function(id, filt, th) {
         filter(active_substance %in% top_n, !is.na(year)) %>%
         count(year, active_substance) %>%
         mutate(active_substance = factor(active_substance, levels = top_n))
-      validate(need(nrow(df) > 0, "No active substance timeline data for current filters."))
+      if (nrow(df) == 0) return(empty_plotly("No active substance timeline for the current filters."))
       pal <- colorRampPalette(c(tc()$frost1, tc()$green, tc()$purple, tc()$orange))(length(top_n))
       plot_ly(df, x = ~year, y = ~n, color = ~active_substance,
               colors = setNames(pal, top_n), type = "scatter", mode = "lines+markers",
-              hovertemplate = "<b>%{fullData.name}</b><br>Year: %{x}<br>Trials: %{y}<extra></extra>") %>%
+              hovertemplate = "<b>%{x}</b><br>%{y} trials<extra>%{fullData.name}</extra>") %>%
         plt_layout(xaxis = list(title = "Year of first registration", dtick = 2, tickformat = "d"),
-                   yaxis = list(title = "Trials"),
-                   legend = list(orientation = "h", y = -0.25, title = list(text = "Active substance")))
+                   yaxis = list(title = "Number of trials"),
+                   legend = list(y = -0.25))
     })
 
     output$plot_substance_debut <- renderPlotly({
@@ -100,14 +102,13 @@ substances_server <- function(id, filt, th) {
                   .groups = "drop") %>%
         arrange(debut, desc(total)) %>%
         mutate(active_substance = factor(active_substance, levels = rev(active_substance)))
-      validate(need(nrow(df) > 0, "No debut year data for current filters."))
+      if (nrow(df) == 0) return(empty_plotly("No first-year data for the current filters."))
       plot_ly(df, x = ~debut, y = ~active_substance, type = "scatter", mode = "markers",
               marker = list(color = tc()$frost1, size = 10, opacity = 0.85),
               customdata = ~total,
-              hovertemplate = "<b>%{y}</b><br>First year appeared: %{x}<br>Total trials: %{customdata}<extra></extra>") %>%
+              hovertemplate = "<b>%{y}</b><br>First appeared: %{x}<br>%{customdata} trials<extra></extra>") %>%
         plt_layout(xaxis = list(title = "First year appeared", tickformat = "d"),
-                   yaxis = list(title = ""),
-                   margin = list(l = 180))
+                   yaxis = list(title = "", automargin = TRUE))
     })
   })
 }

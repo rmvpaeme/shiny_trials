@@ -18,7 +18,7 @@
 # is presentation only.
 trial_detail_ct <- function(row) {
   ct <- trial_ct_number(row)
-  tags$p(style = "margin-bottom:12px;",
+  tags$p(class = "trial-ct",
     tags$b("CT Number: "),
     tags$a(ct, href = trial_link(row), target = "_blank"),
     if (!is.null(row$transition_eudract_number) && !is.na(row$transition_eudract_number))
@@ -38,12 +38,12 @@ DASHBOARD_FIELD_SPEC <- Filter(function(f) !f$id %in% DASHBOARD_HIDDEN_FIELDS,
 
 # Raw beside normalised, for the fields where the register has its own words.
 trial_value_table <- function(rows) {
-  tags$table(class = "table table-condensed table-bordered",
-    style = "font-size:12px;margin-bottom:14px;",
+  tags$table(class = "table table-condensed table-bordered trial-table",
+    tags$colgroup(tags$col(width = "24%"), tags$col(width = "38%"), tags$col(width = "38%")),
     tags$thead(tags$tr(
-      tags$th(style = "width:24%;", "Field"),
-      tags$th(style = "width:38%;", "Registry raw / source value"),
-      tags$th(style = "width:38%;", "Normalised dashboard value")
+      tags$th("Field"),
+      tags$th("Registry Raw / Source Value"),
+      tags$th("Normalised Dashboard Value")
     )),
     tags$tbody(lapply(rows, function(r) {
       tags$tr(
@@ -56,17 +56,17 @@ trial_value_table <- function(rows) {
 }
 
 trial_status_table <- function(rows) {
-  tags$table(class = "table table-condensed table-bordered",
-    style = "font-size:12px;margin-bottom:0;",
+  tags$table(class = "table table-condensed table-bordered trial-table trial-table-last",
+    tags$colgroup(tags$col(width = "34%"), tags$col()),
     tags$tbody(lapply(rows, function(r) {
-      tags$tr(tags$th(style = "width:34%;", r$label), tags$td(show_val(r$norm)))
+      tags$tr(tags$th(r$label), tags$td(show_val(r$norm)))
     }))
   )
 }
 
 trial_detail_modal <- function(row) {
   modalDialog(
-    title = tagList(icon("flask"), " Trial Detail"),
+    title = tagList(icon("file-alt"), " Trial Detail"),
     size  = "l",
     easyClose = TRUE,
     footer = modalButton("Close"),

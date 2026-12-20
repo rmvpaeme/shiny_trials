@@ -28,9 +28,7 @@ overview_ui <- function(id) {
     uiOutput(ns("no_data_banner")),
     uiOutput(ns("kpi_strip")),
 
-    fluidRow(column(12,
-      tags$div(class="analytics-section-header", icon("compass"), " Explore the Dashboard")
-    )),
+    fluidRow(column(12, section_header("compass", "Explore the Dashboard"))),
     fluidRow(column(12,
       tags$div(class = "qs-grid",
         tags$div(class="qs-card", `data-tab`="analytics_general_stats",
@@ -44,7 +42,7 @@ overview_ui <- function(id) {
         tags$div(class="qs-card", `data-tab`="map",
           tags$div(class="qs-icon", icon("map")),
           tags$strong("Map"),
-          tags$p("See trial distribution across member states")),
+          tags$p("Trials per country on an interactive map")),
         tags$div(class="qs-card", `data-tab`="analytics_therapeutic",
           tags$div(class="qs-icon", icon("stethoscope")),
           tags$strong("Therapeutic Areas"),
@@ -52,7 +50,11 @@ overview_ui <- function(id) {
         tags$div(class="qs-card", `data-tab`="analytics_geography",
           tags$div(class="qs-icon", icon("globe")),
           tags$strong("Geography"),
-          tags$p("Trial distribution across EU member states")),
+          tags$p("Country rankings and multinational collaboration")),
+        tags$div(class="qs-card", `data-tab`="analytics_substances",
+          tags$div(class="qs-icon", icon("pills")),
+          tags$strong("Active Substances"),
+          tags$p("Top substances and when they first appeared")),
         tags$div(class="qs-card", `data-tab`="analytics_pip",
           tags$div(class="qs-icon", icon("file-medical")),
           tags$strong("PIP Status"),
@@ -85,9 +87,8 @@ overview_ui <- function(id) {
     )),
     uiOutput(ns("overview_footer")),
     fluidRow(
-      box(title="5 Most Recently Authorized Trials", status="warning",
-          solidHeader=TRUE, width=12,
-          withSpinner(DT::dataTableOutput(ns("recent_trials_table"), height="auto"), type=6)))
+      dash_box("5 Most Recently Authorized Trials",
+               table_out(ns("recent_trials_table"))))
   )
 }
 
@@ -97,8 +98,8 @@ overview_server <- function(id, data, filt, th) {
 
     output$no_data_banner <- renderUI({
       if(is.null(data()))
-        div(class="text-center",style="padding:40px;",
-            h3(icon("database")," No data loaded"),
+        div(class = "no-data-banner",
+            h3(icon("database"), " No data loaded"),
             p("Run ",tags$code("update_data.R")," to populate the database."))
     })
 
@@ -110,24 +111,21 @@ overview_server <- function(id, data, filt, th) {
       n_pip       <- if (is.null(data())) 0 else sum(filt()$has_PIP == "Yes",       na.rm = TRUE)
       big <- function(n) format(n, big.mark = ",")
       tagList(
-        fluidRow(style = "margin:0 -6px 4px;",
-          column(3, style = "padding:0 6px;", kpi_card("kpi_total",     big(n_total),     "Total Trials", "flask",        t$frost3)),
-          column(3, style = "padding:0 6px;", kpi_card("kpi_ongoing",   big(n_ongoing),   "Ongoing",      "play-circle",  t$s_ongoing)),
-          column(3, style = "padding:0 6px;", kpi_card("kpi_completed", big(n_completed), "Completed",    "check-circle", t$s_completed)),
-          column(3, style = "padding:0 6px;", kpi_card("kpi_pip",       big(n_pip),       "With PIP",     "child",        t$purple))
+        fluidRow(class = "kpi-row",
+          column(3, kpi_card("kpi_total",     big(n_total),     "Total Trials", "flask",        t$frost3)),
+          column(3, kpi_card("kpi_ongoing",   big(n_ongoing),   "Ongoing",      "play-circle",  t$s_ongoing)),
+          column(3, kpi_card("kpi_completed", big(n_completed), "Completed",    "check-circle", t$s_completed)),
+          column(3, kpi_card("kpi_pip",       big(n_pip),       "With PIP",     "child",        t$purple))
         ),
-        tags$p("Click any card to filter the dashboard by that group.",
-               style = sprintf("font-size:11px;opacity:0.55;text-align:right;margin-top:2px;margin-bottom:14px;color:%s;", t$fg1))
+        tags$p(class = "kpi-hint", "Click any card to filter the dashboard by that group.")
       )
     })
 
     output$overview_footer <- renderUI({
-      t <- tc()
       make_question <- function(label, preset_id, hint = NULL) {
         tags$button(
           class = "preset-btn example-q-btn",
           `data-preset` = preset_id,
-          style = sprintf("color:%s;border-color:%s;", t$fg0, t$frost2),
           tagList(
             label,
             if (!is.null(hint)) tags$span(class = "example-q-hint", hint)
@@ -135,9 +133,9 @@ overview_server <- function(id, data, filt, th) {
         )
       }
       fluidRow(column(12,
-        tags$div(style = sprintf("background:%s;border-radius:8px;padding:14px 16px;margin-bottom:14px;", t$bg1),
-          tags$div(class = "preset-section-label", style = sprintf("color:%s;", t$fg1),
-                   icon("lightbulb"), " Example Questions (click to search)"),
+        tags$div(class = "example-q-panel",
+          tags$div(class = "preset-section-label",
+                   icon("lightbulb"), " Example questions (click to search)"),
           tags$div(
             make_question("Which trials have been authorized in the last 12 months?",
                           "last_12m"),
@@ -170,7 +168,7 @@ overview_server <- function(id, data, filt, th) {
         mutate(`CT Number` = ct_link_html(register, CT_number, `_id`)) %>%
         select(`CT Number`, Full_title, decision_date) %>%
         rename(Title = Full_title, Authorized = decision_date)
-      validate(need(nrow(df) > 0, "No authorization date information available."))
+      validate(need(nrow(df) > 0, "No authorization dates for the current filters."))
       dt_compact(df, escape = FALSE,
                 selection = list(mode = "single", target = "row"),
                 options = list(pageLength = 5, scrollX = TRUE, dom = "t",

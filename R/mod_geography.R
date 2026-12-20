@@ -12,15 +12,13 @@ geography_ui <- function(id) {
   ns <- NS(id)
   tagList(
     fluidRow(
-      box(title="Trials by Country",status="primary",solidHeader=TRUE,width=12,height=460,
-          p(em("Counts split multinational trials across all listed EU member states and update with the sidebar filters."),
-            style="font-size:11px;opacity:0.7;margin-bottom:6px;"),
-          withSpinner(plotlyOutput(ns("plot_country"),height="390px"),type=6))),
+      dash_box("Trials by Country",
+        intro = "The 30 countries with the most filtered trials. A multinational trial counts for every EU member state it lists.",
+        plot_out(ns("plot_country")))),
     fluidRow(
-      box(title="Country Co-occurrence in Multinational Trials",status="primary",solidHeader=TRUE,width=12,
-          p(em("Heatmap shows how often pairs of countries appear together in the same multinational trial. Darker cells indicate more frequent collaboration. Only trials with ≥2 countries are included."),
-            style="font-size:11px;opacity:0.7;margin-bottom:6px;"),
-          withSpinner(plotlyOutput(ns("plot_country_cooccur"),height="550px"),type=6)))
+      dash_box("Country Co-occurrence in Multinational Trials",
+        intro = "How often two of the 25 most frequent countries appear together in the same multinational trial (2 or more countries). Darker cells mean more shared trials.",
+        plot_out(ns("plot_country_cooccur"), 550)))
   )
 }
 
@@ -30,13 +28,19 @@ geography_server <- function(id, filt, th) {
     plt_layout <- th$plt_layout
 
     output$plot_country <- renderPlotly({
-      df<-filt()%>%filter(!is.na(Member_state))%>%
-        separate_rows(Member_state,sep=" / |, ")%>%
-        mutate(Member_state=str_trim(Member_state))%>%filter(Member_state!="")%>%
-        count(Member_state,sort=TRUE)%>%head(30)
-      if(nrow(df)==0) return(empty_plotly())
-      plot_ly(df,x=~reorder(Member_state,-n),y=~n,type="bar",marker=list(color=tc()$frost1))%>%
-        plt_layout(margin=list(b=120),xaxis=list(tickangle=-45,tickfont=list(color=tc()$chart_fg)))
+      df <- filt() %>%
+        filter(!is.na(Member_state)) %>%
+        separate_rows(Member_state, sep = " / |, ") %>%
+        mutate(Member_state = str_trim(Member_state)) %>%
+        filter(Member_state != "") %>%
+        count(Member_state, sort = TRUE) %>%
+        head(30)
+      if (nrow(df) == 0) return(empty_plotly("No country data for the current filters."))
+      plot_ly(df, x = ~reorder(Member_state, -n), y = ~n, type = "bar",
+              marker = list(color = tc()$frost1),
+              hovertemplate = "<b>%{x}</b><br>%{y} trials<extra></extra>") %>%
+        plt_layout(xaxis = list(title = "", tickangle = -45),
+                   yaxis = list(title = "Number of trials"))
     })
 
     output$plot_country_cooccur <- renderPlotly({
@@ -48,7 +52,7 @@ geography_server <- function(id, filt, th) {
         select(`_id`, countries)
 
       if (nrow(multi) == 0) {
-        return(empty_plotly("No multinational trials for current filters", "Adjust the sidebar filters to see country co-occurrence data."))
+        return(empty_plotly("No multinational trials for the current filters."))
       }
 
       pairs <- multi %>%
@@ -92,11 +96,10 @@ geography_server <- function(id, filt, th) {
         y = rownames(mat),
         type = "heatmap",
         colorscale = list(c(0, t$chart_bg), c(0.15, t$frost0), c(1, t$frost3)),
-        hovertemplate = "%{y} + %{x}: %{z} trials<extra></extra>"
+        hovertemplate = "<b>%{y} + %{x}</b><br>%{z} trials<extra></extra>"
       ) %>% plt_layout(
-        margin = list(l = 120, b = 120),
-        xaxis = list(tickangle = -45, tickfont = list(size = 10, color = t$chart_fg)),
-        yaxis = list(tickfont = list(size = 10, color = t$chart_fg))
+        xaxis = list(title = "", tickangle = -45, tickfont = list(size = 10)),
+        yaxis = list(title = "", tickfont = list(size = 10))
       )
     })
   })

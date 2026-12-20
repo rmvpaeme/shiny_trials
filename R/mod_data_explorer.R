@@ -6,7 +6,8 @@
 # (data_explorer-trials_table_rows_selected), read here as
 # input$trials_table_rows_selected. The req(rv$data) guard of trials_table is
 # dropped: filt() already requires the data (filters_server()). The downloads
-# keep their file names and write filt() as it is (raw sponsor_type).
+# keep their file names and write filt() as it is (raw sponsor_type). The
+# table opens sorted by Decision Date, newest first.
 #
 # data_explorer_ui(id)           the tab's content, inside tabItem(tabName = "data")
 # data_explorer_server(id, filt)
@@ -16,10 +17,10 @@
 data_explorer_ui <- function(id) {
   ns <- NS(id)
   tagList(
-    fluidRow(box(title="Filtered Trial Data",width=12,status="primary",solidHeader=TRUE,
-                 downloadButton(ns("dl_csv"),"CSV",class="btn-sm btn-success"),
-                 downloadButton(ns("dl_excel"),"Excel",class="btn-sm btn-info"),br(),br(),
-                 withSpinner(DT::dataTableOutput(ns("trials_table")),type=6)))
+    fluidRow(dash_box("Filtered Trial Data",
+                      download_btn(ns("dl_csv"), "CSV"),
+                      download_btn(ns("dl_excel"), "Excel"),
+                      table_out(ns("trials_table"))))
   )
 }
 
@@ -45,11 +46,14 @@ data_explorer_server <- function(id, filt) {
                `First Registered`=first_registration_date,Started=start_date,
                `Decision Date`=decision_date)%>%
         relocate(`CT Number`)
-      dt_compact(df,filter="top",escape=FALSE,
-                selection=list(mode="single",target="row"),
-                options=list(pageLength=20,scrollX=TRUE,dom="lBfrtip",
-                             order=list(list(12,"desc")),
-                             columnDefs=list(list(width="350px",targets=2))))
+      # Column indices (0-based) by name, so a column added or moved above
+      # cannot shift the default sort or the wide Title column again.
+      col <- function(nm) which(names(df) == nm) - 1L
+      dt_compact(df, filter = "top", escape = FALSE,
+                 selection = list(mode = "single", target = "row"),
+                 options = list(pageLength = 20, scrollX = TRUE, dom = "lfrtip", autoWidth = TRUE,
+                                order = list(list(col("Decision Date"), "desc")),
+                                columnDefs = list(list(width = "350px", targets = col("Title")))))
     })
 
     output$dl_csv<-downloadHandler(filename=function()paste0("eu_trials_",Sys.Date(),".csv"),

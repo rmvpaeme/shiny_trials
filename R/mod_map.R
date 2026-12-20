@@ -21,12 +21,10 @@ map_ui <- function(id) {
   ns <- NS(id)
   tagList(
     fluidRow(
-      box(title="Filtered Trials by Country", status="primary", solidHeader=TRUE, width=12,
-          p(em("Circle size and colour reflect the currently filtered trial set. All sidebar filters apply before country counts are calculated. Zoom in to level 5+ to see the filtered trial list below the map."),
-            style="font-size:11px;opacity:0.7;margin-bottom:6px;"),
-          div(style="margin-bottom:8px;",
-            uiOutput(ns("map_metric_ui"))),
-          withSpinner(leafletOutput(ns("eu_map"), height="520px"), type=6))
+      dash_box("Filtered Trials by Country",
+        intro = "Circle size and colour reflect the filtered trials; every sidebar filter applies before the country counts. Zoom in to level 5 or more to list the trials in view below the map.",
+        uiOutput(ns("map_metric_ui")),
+        map_out(ns("eu_map"), 520))
     ),
     uiOutput(ns("map_table_ui"))
   )
@@ -90,7 +88,7 @@ map_server <- function(id, filt, age_group, th) {
         }
         tagList(
           radioButtons(session$ns("map_metric"), NULL, choices = choices, selected = selected, inline = TRUE),
-          tags$p(style = "font-size:10px;opacity:0.65;margin-top:-4px;",
+          tags$p(class = "box-intro",
                  "Per-million rates divide each trial by its country's population in the trial's registration year (Eurostat, EU/EEA); other countries use a single recent estimate."))
       })
 
@@ -129,7 +127,7 @@ map_server <- function(id, filt, age_group, th) {
         pal <- colorNumeric(
           c(t$green, t$yellow, t$orange, t$red),
           domain   = cc_ok$display_val,
-          na.color = "grey"
+          na.color = SPONSOR_TYPE_GREY
         )
 
         leg <- map_legend_bins(cc_ok$display_val, pal)
@@ -171,7 +169,7 @@ map_server <- function(id, filt, age_group, th) {
               lat = ~lat, lng = ~lng,
               radius      = ~pmin(8 + log1p(display_val) * 4, 35),
               color = "white", weight = 1,
-              fillColor   = "grey", fillOpacity = 0.65,
+              fillColor   = SPONSOR_TYPE_GREY, fillOpacity = 0.65,
               label       = ~as.character(display_val),
               labelOptions = labelOptions(
                 noHide = TRUE, textOnly = TRUE, direction = "center",
@@ -187,9 +185,8 @@ map_server <- function(id, filt, age_group, th) {
         zoom <- input$eu_map_zoom
         if (!is.null(zoom) && zoom >= 5) {
           fluidRow(
-            box(title = "Filtered Trials in Current Map View", status = "info",
-                solidHeader = TRUE, width = 12,
-                withSpinner(DT::dataTableOutput(session$ns("map_trials_table")), type = 6))
+            dash_box("Filtered Trials in Current Map View",
+                     table_out(session$ns("map_trials_table")))
           )
         }
       })
@@ -232,7 +229,7 @@ map_server <- function(id, filt, age_group, th) {
                  `N (country)` = n_trials, `:=`(!!metric_col, map_metric_value),
                  Condition = MEDDRA_term, Status = status_raw, `First Registered` = first_registration_date) %>%
           dt_compact(escape = FALSE,
-                    options = list(pageLength = 15, scrollX = TRUE, dom = "lBfrtip",
+                    options = list(pageLength = 15, scrollX = TRUE, dom = "lfrtip", autoWidth = TRUE,
                                    order = list(list(8, "desc")),
                                    columnDefs = list(list(width = "350px", targets = 2))))
       })

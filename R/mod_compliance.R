@@ -23,37 +23,26 @@ compliance_ui <- function(id) {
   tagList(
     uiOutput(ns("kpi_strip_compliance")),
     fluidRow(
-      box(title="Result Reporting by Authorization Year",status="primary",solidHeader=TRUE,width=12,height=500,
-          p(em("Completed trials grouped by authorization year. Green = results confirmed reported in the registry; red = no results reported. Results data is sourced directly from EUCTR (endPoints.endPoint.readyForValues) and CTIS (resultsFirstReceived). Rebuild the cache to reflect the latest registry data."),
-            style="font-size:11px;opacity:0.7;margin-bottom:8px;"),
-          withSpinner(plotlyOutput(ns("plot_results_compliance_overview"),height="380px"),type=6))
-    ),
+      dash_box("Result Reporting by Authorization Year",
+        intro = "Completed trials by authorization year. Green: results confirmed reported in the register; red: no results reported. Results come from EUCTR (endPoints.endPoint.readyForValues) and CTIS (resultsFirstReceived) and follow the latest cache rebuild.",
+        plot_out(ns("plot_results_compliance_overview")))),
     fluidRow(
-      box(title="Result Reporting by Sponsor Type",status="warning",solidHeader=TRUE,width=12,height=460,
-          withSpinner(plotlyOutput(ns("plot_results_by_sponsor"),height="380px"),type=6))
-    ),
+      dash_box("Result Reporting by Sponsor Type",
+        plot_out(ns("plot_results_by_sponsor")))),
     fluidRow(
-      box(title="CTIS Results Source Audit",status="info",solidHeader=TRUE,width=12,
-          p(em("Completed CTIS trials by dashboard result flag and retained raw source value. Older caches may only retain the derived result flag."),
-            style="font-size:11px;opacity:0.7;margin-bottom:8px;"),
-          withSpinner(DT::dataTableOutput(ns("table_ctis_results_audit")),type=6))
-    ),
+      dash_box("CTIS Results Source Audit",
+        intro = "Completed CTIS trials by dashboard result flag and retained raw source value. Older caches may only retain the derived result flag.",
+        table_out(ns("table_ctis_results_audit")))),
     fluidRow(
-      box(title="Completed Trials With Results Reported",status="success",solidHeader=TRUE,width=12,
-          p(em("Completed trials where results have been confirmed reported in the registry. Links open the registry record."),
-            style="font-size:11px;opacity:0.7;margin-bottom:8px;"),
-          downloadButton(ns("dl_results_posted"),"Download list",class="btn-sm btn-success",style="margin-bottom:8px;"),
-          br(),
-          withSpinner(DT::dataTableOutput(ns("table_results_posted")),type=6))
-    ),
+      dash_box("Completed Trials with Results Reported",
+        intro = "Completed trials whose results are confirmed reported in the register. Links open the register record.",
+        download_btn(ns("dl_results_posted"), "Download list"),
+        table_out(ns("table_results_posted")))),
     fluidRow(
-      box(title="Completed Trials Without Results Reported",status="warning",solidHeader=TRUE,width=12,
-          p(em("Completed trials where results have not been confirmed reported in the registry. Links open the registry record."),
-            style="font-size:11px;opacity:0.7;margin-bottom:8px;"),
-          downloadButton(ns("dl_overdue_list"),"Download list",class="btn-sm btn-success",style="margin-bottom:8px;"),
-          br(),
-          withSpinner(DT::dataTableOutput(ns("table_overdue")),type=6))
-    )
+      dash_box("Completed Trials without Results Reported",
+        intro = "Completed trials whose results are not confirmed reported in the register. Links open the register record.",
+        download_btn(ns("dl_overdue_list"), "Download list"),
+        table_out(ns("table_overdue"))))
   )
 }
 
@@ -95,11 +84,11 @@ compliance_server <- function(id, filt, th) {
       ind_lbl  <- if (!is.na(n_ind) && n_ind_total > 0)
         paste0(fmt(n_ind),  " (", round(n_ind  / n_ind_total * 100), "%)")
       else fmt(n_ind)
-      fluidRow(style = "margin:0 -6px 16px;",
-        column(3, style = "padding:0 6px;", kpi_card("kpi_c_total",  fmt(n_completed), "Completed Trials",            "check-circle", t$green)),
-        column(3, style = "padding:0 6px;", kpi_card("kpi_c_posted", pct_lbl,          "Results Reported",               "file-alt",     t$frost3)),
-        column(3, style = "padding:0 6px;", kpi_card("kpi_c_acad",   acad_lbl, "Non-commercial — no results reported", "university",   t$yellow)),
-        column(3, style = "padding:0 6px;", kpi_card("kpi_c_ind",    ind_lbl,  "Industry — no results reported", "building",     t$orange))
+      fluidRow(class = "kpi-row kpi-row-spaced",
+        column(3, kpi_card("kpi_c_total",  fmt(n_completed), "Completed trials",                     "check-circle", t$green)),
+        column(3, kpi_card("kpi_c_posted", pct_lbl,          "Results reported",                     "file-alt",     t$frost3)),
+        column(3, kpi_card("kpi_c_acad",   acad_lbl,         "Non-commercial \u2014 no results reported", "university", t$yellow)),
+        column(3, kpi_card("kpi_c_ind",    ind_lbl,          "Industry \u2014 no results reported",       "building",   t$orange))
       )
     })
 
@@ -116,21 +105,17 @@ compliance_server <- function(id, filt, th) {
         ) %>%
         filter(auth_year >= 2004) %>%
         count(auth_year, results_status)
-      if (nrow(df) == 0) return(plotly_empty() %>% layout(
-        annotations = list(text="No completed trial data for current filters.",
-                           showarrow=FALSE, font=list(size=13, color="#888"))))
+      if (nrow(df) == 0) return(empty_plotly("No completed trials for the current filters."))
       t <- tc()
       pal <- c("Results reported"          = t$s_ongoing,
                "No results reported"      = t$s_other,
                "Unknown (rebuild cache)"  = t$yellow)
       plot_ly(df, x = ~auth_year, y = ~n, color = ~results_status,
               colors = pal, type = "bar",
-              customdata = ~paste0(results_status, "<br>", n, " trials (", auth_year, ")"),
-              hovertemplate = "%{customdata}<extra></extra>") %>%
+              hovertemplate = "<b>%{x}</b><br>%{y} trials<extra>%{fullData.name}</extra>") %>%
         plt_layout(barmode = "stack",
-                   xaxis = list(title = "Authorization Year", dtick = 2, tickformat = "d"),
-                   yaxis = list(title = "Completed Trials"),
-                   legend = list(orientation = "h", y = -0.25))
+                   xaxis = list(title = "Authorization year", dtick = 2, tickformat = "d"),
+                   yaxis = list(title = "Completed trials"))
     })
 
     output$plot_results_by_sponsor <- renderPlotly({
@@ -146,27 +131,24 @@ compliance_server <- function(id, filt, th) {
         mutate(total = sum(n),
                pct   = round(n / total * 100, 1)) %>%
         ungroup()
-      if (nrow(df) == 0) return(plotly_empty() %>% layout(
-        annotations = list(text="No data.", showarrow=FALSE, font=list(size=13, color="#888"))))
+      if (nrow(df) == 0) return(empty_plotly("No completed trials for the current filters."))
       t <- tc()
       pal <- c("Results reported"         = t$s_ongoing,
                "No results reported"     = t$s_other,
                "Unknown (rebuild cache)" = t$yellow)
       plot_ly(df, x = ~sponsor_type, y = ~n, color = ~results_status,
               colors = pal, type = "bar",
-              customdata = ~paste0(results_status, "<br>", n, "/", total,
-                                   " (", pct, "%)"),
-              hovertemplate = "%{customdata}<extra></extra>") %>%
+              customdata = ~paste0(n, " / ", total, " (", pct, "%)"),
+              hovertemplate = "<b>%{x}</b><br>%{customdata}<extra>%{fullData.name}</extra>") %>%
         plt_layout(barmode = "stack",
-                   xaxis = list(title = ""),
-                   yaxis = list(title = "Completed Trials"),
-                   legend = list(orientation = "h", y = -0.2))
+                   xaxis = list(title = "Sponsor type"),
+                   yaxis = list(title = "Completed trials"))
     })
 
     output$table_ctis_results_audit <- DT::renderDataTable({
       df <- filt() %>%
         filter(register == "CTIS", status == "Completed")
-      validate(need(nrow(df) > 0, "No completed CTIS trials for current filters."))
+      validate(need(nrow(df) > 0, "No completed CTIS trials for the current filters."))
 
       has_res_col <- "has_results" %in% names(df)
       has_raw_col <- "results_source_raw" %in% names(df)
@@ -186,7 +168,7 @@ compliance_server <- function(id, filt, th) {
         arrange(desc(Trials), `Dashboard result flag`, `Raw status`)
 
       dt_compact(df,
-                options = list(pageLength = 12, scrollX = TRUE, dom = "tip"))
+                options = list(pageLength = 10, scrollX = TRUE, dom = "tip"))
     })
 
     output$table_results_posted <- DT::renderDataTable({
@@ -202,9 +184,9 @@ compliance_server <- function(id, filt, th) {
                `Organ Class` = MEDDRA_organ_class,
                `Authorization Date` = decision_date) %>%
         arrange(`Authorization Date`)
-      validate(need(nrow(df) > 0, "No completed trials with results reported for current filters."))
+      validate(need(nrow(df) > 0, "No completed trials with results reported for the current filters."))
       dt_compact(df, escape = FALSE,
-                options = list(pageLength = 20, scrollX = TRUE, dom = "lBfrtip",
+                options = list(pageLength = 20, scrollX = TRUE, dom = "lfrtip", autoWidth = TRUE,
                                columnDefs = list(list(width = "300px", targets = 2))))
     })
 
@@ -232,9 +214,9 @@ compliance_server <- function(id, filt, th) {
                `Organ Class` = MEDDRA_organ_class,
                `Authorization Date` = decision_date) %>%
         arrange(`Authorization Date`)
-      validate(need(nrow(df) > 0, "No completed trials without results for current filters."))
+      validate(need(nrow(df) > 0, "No completed trials without results for the current filters."))
       dt_compact(df, escape = FALSE,
-                options = list(pageLength = 20, scrollX = TRUE, dom = "lBfrtip",
+                options = list(pageLength = 20, scrollX = TRUE, dom = "lfrtip", autoWidth = TRUE,
                                columnDefs = list(list(width = "300px", targets = 2))))
     })
 
